@@ -110,6 +110,15 @@ async function actionDoc(db, student, lessonId, studentId = '') {
   const tracked = blocks.filter(b => b.type === 'tool' && TRACKED.includes(b.data?.tool));
   const ws = tracked.length && studentId ? await db.getMany(tracked.map(b => `work/${studentId}_${lessonId}_${b.id}`)) : {};
   const help = studentId ? helpOut(await db.get(`help_requests/${studentId}_${lessonId}`)) : null;
+  // AI 실험실: 이 학생이 든 모둠과 그 모둠 프로젝트의 지금 단계(차시 카드에 "우리 모둠 · 3단계 학습")
+  const labs = {};
+  if (studentId) for (const b of blocks.filter(x => x.type === 'tool' && x.data?.tool === 'ailab' && isSafeId(x.data.lab?.id || ''))) {
+    const pair = (await db.queryEq('ai_pairs', { asId: b.data.lab.id })).find(p => (p.members || []).includes(studentId));
+    if (!pair) { labs[b.id] = { group: false }; continue; }
+    const proj = isSafeId(pair.currentProjectId || '') ? await db.get(`ai_projects/${pair.currentProjectId}`) : null;
+    const asg = await db.get(`ai_assignments/${b.data.lab.id}`);
+    labs[b.id] = { group: true, no: pair.no || null, names: (pair.members || []).map(m => pair.memberNames?.[m] || '').filter(Boolean), step: Number(proj?.step) || 1, kind: asg?.kind || 'image' };
+  }
   for (const b of tracked) progress[b.id] = workState(ws[`work/${studentId}_${lessonId}_${b.id}`]);
   if (quizBlocks.length && studentId) {
     for (const b of quizBlocks) {
@@ -119,7 +128,7 @@ async function actionDoc(db, student, lessonId, studentId = '') {
   }
   for (const b of quizBlocks) b.data = quizPublic(b.data);
   for (const m of Object.values(tr)) for (const b of quizBlocks) if (m[b.id]) m[b.id] = { ...m[b.id], data: quizPublic(m[b.id].data) };
-  return json({ course: pickCourse(course), lesson: pickLesson({ ...lesson, id: lessonId, no: me?.no }), doc: { blocks, tr }, quiz, progress, help });
+  return json({ course: pickCourse(course), lesson: pickLesson({ ...lesson, id: lessonId, no: me?.no }), doc: { blocks, tr }, quiz, progress, help, labs });
 }
 
 // ── 학생 작업(파이썬) ──

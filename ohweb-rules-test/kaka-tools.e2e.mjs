@@ -223,7 +223,7 @@ try {
   ok('서버: 2반 학생은 lab 하나만(labs 없음), 3반은 블록 없음', a2.doc?.blocks?.[0]?.data?.lab?.id === 'A2' && !a2.doc.blocks[0].data.labs && !(await call('StuB', { action: 'doc', lessonId: 'L2' })).doc.blocks.length);
   await sp.goto('http://localhost:8099/k/#lesson=L2');
   await sp.waitForSelector('.kd-tool__slot a', { timeout: 15000 });
-  ok('학생: [열기] → ailab.html?as=A2', (await sp.getAttribute('.kd-tool__slot a', 'href')) === '/ailab.html?as=A2');
+  ok('학생: [열기] → ailab.html?as=A2 (&from=차시)', (await sp.getAttribute('.kd-tool__slot a', 'href')) === '/ailab.html?as=A2&from=L2');
   await sp.click('.kd-tool__slot a');
   const chosen = await until(() => sp.evaluate(() => sessionStorage.getItem('ailab_as')), 20000);
   ok('AI 실험실: 모둠이 있는 다른 수업(1학년 연습)이 아니라 [열기]한 수업으로 들어감', chosen === 'A2', String(chosen));
