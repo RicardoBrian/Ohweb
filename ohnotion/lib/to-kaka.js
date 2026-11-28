@@ -1,0 +1,149 @@
+/**
+ * 노션 블록 트리(loadTree 결과) → kaká 차시 문서 블록([{type, data}]).
+ * 순수 함수라 노드에서 바로 시험한다(ohweb-rules-test/notion-import.test.mjs).
+ *
+ * 규칙(PLATFORM-DESIGN §8.16)
+ *  - 구분선 → 슬라이드 나눔, 제목1 → 제목1(발표에서 새 장). 둘이 붙어 있어도 발표는 빈 장을 버린다.
+ *  - 토글·열·동기화 블록은 펼쳐서 차례대로 놓는다(kaká에는 접기·2단이 아직 없다).
+ *  - 콜아웃 색: 초록 → tip, 노랑·주황·빨강·갈색 → warn, 그 밖 → 회색. 아이콘(이모지)은 뺀다.
+ *  - 노션에 올린 그림은 note.kakainfo.com/api/file?b= 로 건다(서명 주소는 1시간이면 만료).
+ *  - 하위 데이터베이스·목차·이동 경로는 가져오지 않고 skipped 에 센다.
+ *  - 언어 하위 페이지([zh] …)는 빼고, 번역은 kaká의 [세 언어 번역]으로 다시 만든다.
+ */
+import { langOfTitle } from './notion.js';
+
+const FILE_BASE = 'https://note.kakainfo.com/api/file?b=';
+const plainId = (id) => String(id || '').replace(/-/g, '').toLowerCase();
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function href(h) {
+  if (!h) return '';
+  if (h.startsWith('/')) return 'https://www.notion.so' + h;
+  return /^https?:\/\//i.test(h) ? h : '';
+}
+
+/** 노션 서식 글 → kaká 글 HTML(굵게·기울임·밑줄·취소선·코드·형광·링크·줄바꿈만). */
+export function rich(list) {
+  return (list || []).map((t) => {
+    const raw = t.type === 'equation' ? t.equation?.expression : t.plain_text;
+    let s = esc(raw).replace(/\n/g, '<br>');
+    if (!s) return '';
+    const a = t.annotations || {};
+    if (t.type === 'equation' || a.code) s = `<code>${s}</code>`;
+    if (a.bold) s = `<b>${s}</b>`;
+    if (a.italic) s = `<i>${s}</i>`;
+    if (a.underline) s = `<u>${s}</u>`;
+    if (a.strikethrough) s = `<s>${s}</s>`;
+    if (/_background$/.test(a.color || '')) s = `<mark>${s}</mark>`;
+    const link = href(t.href);
+    if (link) s = `<a href="${esc(link)}">${s}</a>`;
+    return s;
+  }).join('');
+}
+const plain = (list) => (list || []).map((t) => t.plain_text || '').join('');
+
+function tone(color) {
+  const c = String(color || '').replace(/_background$/, '');
+  if (c === 'green') return 'tip';
+  if (['yellow', 'orange', 'red', 'brown'].includes(c)) return 'warn';
+  return '';
+}
+
+function mediaUrl(b, v) {
+  if (v.type === 'external') return v.external?.url || '';
+  if (v.type === 'file') return FILE_BASE + plainId(b.id);
+  return '';
+}
+
+export function toKaka(tree) {
+  const out = [];
+  const skipped = {};
+  const skip = (type) => { skipped[type] = (skipped[type] || 0) + 1; };
+  const push = (type, data) => out.push({ type, data });
+  const para = (html) => { if (html) push('paragraph', { text: html }); };
+  const linkPara = (url, label) => { if (url) para(`<a href="${esc(url)}">${esc(label || url)}</a>`); };
+
+  // 목록: 이어진 같은 종류 항목을 한 블록으로 모은다. 안쪽 목록은 items 로.
+  const LIST = { bulleted_list_item: 'unordered', numbered_list_item: 'ordered', to_do: 'checklist' };
+  function listItem(b) {
+    const v = b[b.type] || {};
+    const kids = (b.children || []).filter((c) => LIST[c.type]);
+    const rest = (b.children || []).filter((c) => !LIST[c.type]);
+    const extra = rest.map((c) => (c.type === 'paragraph' ? rich(c.paragraph?.rich_text) : '')).filter(Boolean);
+    return {
+      content: [rich(v.rich_text), ...extra].join('<br>'),
+      meta: b.type === 'to_do' ? { checked: !!v.checked } : {},
+      items: kids.map(listItem),
+    };
+  }
+
+  // 콜아웃 안쪽: 글·목록은 줄로 합치고, 그림·표 같은 것은 콜아웃 뒤에 따로 놓는다.
+  function calloutBody(b) {
+    const lines = [rich(b.callout?.rich_text)];
+    const after = [];
+    for (const c of b.children || []) {
+      const v = c[c.type] || {};
+      if (c.type === 'paragraph' || c.type === 'quote') lines.push(rich(v.rich_text));
+      else if (LIST[c.type]) lines.push((c.type === 'numbered_list_item' ? '· ' : '• ') + rich(v.rich_text));
+      else if (/^heading_/.test(c.type)) lines.push(`<b>${rich(v.rich_text)}</b>`);
+      else after.push(c);
+    }
+    return { text: lines.filter(Boolean).join('<br>'), after };
+  }
+
+  function walk(list) {
+    for (let i = 0; i < (list || []).length; i++) {
+      const b = list[i];
+      const v = b[b.type] || {};
+      if (LIST[b.type]) {
+        const style = LIST[b.type], items = [];
+        while (i < list.length && list[i].type === b.type) items.push(listItem(list[i++]));
+        i--;
+        push('list', { style, meta: {}, items });
+        continue;
+      }
+      switch (b.type) {
+        case 'paragraph':
+          if (/^🌐/.test(plain(v.rich_text).trim()) && plain(v.rich_text).length <= 12) { skip('lang_line'); break; } // "🌐 다른 언어" 안내 줄
+          para(rich(v.rich_text)); walk(b.children); break;
+        case 'heading_1': case 'heading_2': case 'heading_3':
+          push('header', { text: rich(v.rich_text), level: Number(b.type.slice(-1)) });
+          walk(b.children); break; // 토글 제목: 안쪽을 그대로 펼친다
+        case 'toggle':
+          para(`<b>${rich(v.rich_text)}</b>`); walk(b.children); break;
+        case 'quote': push('callout', { tone: '', text: [rich(v.rich_text), ...(b.children || []).filter((c) => c.type === 'paragraph').map((c) => rich(c.paragraph.rich_text))].filter(Boolean).join('<br>') }); break;
+        case 'callout': { const { text, after } = calloutBody(b); if (text) push('callout', { tone: tone(v.color), text }); walk(after); break; }
+        case 'code': push('code', { code: plain(v.rich_text) }); break;
+        case 'equation': para(`<code>${esc(v.expression)}</code>`); break;
+        case 'divider': push('slide', {}); break;
+        case 'image': { const url = mediaUrl(b, v); if (url) push('image', { url, caption: rich(v.caption) }); break; }
+        case 'video': case 'audio': case 'pdf': case 'file': {
+          const url = mediaUrl(b, v);
+          const label = plain(v.caption) || v.name || { video: '영상', audio: '소리', pdf: 'PDF', file: '파일' }[b.type];
+          linkPara(url, label); break;
+        }
+        case 'embed': case 'bookmark': case 'link_preview': linkPara(v.url, b.meta?.title || plain(v.caption)); break;
+        case 'table': {
+          const rows = (b.children || []).filter((r) => r.type === 'table_row').map((r) => (r.table_row?.cells || []).map(rich));
+          if (rows.length) push('table', { withHeadings: !!v.has_column_header, content: rows });
+          break;
+        }
+        case 'column_list': for (const col of b.children || []) walk(col.children); break;
+        case 'column': case 'synced_block': walk(b.children); break;
+        case 'child_page':
+          if (langOfTitle(v.title)) { skip('lang_page'); break; }
+          linkPara(`https://www.notion.so/${plainId(b.id)}`, v.title); break;
+        case 'link_to_page': {
+          const t = b.target; const title = t ? plain(Object.values(t.properties || {}).find((p) => p.type === 'title')?.title) : '';
+          linkPara(t?.url || `https://www.notion.so/${plainId(v.page_id)}`, title || '노션 페이지'); break;
+        }
+        default: skip(b.type);
+      }
+    }
+  }
+  walk(tree);
+  // 빈 글로 끝나거나 맨 앞이 슬라이드 나눔이면 정리
+  while (out[0]?.type === 'slide') out.shift();
+  while (out.at(-1)?.type === 'slide') out.pop();
+  return { blocks: out, skipped };
+}

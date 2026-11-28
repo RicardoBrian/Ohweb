@@ -3,6 +3,7 @@
 # 사용: npm run test:kaka-all
 export LC_ALL=en_US.UTF-8 LANG=en_US.UTF-8
 cd "$(dirname "$0")"; node build-fbcdn.mjs >/dev/null; fail=0
+node notion-import.test.mjs >/dev/null && echo "✅ notion-import" || { echo "❌ notion-import"; fail=1; }
 for t in kaka-course kaka-doc kaka-student kaka-python kaka-flow kaka-scratch kaka-tools kaka-ailab; do
   out=$(npx firebase emulators:exec --only firestore,auth --project ohweb-93062 "node $t.e2e.mjs" 2>&1)
   n=$(grep -c "^✅" <<<"$out" || true)

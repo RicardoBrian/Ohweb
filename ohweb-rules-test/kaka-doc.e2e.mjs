@@ -1,5 +1,6 @@
 // 차시 문서 편집기(ohweb/public/k/lesson.html, present.html) e2e — Firebase 만 에뮬레이터, 편집기는 실제 CDN 파일.
 // 글 쓰기 → 자동 저장 → 우리 블록 넣기 → 번역 초안 → 번역 고치기 → 원문 바뀜 표시 → 미리 보기 → 발표(장 나눔·타이머·언어)
+import { toKaka } from '../ohnotion/lib/to-kaka.js';
 import { chromium } from 'playwright-core';
 import { readFileSync } from 'node:fs';
 import http from 'node:http';
@@ -20,6 +21,8 @@ await env.withSecurityRulesDisabled(async c => {
   const db = c.firestore();
   await setDoc(doc(db, 'courses/C1'), { name: '정보', year: 2027, semester: 1, schoolName: 'S중', grade: '1', classes: ['1'], units: [{ id: 'u1', name: '알고리즘' }], status: 'active' });
   await setDoc(doc(db, 'course_lessons/L1'), { courseId: 'C1', unitId: 'u1', order: 1, name: '반복문', docId: null, openTo: [], standards: [] });
+  await setDoc(doc(db, 'course_lessons/L2'), { courseId: 'C1', unitId: 'u1', order: 2, name: '조건문', docId: null, openTo: [], standards: [] });
+  await setDoc(doc(db, 'notion_pages/cond'), { title: '조건문 학습지', url: 'https://www.notion.so/x-0123456789abcdef0123456789abcdef', pageId: '0123456789abcdef0123456789abcdef', category: '1학년' });
 });
 const signUp = async (email, password) => {
   const r = await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password, returnSecureToken: true }) });
@@ -62,9 +65,23 @@ await ctx.route('**/*', route => {
     const body = JSON.parse(route.request().postData()); trCalls.push(body);
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ translations: body.texts.map(t => ({ text: t ? `[${body.targetLang}] ${t}` : '' })) }) });
   }
+  if (u === 'https://note.kakainfo.com/api/import') { // 노션 대신: 실제 바꾸기(to-kaka.js)로 답한다. 첫 요청은 "나눠 읽는 중"
+    const body = JSON.parse(route.request().postData()); noteCalls.push(body);
+    if (!body.partial) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ incomplete: true, partial: { kids: { a: [] } }, done: 1 }) });
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ title: '조건문 학습지', ...toKaka(NOTION_TREE) }) });
+  }
   if (u.startsWith('https://cdn.jsdelivr.net/npm/@editorjs/') || u.startsWith('http://localhost:') || u.startsWith('http://127.0.0.1')) return route.continue();
   return route.abort();
 });
+const noteCalls = [];
+const rt = s => ({ type: 'text', plain_text: s, href: null, annotations: { bold: s.startsWith('!'), color: 'default' } });
+const NOTION_TREE = [
+  { id: 'n1', type: 'heading_1', heading_1: { rich_text: [rt('만약에')] } },
+  { id: 'n2', type: 'paragraph', paragraph: { rich_text: [rt('!조건'), rt('이 맞으면 실행합니다.')] } },
+  { id: 'n3', type: 'callout', callout: { rich_text: [rt('해 보기')], color: 'green_background' } },
+  { id: 'n4', type: 'divider', divider: {} },
+  { id: 'n5', type: 'child_database', child_database: { title: '제출' } },
+];
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));
@@ -166,7 +183,33 @@ try {
 
   await page.goto('http://localhost:8099/k/course.html?id=C1');
   await page.waitForSelector('a.k-lesson__title');
-  ok('과목 화면: 문서 없음 표시가 사라지고 차시가 편집기로 이어진다', (await page.getAttribute('a.k-lesson__title', 'href')) === 'lesson.html?id=L1' && await page.locator('text=문서 없음').count() === 0);
+  ok('과목 화면: 문서 없음 표시가 사라지고(L2만 남음) 차시가 편집기로 이어진다', (await page.getAttribute('a.k-lesson__title', 'href')) === 'lesson.html?id=L1' && await page.locator('text=문서 없음').count() === 1);
+
+  // 노션에서 가져오기(빈 차시 L2): 등록한 페이지 고르기 → 나눠 읽기 → 블록이 들어가고 저장
+  await page.goto('http://localhost:8099/k/lesson.html?id=L2');
+  await page.waitForFunction(() => window.kEditor && document.querySelector('.ce-paragraph'), null, { timeout: 20000 });
+  await page.click('#notion');
+  await page.waitForSelector('.k-dialog select[name="reg"]');
+  ok('가져오기 창: 등록한 노션 페이지 목록', (await page.textContent('.k-dialog select')).includes('1학년 · 조건문 학습지') && await page.locator('.k-dialog [name="how"]').count() === 0);
+  await page.selectOption('.k-dialog select', '0123456789abcdef0123456789abcdef');
+  await page.click('.k-dialog .k-btn--primary');
+  const got = await until(async () => { const x = (await docsAll()).find(v => v.lessonId === 'L2'); return x?.blocks?.length === 3 ? x : null; }, 10000);
+  ok('가져온 블록이 저장된다(제목1·글·안내 상자, 끝 구분선·DB는 뺌)', got?.blocks.map(b => b.type).join() === 'header,paragraph,callout', JSON.stringify((await docsAll()).find(v => v.lessonId === 'L2')?.blocks?.map(b => b.type)));
+  ok('나눠 읽기: 받은 partial을 다시 보내고, 로그인 토큰을 같이 보낸다', noteCalls.length === 2 && !!noteCalls[1].partial?.kids && noteCalls.every(c => c.idToken && c.page === '0123456789abcdef0123456789abcdef'));
+  ok('굵게·색 콜아웃이 남는다', got && got.blocks[1].data.text === '<b>!조건</b>이 맞으면 실행합니다.' && got.blocks[2].data.tone === 'tip');
+  ok('알림: 몇 개 가져왔는지 · 빠진 것', (await page.textContent('.k-toast')).includes('블록 3개') && (await page.textContent('.k-toast')).includes('노션 데이터베이스 1'));
+  // 글이 있으면 이어 붙이기/바꾸기를 묻는다 → 이어 붙이기
+  await page.click('#notion');
+  await page.waitForSelector('.k-dialog [name="how"]');
+  ok('글이 있으면 이어 붙이기·바꾸기를 묻는다', await page.locator('.k-dialog [name="how"]').count() === 2);
+  await page.fill('.k-dialog [name="url"]', 'https://www.notion.so/x-0123456789abcdef0123456789abcdef');
+  await page.click('.k-dialog .k-btn--primary');
+  ok('이어 붙이기: 뒤에 붙어 6개', !!await until(async () => (await docsAll()).find(v => v.lessonId === 'L2')?.blocks?.length === 6, 10000));
+  await page.click('#notion'); await page.waitForSelector('.k-dialog [name="how"]');
+  await page.check('.k-dialog [value="replace"]'); await page.fill('.k-dialog [name="url"]', '0123456789abcdef0123456789abcdef');
+  await page.click('.k-dialog .k-btn--primary');
+  ok('지우고 바꾸기: 다시 3개', !!await until(async () => (await docsAll()).find(v => v.lessonId === 'L2')?.blocks?.length === 3, 10000));
+  if (SHOT) await page.screenshot({ path: SHOT + '/doc-notion.png', clip: { x: 0, y: 0, width: 1280, height: 560 } });
   ok('화면 오류 없음', errors.length === 0, errors.join(' / '));
 } catch (e) { fails++; console.log('❌ 진행 중 오류 — ' + e.message); if (SHOT) await page.screenshot({ path: SHOT + '/doc-error.png' }); }
 
