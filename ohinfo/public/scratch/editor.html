@@ -10,6 +10,9 @@
   주소: editor.html?locale=ko|zh-cn|ru|en
   다시 올리기: npm pack scratch-gui@버전 → dist/ 의 scratch-gui.js·extension-worker.js·chunks·static(blocks-media, 쓰는 assets만) 복사.
   고친 것: scratch-gui.js 안 fetch-worker 의 publicPath p="/" → p="" (사이트 루트 /chunks/ 가 아니라 이 폴더 chunks/ 에서 찾게).
+  라이브러리 그림·소리(1332개)는 lib/{md5.확장자}에 두고 lib-list.js 목록에 있으면 거기서, 없으면 스크래치 서버에서 받는다.
+    scratch-gui.js 에서 고친 곳 두 군데: getAssetGetConfig → window.kLibAsset, 라이브러리 작은 그림 주소 → window.kLibIcon.
+    다시 받기: scratch-gui.js 안 md5ext 목록을 cdn.assets.scratch.mit.edu/internalapi/asset/{id}/get/ 에서 lib/ 로(이름 = 내용 MD5).
   chunks/fetch-worker.*.js 는 scratch-gui 패키지에 빠져 있어 scratch-storage@4.1.27 dist/web/chunks 에서 가져옴.
 -->
 <style>
@@ -24,6 +27,7 @@
 <script src="react.min.js"></script>
 <script src="react-dom.min.js"></script>
 <script>window.react = window.React; window['react-dom'] = window.ReactDOM;</script>
+<script src="lib-list.js"></script>
 <script src="scratch-gui.js"></script>
 <script>
 (function () {
