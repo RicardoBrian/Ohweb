@@ -16,11 +16,12 @@
 <script type="module">
 // 선생님 발표 — 엔진은 kakainfo.com/kaka/deck.js(ohnotion 발표와 같은 모양·조작, PLATFORM-DESIGN §3.4). 주소 #3 = 3번째 장(표지가 1).
 import { requireAdmin, db, doc, getDoc } from './k.js?v=1128';
-import { LANGS, fsDecode, localized, renderBlocks, splitSlides, DOC_CSS } from 'https://kakainfo.com/kaka/render.js?v=1133';
-import { openDeck, DECK_CSS } from 'https://kakainfo.com/kaka/deck.js?v=1133';
+import { LANGS, fsDecode, localized, renderBlocks, splitSlides, DOC_CSS } from 'https://kakainfo.com/kaka/render.js?v=1134';
+import { openDeck, DECK_CSS } from 'https://kakainfo.com/kaka/deck.js?v=1134';
+import { teacherLive, LIVE_CSS, LIVE_BUTTONS } from 'https://kakainfo.com/kaka/live.js?v=1134';
 
 await requireAdmin();
-document.head.insertAdjacentHTML('beforeend', `<style>${DOC_CSS}${DECK_CSS}</style>`);
+document.head.insertAdjacentHTML('beforeend', `<style>${DOC_CSS}${DECK_CSS}${LIVE_CSS}</style>`);
 const q = new URLSearchParams(location.search);
 const snap = await getDoc(doc(db, 'docs', q.get('doc') || '-'));
 if (!snap.exists()) { document.body.innerHTML = '<main class="k-page"><p>문서를 찾지 못했습니다.</p></main>'; throw new Error('no doc'); }
@@ -31,6 +32,8 @@ const unit = (course?.units || []).find(u => u.id === lesson?.unitId);
 const nameIn = (x, l) => (l !== 'ko' && x?.i18n?.[l]) || x?.name || '';
 let lang = LANGS.some(l => l[0] === q.get('lang')) ? q.get('lang') : 'ko';
 let deck = null, reopening = false;
+// 학생 고정·필기(kaka/live.js): 이 차시가 든 과목 학생 화면이 따라온다
+const live = data.courseId && data.lessonId ? teacherLive({ db, courseId: data.courseId, lessonId: data.lessonId, D: () => deck }) : null;
 
 function open(start) {
   const slides = splitSlides(localized(data, lang)).map(s => renderBlocks(s, { mode: 'slide' }));
@@ -40,11 +43,17 @@ function open(start) {
     title: nameIn(lesson, lang) || '발표',
     eyebrow: [course?.name, nameIn(unit, lang)].filter(Boolean).join(' · '),
     address: 'kakainfo.com',
-    extra: LANGS.map(([k, n]) => `<button type="button" class="lang" data-a="lang:${k}" aria-pressed="${k === lang}" aria-label="${n}" title="${n}">${{ ko: '한', zh: '中', ru: 'Ру', en: 'En' }[k]}</button>`).join(''),
-    onSlide: i => history.replaceState(null, '', `?doc=${q.get('doc')}&lang=${lang}#${i + 1}`),
-    onAction: a => { if (a.startsWith('lang:')) { const at = deck.index(); lang = a.slice(5); reopening = true; deck.close(); reopening = false; open(at); } },
-    onClose: () => { if (reopening) return; if (history.length > 1) history.back(); else location.href = data.lessonId ? `lesson.html?id=${data.lessonId}` : 'index.html'; },
+    extra: (live ? LIVE_BUTTONS + '<span class="kdeck__sep"></span>' : '') + LANGS.map(([k, n]) => `<button type="button" class="lang" data-a="lang:${k}" aria-pressed="${k === lang}" aria-label="${n}" title="${n}">${{ ko: '한', zh: '中', ru: 'Ру', en: 'En' }[k]}</button>`).join(''),
+    onSlide: i => { history.replaceState(null, '', `?doc=${q.get('doc')}&lang=${lang}#${i + 1}`); live?.slide(); },
+    onBlank: () => live?.blank(),
+    onAction: a => { if (a === 'follow' || a === 'pen') return live?.action(a); if (a.startsWith('lang:')) { const at = deck.index(); lang = a.slice(5); reopening = true; deck.close(); reopening = false; open(at); } },
+    onClose: () => {
+      const w = live?.closed(!reopening); if (reopening) return;
+      const leave = () => { if (history.length > 1) history.back(); else location.href = data.lessonId ? `lesson.html?id=${data.lessonId}` : 'index.html'; };
+      Promise.race([Promise.resolve(w), new Promise(r => setTimeout(r, 2000))]).finally(leave);
+    },
   });
+  live?.opened();
 }
 open(Math.max(0, Number(location.hash.slice(1)) - 1 || 0));
 </script>
