@@ -3,15 +3,16 @@
 //  ?id=pid&c=key  누구나: 공유한 작품 실행(ai_apps/{pid}.codes.{key}, 학생 이름 없음)
 // 블록 편집기는 Blockly(구글 오픈소스, Apache 2.0)를 쓴다.
 
+import { icon as I_ } from '/kaka/icons.js?v=1135';
 import { db } from './firebase-config.js';
 import { doc, getDoc, updateDoc, addDoc, collection, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { loadSession, authReady } from './session.js';
 import { escHtml, SAFE_ID } from './escape.js';
-import { bindDropZone, fetchFirstImage } from './ai-image.js?v=202611110001';
-import { makeT, getLang, setLang } from './ai-i18n.js?v=202611110001';
-import { labelName, newId, LANGS, classBoardKey, nv } from './ai-core.js?v=202611110001';
-import { defineBlocks, toolbox, starter, compile, build, COSTUMES, registerVarsFlyout } from './ai-blocks.js?v=202611110001';
-import { Stage, Runtime } from './ai-stage.js?v=202611110001';
+import { bindDropZone, fetchFirstImage } from './ai-image.js?v=202611290001';
+import { makeT, getLang, setLang } from './ai-i18n.js?v=202611290001';
+import { labelName, newId, LANGS, classBoardKey, nv } from './ai-core.js?v=202611290001';
+import { defineBlocks, toolbox, starter, compile, build, COSTUMES, registerVarsFlyout } from './ai-blocks.js?v=202611290001';
+import { Stage, Runtime } from './ai-stage.js?v=202611290001';
 
 const E = escHtml;
 const $ = id => document.getElementById(id);
@@ -90,7 +91,7 @@ async function start() {
 function layout() {
   const langSel = `<select class="ac-lang" id="langSel" aria-label="Language">${[['ko', '한국어'], ['zh', '中文'], ['ru', 'Рус'], ['en', 'English']].map(([v, n]) => `<option value="${v}" ${v === lang ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
   $('top').innerHTML = `${play ? '' : `<a href="ailab.html">${E(t('k_back'))}</a>`}
-    <h1>🧩 ${E(play ? (S.title || S.app.title || '') : (S.app.title || ''))}</h1>
+    <h1>${E(play ? (S.title || S.app.title || '') : (S.app.title || ''))}</h1>
     ${play ? '' : `<input class="ac-name" id="nameIn" maxlength="30" placeholder="${E(t('k_namePh'))}" value="${E(S.title)}" aria-label="${E(t('k_name'))}">`}
     <button class="ac-btn run" id="runBtn">${E(t('k_run'))}</button>
     <button class="ac-btn stop" id="stopBtn">${E(t('k_stop'))}</button>
@@ -159,7 +160,7 @@ function bindInputs() {
     bindDropZone($('stageBox'), dropPhoto);
     $('pickBtn').addEventListener('click', () => $('filePick').click());
     const d = $('drawBtn');
-    if (d) d.addEventListener('click', async () => { const M = await import('./ai-capture.js?v=202611110001'); M.openDraw({ t, single: true, onAdd: b => setPhoto(b) }); });
+    if (d) d.addEventListener('click', async () => { const M = await import('./ai-capture.js?v=202611290001'); M.openDraw({ t, single: true, onAdd: b => setPhoto(b) }); });
   }
   if (S.kind === 'table') document.querySelectorAll('[data-fi]').forEach(el => el.addEventListener('input', () => {
     const i = Number(el.dataset.fi), f = S.app.table.features[i];
@@ -208,9 +209,9 @@ function setPhoto(blob) {
 // ── AI ──
 let _modelP = null;
 function loadModel() {
-  if (S.kind === 'text') _modelP = import('./ai-text-core.js?v=202611110001').then(M => ({ text: M }));
-  else if (S.kind === 'table') _modelP = import('./ai-table-core.js?v=202611110001').then(M => ({ table: M }));
-  else _modelP = import('./ai-model.js?v=202611110001').then(async M => ({ M, loaded: await (S.app.modelVersion ? M.loadDriveModel(null, pid, S.app.modelVersion) : M.loadModel(S.app.modelUrl)) }));
+  if (S.kind === 'text') _modelP = import('./ai-text-core.js?v=202611290001').then(M => ({ text: M }));
+  else if (S.kind === 'table') _modelP = import('./ai-table-core.js?v=202611290001').then(M => ({ table: M }));
+  else _modelP = import('./ai-model.js?v=202611290001').then(async M => ({ M, loaded: await (S.app.modelVersion ? M.loadDriveModel(null, pid, S.app.modelVersion) : M.loadModel(S.app.modelUrl)) }));
   _modelP.catch(e => { console.error(e); toast(t('k_loadFail')); });
 }
 async function classify(kind, arg) {
@@ -254,7 +255,7 @@ function fbRender() {
   const box = $('fbBox');
   if (!box) return;
   if (!S.fbBy || S.kind === 'table' || !S.last) { box.innerHTML = ''; return; }
-  if (S.fb === 'sent') { box.innerHTML = `<div class="ac-fb muted">✅ ${E(t('fbThanks'))}</div>`; return; }
+  if (S.fb === 'sent') { box.innerHTML = `<div class="ac-fb muted">${E(t('fbThanks'))}</div>`; return; }
   if (S.fb === 'wrong' || S.fb === 'sending') {
     box.innerHTML = `<div class="ac-fb"><b>${E(t('fbPick'))}</b><div class="ac-opts">${(S.app.labels || []).map(l =>
       `<button class="ac-btn${S.fbWant === l.id ? ' on' : ''}" data-fbpick="${E(l.id)}">${E(l.emoji || '')} ${E(nameOf(l.id))}</button>`).join('')}</div>
@@ -263,7 +264,7 @@ function fbRender() {
   }
   const cam = S.last.src && S.last.src.cam;
   box.innerHTML = `<div class="ac-fb"><span>${E(t('fbAsk'))}<br><small class="muted">${E(t(cam && S.app.camFeedback ? 'fbPrivacyCam' : 'fbPrivacy'))}</small></span>
-    <div class="ac-row"><button class="ac-btn" data-fb="ok">👍 ${E(t('fbRight'))}</button><button class="ac-btn" data-fb="wrong">👎 ${E(t('fbWrong'))}</button></div></div>`;
+    <div class="ac-row"><button class="ac-btn" data-fb="ok">${I_('up', 16)} ${E(t('fbRight'))}</button><button class="ac-btn" data-fb="wrong">${I_('down', 16)} ${E(t('fbWrong'))}</button></div></div>`;
 }
 // 보낼 사진: 긴 쪽 320px JPEG(웹앱 피드백과 같은 크기). 카메라 사진은 선생님이 허락한 수업만.
 function fbPhoto(src) {
@@ -435,7 +436,7 @@ async function share() {
   const url = playUrl();
   const panel = $('sharePanel');
   panel.classList.remove('hidden');
-  panel.innerHTML = `<h3>🔗 ${E(t('k_shared'))}</h3><p class="muted">${E(t('k_shareHelp'))}</p>
+  panel.innerHTML = `<h3>${E(t('k_shared'))}</h3><p class="muted">${E(t('k_shareHelp'))}</p>
     <div class="ac-url"><input id="shareUrl" readonly value="${E(url)}"><button class="ac-btn" id="copyBtn">${E(t('copy'))}</button><a class="ac-btn" href="${E(url)}" target="_blank" rel="noopener">${E(t('open'))} ↗</a></div>
     <h3 style="margin-top:12px">${E(t('k_groupWorks'))}</h3><div class="ac-works" id="works"></div>`;
   $('copyBtn').addEventListener('click', async () => { try { await navigator.clipboard.writeText(url); } catch { $('shareUrl').select(); document.execCommand('copy'); } toast(t('copied')); });
@@ -455,7 +456,7 @@ function boardUrl() {
 function postCardHtml() {
   const done = S.code && S.code.postId;
   return `<h3>${E(t('k_post'))}</h3><p class="muted" style="margin:0 0 8px">${E(t('k_postHelp'))}</p>
-    ${done ? `<p style="margin:0 0 8px">✅ ${E(t('k_posted'))} <a href="${E(boardUrl())}" target="_blank" rel="noopener">${E(t('openOhdlet'))} ↗</a></p>` : ''}
+    ${done ? `<p style="margin:0 0 8px">${E(t('k_posted'))} <a href="${E(boardUrl())}" target="_blank" rel="noopener">${E(t('openOhdlet'))} ↗</a></p>` : ''}
     <button class="ac-btn${done ? '' : ' run'}" id="postBtn">${E(done ? t('k_postAgain') : t('k_post'))}</button>`;
 }
 async function post() {

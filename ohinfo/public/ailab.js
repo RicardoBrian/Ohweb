@@ -7,6 +7,7 @@
 // 모둠원 모두가 같은 프로젝트를 실시간으로 본다. "열린 단계"는 함께 쓰고, 지금 보고 있는
 // 화면은 각자 고른다 — 한 사람이 넘어가도 다른 사람 화면이 끌려가지 않게.
 
+import { icon as I_ } from '/kaka/icons.js?v=1135';
 import { db, auth } from './firebase-config.js';
 import {
   doc, getDocs, setDoc, updateDoc, onSnapshot, collection, query, where, deleteDoc,
@@ -14,12 +15,12 @@ import {
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { loadSession, verifyStudentAuth, authReady, clearSession } from './session.js';
 import { escHtml } from './escape.js';
-import * as C from './ai-core.js?v=202611110001';
-import { makeT, getLang, setLang } from './ai-i18n.js?v=202611110001';
-import { prepareImage, prepareCover, bindDropZone, clearZones, fetchFirstImage, onStrayDrop } from './ai-image.js?v=202611110001';
-import { Uploader, driveConfigured, trashFile, fetchTrainPhotos, refetchTrainPhoto, saveModelToDrive, deviceId, devPhotoPut, devPhotoGet, devPhotoDel } from './ai-drive.js?v=202611110001';
-import { loadModel, predict, imageFromSrc, imageFromBlob, trainModel, loadDriveModel, rememberModel, TRAIN_PARAMS } from './ai-model.js?v=202611110001';
-import { appHtml, probsByLabel, THEMES, ACCENTS, FONTS, ensureFont } from './ai-render.js?v=202611110001';
+import * as C from './ai-core.js?v=202611290001';
+import { makeT, getLang, setLang } from './ai-i18n.js?v=202611290001';
+import { prepareImage, prepareCover, bindDropZone, clearZones, fetchFirstImage, onStrayDrop } from './ai-image.js?v=202611290001';
+import { Uploader, driveConfigured, trashFile, fetchTrainPhotos, refetchTrainPhoto, saveModelToDrive, deviceId, devPhotoPut, devPhotoGet, devPhotoDel } from './ai-drive.js?v=202611290001';
+import { loadModel, predict, imageFromSrc, imageFromBlob, trainModel, loadDriveModel, rememberModel, TRAIN_PARAMS } from './ai-model.js?v=202611290001';
+import { appHtml, probsByLabel, THEMES, ACCENTS, FONTS, ensureFont } from './ai-render.js?v=202611290001';
 
 const E = escHtml;
 const $ = id => document.getElementById(id);
@@ -78,7 +79,7 @@ let TB = null, _tbLoading = null;
 const TBon = () => (isTable() && TB ? TB : null);
 function loadTable() {
   if (_tbLoading) return _tbLoading;
-  _tbLoading = import('./ai-table.js?v=202611110001').then(M => {
+  _tbLoading = import('./ai-table.js?v=202611290001').then(M => {
     TB = M.makeTable({
       S, E, t: (k, v) => t(k, v), $, C, isLeader, members, nameOf, leaderName, pref, safeUpdate, schedule, toast, nextBtn, draftOr, cols, lockedTopic,
       ratingHtml, causeHtml, debounce, serverTimestamp, go: n => actions.step(n),
@@ -93,7 +94,7 @@ let TX = null, _txLoading = null;
 const TXon = () => (isText() && TX ? TX : null);
 function loadText() {
   if (_txLoading) return _txLoading;
-  _txLoading = import('./ai-text.js?v=202611110001').then(M => {
+  _txLoading = import('./ai-text.js?v=202611290001').then(M => {
     TX = M.makeText({
       S, E, t: (k, v) => t(k, v), $, C, isLeader, members, leaderName, pref, safeUpdate, schedule, toast, nextBtn, tipsHtml, cols,
       ratingHtml, causeHtml, serverTimestamp, setDoc, deleteDoc, doc, db, labelsOf, imgs, isMine, ownerTag, ownerChips, namesOf, minTrain, minTest, ms,
@@ -141,7 +142,7 @@ function schedule() {
 }
 
 function screen(title, sub, extra = '') {
-  $('main').innerHTML = `<div class="empty"><div class="empty-ic">🤖</div><h2>${E(title)}</h2><p>${E(sub || '')}</p>${extra}</div>`;
+  $('main').innerHTML = (title === t('loading') && !sub && !extra) ? `<div class="empty loading"><span class="spin"></span>${E(title)}</div>` : `<div class="empty"><h2>${E(title)}</h2><p>${E(sub || '')}</p>${extra}</div>`;
 }
 
 function render() {
@@ -276,7 +277,7 @@ function stepperHtml() {
 function bannerHtml() {
   const open = S.project.step || 1;
   if (open <= S.viewStep || S.bannerFor === open) return '';
-  return `<div class="banner"><span>🎉 ${E(t('stepOpened'))} <b>${open}. ${E(stepName(open))}</b></span>
+  return `<div class="banner"><span>${E(t('stepOpened'))} <b>${open}. ${E(stepName(open))}</b></span>
     <button class="btn sm" data-act="step" data-v="${open}">${E(t('go'))} →</button>
     <button class="x" data-act="banner-x" aria-label="${E(t('close'))}">×</button></div>`;
 }
@@ -335,7 +336,7 @@ function step1() {
   }
   body += cols(`<div class="card">
     <div class="field"><label for="f-topic">${E(t(tk('topicLabel')))}</label>
-      ${lockedTopic() ? `<div class="ro">${E(lockedTopic())}</div><div class="muted sm">🔒 ${E(t('topicLocked'))}</div>`
+      ${lockedTopic() ? `<div class="ro">${E(lockedTopic())}</div><div class="muted sm">${E(t('topicLocked'))}</div>`
         : `<input id="f-topic" data-field="topic" maxlength="40" placeholder="${E(t(tk('topicPh')))}" value="${E(draftOr('topic', p.topic))}">`}</div>
     <div class="field"><label>${E(t('labelsLabel'))}</label>
       <div class="label-rows">${labels.map((l, i) => `<div class="label-row">
@@ -379,7 +380,7 @@ function nextBtn(step, key) {
 function photoGrid(kind, labelId, canDelete) {
   const done = imgs(kind, labelId).sort((a, b) => ms(b.createdAt) - ms(a.createdAt));
   const pend = uploader.pendingFor(kind, labelId);
-  const cell = (im, pending) => `<div class="ph${pending ? ' pend' : ''}${im.small ? ' small' : ''}"${im.small ? ` title="${E(t('smallPhoto'))}"` : ''}>${thumbOf(im) ? `<img src="${E(thumbOf(im))}" alt="" loading="lazy">` : `<span class="ph-dev" title="${E(t('devPhoto'))}">📱</span>`}
+  const cell = (im, pending) => `<div class="ph${pending ? ' pend' : ''}${im.small ? ' small' : ''}"${im.small ? ` title="${E(t('smallPhoto'))}"` : ''}>${thumbOf(im) ? `<img src="${E(thumbOf(im))}" alt="" loading="lazy">` : `<span class="ph-dev" title="${E(t('devPhoto'))}">${I_('phone', 16)}</span>`}
     ${im.small ? `<span class="ph-small">${E(t('smallBadge'))}</span>` : ''}
     ${pending ? '<span class="ph-spin"></span>' : ''}
     ${canDelete(im) ? `<button class="ph-x" data-act="photo-del" data-id="${E(im.id)}" data-pending="${pending ? 1 : 0}" aria-label="${E(t('del'))}">×</button>` : ''}</div>`;
@@ -391,8 +392,8 @@ function captureBtns(kind, labelId, only = '') {
   const src = sources();
   const z = `${kind}:${E(labelId)}`;
   return [
-    src.includes('draw') && only !== 'camera' ? `<button class="btn sm" data-act="cap" data-v="draw" data-zone="${z}">✍️ ${E(t('capDraw'))}</button>` : '',
-    src.includes('camera') ? `<button class="btn sm" data-act="cap" data-v="camera" data-zone="${z}">📸 ${E(t('capCamera'))}</button>` : '',
+    src.includes('draw') && only !== 'camera' ? `<button class="btn sm" data-act="cap" data-v="draw" data-zone="${z}">${I_('pencil', 16)} ${E(t('capDraw'))}</button>` : '',
+    src.includes('camera') ? `<button class="btn sm" data-act="cap" data-v="camera" data-zone="${z}">${I_('camera', 16)} ${E(t('capCamera'))}</button>` : '',
   ].join('');
 }
 
@@ -421,7 +422,7 @@ function step2() {
   const min = minTrain();
   const counts = labels.map(l => imgs('train', l.id).length);
   let main = '';
-  if (C.isUnbalanced(counts)) main += `<div class="note warn">⚖️ ${E(t('unbalanced'))}</div>`;
+  if (C.isUnbalanced(counts)) main += `<div class="note warn">${E(t('unbalanced'))}</div>`;
   main += `<div class="lgrid">${labels.map(l => {
     const mine = isMine(l);
     // 이 기기에 저장되어 올라가기를 기다리는 사진도 바로 센다(올라가는 동안 막대가 멈춰 보이지 않게)
@@ -449,8 +450,8 @@ function step3() {
   const tab = S.s3tab || (leader || solo ? 'train' : 'test');
   let body = lead('s3Lead');
   body += `<div class="seg sub">
-    <button data-act="s3tab" data-v="train" class="${tab === 'train' ? 'on' : ''}">🧠 ${E(t('tabTrain'))}${leader ? '' : ` · ${E(leaderName())}`}</button>
-    <button data-act="s3tab" data-v="test" class="${tab === 'test' ? 'on' : ''}">🧪 ${E(t('tabTest'))}</button></div>`;
+    <button data-act="s3tab" data-v="train" class="${tab === 'train' ? 'on' : ''}">${E(t('tabTrain'))}${leader ? '' : ` · ${E(leaderName())}`}</button>
+    <button data-act="s3tab" data-v="test" class="${tab === 'test' ? 'on' : ''}">${E(t('tabTest'))}</button></div>`;
   body += tab === 'train' ? trainTab(leader) : testTab();
   if (S.project.step >= 4) body += `<div class="next"><button class="btn primary" data-act="step" data-v="4">${E(t('s3Next'))} →</button></div>`;
   return body;
@@ -490,7 +491,7 @@ function trainTab(leader) {
 
   h += '<div class="card train-box">';
   if (leader) {
-    h += `<button class="btn primary big" data-act="train" ${busy || pending || !driveConfigured() ? 'disabled' : ''}>🧠 ${E(v ? t('retrain', { n: v + 1 }) : t('trainStart'))}</button>`;
+    h += `<button class="btn primary big" data-act="train" ${busy || pending || !driveConfigured() ? 'disabled' : ''}>${E(v ? t('retrain', { n: v + 1 }) : t('trainStart'))}</button>`;
   }
   const show = busy ? tr : remote;
   if (show) {
@@ -502,7 +503,7 @@ function trainTab(leader) {
     // 사진을 보충했으면 경고는 저절로 사라진다.
     if (C.sameTrainingData(p, S.images, labels)) h += `<div class="note warn">${E(t('noChange', { n: v }))}<div class="next"><button class="btn" data-act="step" data-v="2">← ${E(t('goCollect'))}</button></div></div>`;
   } else if (tr && tr.error) h += `<div class="err">${E(t(tr.error))}</div>`;
-  if (tr && tr.done) h += `<div class="note ok">✅ ${E(t('trainDone', { n: tr.v }))}</div>`;
+  if (tr && tr.done) h += `<div class="note ok">${E(t('trainDone', { n: tr.v }))}</div>`;
   const models = Object.values(p.models || {}).filter(m => m && m.v).sort((a, b) => b.v - a.v);
   if (models.length) {
     h += `<h4>${E(t('modelList'))}</h4><div class="mlist">${models.map(m => `<div class="mitem${m.v === v ? ' cur' : ''}">
@@ -567,7 +568,7 @@ function evalResultHtml(r) {
   }).join('');
   const wrong = (r.wrong || []).map(w => {
     const im = S.images.find(i => i.id === w.imgId);
-    return `<div class="wcard">${im && thumbOf(im) ? `<img src="${E(thumbOf(im))}" alt="">` : `<div class="ph-gone">${im && im.local ? '📱' : '?'}</div>`}
+    return `<div class="wcard">${im && thumbOf(im) ? `<img src="${E(thumbOf(im))}" alt="">` : `<div class="ph-gone">${im && im.local ? I_('phone', 20) : '?'}</div>`}
       <div><span class="muted">${E(t('answer'))}</span> <b>${E((labelById(w.labelId) || {}).name || '?')}</b></div>
       <div><span class="muted">${E(t('aiSaid'))}</span> <b class="bad">${E((labelById(w.got) || {}).name || '?')}</b> ${w.p}%</div></div>`;
   }).join('');
@@ -586,14 +587,14 @@ function ratingHtml(r) {
   }).join('');
   return `<div class="card"><h3>${E(t('starsTitle'))}</h3><p>${E(t('starsQ'))}</p><div class="stars">${stars}</div>
     <textarea id="f-reason" data-field="reason" maxlength="300" rows="2" placeholder="${E(t('reasonPh'))}">${E(draftOr('reason', mine.reason))}</textarea>
-    <div class="row"><button class="btn primary sm" data-act="starsave">${E(t('saveMine'))}</button>${mine.s ? `<span class="muted">✓ ${E(t('saved'))}</span>` : ''}</div>
+    <div class="row"><button class="btn primary sm" data-act="starsave">${E(t('saveMine'))}</button>${mine.s ? `<span class="muted">${I_('check', 14)} ${E(t('saved'))}</span>` : ''}</div>
     ${others}</div>`;
 }
 
 function editingNote(field) {
   const ed = (S.project.editing || {})[field];
   if (!ed || ed.by === S.me || Date.now() - ms(ed.at) > 60000) return '';
-  return `<span class="typing">✎ ${E(t('typing', { name: nameOf(ed.by) }))}</span>`;
+  return `<span class="typing">${I_('pencil', 14)} ${E(t('typing', { name: nameOf(ed.by) }))}</span>`;
 }
 
 function causeHtml(r, key = 'causes', fixPh = 'fixPh') {
@@ -674,7 +675,7 @@ function step5() {
     ${a.cover ? `<div class="cover-pv"><img src="${E(a.cover)}" alt=""><button class="btn sm" data-act="cover-del">${E(t('coverDel'))}</button></div>` : ''}
     <div class="dz" tabindex="0" data-dropzone="cover:x"><span>${E(a.cover ? t('coverChange') : t('coverAdd'))}</span>
       <button class="btn sm" data-act="pick" data-zone="cover:x">${E(t('chooseFiles'))}</button>
-      <button class="btn sm" data-act="cap" data-v="draw" data-zone="cover:x">✍️ ${E(t('capDraw'))}</button></div>
+      <button class="btn sm" data-act="cap" data-v="draw" data-zone="cover:x">${I_('pencil', 16)} ${E(t('capDraw'))}</button></div>
     ${S.busy.cover ? `<div class="muted"><span class="spin"></span>${E(t('uploading'))}</div>` : ''}
     <div class="field"><label for="f-desc">${E(t('descLabel'))}</label>
       <textarea id="f-desc" data-field="desc" maxlength="${C.DESC_MAX}" rows="2" placeholder="${E(t('descPh'))}">${E(a.desc)}</textarea></div>
@@ -684,7 +685,7 @@ function step5() {
     const name = l.name;
     const err = l.phrase === C.CUSTOM_PHRASE ? C.validateCustomPhrase(draftOr('custom-' + l.id, l.custom)) : '';
     return `<div class="al">
-      <div class="al-head"><b>${E(name)}</b><button class="btn ghost sm" data-act="preview-label" data-v="${i}">👁</button></div>
+      <div class="al-head"><b>${E(name)}</b><button class="btn ghost sm" data-act="preview-label" data-v="${i}" aria-label="${E(name)}">${I_('eye', 16)}</button></div>
       <div class="emojis">${C.EMOJIS.map(em => `<button class="em${l.emoji === em ? ' on' : ''}" data-act="emoji" data-id="${E(l.id)}" data-v="${em}">${em}</button>`).join('')}</div>
       <div class="phrases">${C.PHRASES.map((ph, k) => `<label class="radio"><input type="radio" name="ph-${E(l.id)}" data-act="phrase" data-id="${E(l.id)}" data-v="${k}" ${l.phrase === k ? 'checked' : ''}> ${E(C.fillPhrase(ph[S.lang] || ph.ko, C.labelName(l, S.lang)))}</label>`).join('')}
         <label class="radio custom"><input type="radio" name="ph-${E(l.id)}" data-act="phrase" data-id="${E(l.id)}" data-v="${C.CUSTOM_PHRASE}" ${l.phrase === C.CUSTOM_PHRASE ? 'checked' : ''}> ${E(t('customLabel'))}:
@@ -699,7 +700,7 @@ function step5() {
     ${evaluated ? '' : `<div class="note warn">${E(t('deployNotEval', { n: p.modelVersion }))}</div>`}` : ''}
     <div id="s5err" class="err"></div>
     <button class="btn primary" data-act="publish" ${S.busy.pub ? 'disabled' : ''}>${E(S.busy.pub ? t('publishing') : (p.published ? t('saveChanges') : t('publish')))}</button>
-    ${p.published ? `<div class="url-box"><label>${E(t('publicUrl'))}${dirty ? '' : ' ✅'}</label><div class="row">
+    ${p.published ? `<div class="url-box"><label>${E(t('publicUrl'))}${dirty ? '' : ` ${I_('check', 14)}`}</label><div class="row">
       <input id="f-url" readonly value="${E(appUrl())}"><button class="btn sm" data-act="copy">${E(t('copy'))}</button>
       <a class="btn sm" href="${E(appUrl())}" target="_blank" rel="noopener">${E(t('open'))} ↗</a></div></div>
       ${postHtml()}
@@ -724,7 +725,7 @@ function step5Code() {
     ${evaluated ? '' : `<div class="note warn">${E(t('deployNotEval', { n: p.modelVersion }))}</div>`}` : ''}
     <div id="s5err" class="err"></div>
     ${!p.published || dirty || S.busy.pub ? `<button class="btn primary" data-act="publish" ${S.busy.pub ? 'disabled' : ''}>${E(S.busy.pub ? t('publishing') : (p.published ? t('saveChanges') : t('codePublish')))}</button>` : ''}
-    ${p.published ? `<div class="note ok">✅ ${E(t('codePublished'))}</div>
+    ${p.published ? `<div class="note ok">${E(t('codePublished'))}</div>
       <a class="btn primary big" data-code-link href="${E(codeUrl())}" target="_blank" rel="noopener">${E(t('codeWithAi'))} ↗</a>
       <p class="muted sm">${E(t('codeHelpPost'))}</p>
       <button class="btn ghost" data-act="newmodel">＋ ${E(t('newModel'))}</button>` : ''}</div>`;
@@ -776,18 +777,18 @@ function fbCard() {
       ? `<div class="row">${can ? `<button class="btn sm" data-act="fbuse" data-v="train" data-id="${E(f.id)}">${E(t('fbToTrain'))}</button><button class="btn sm" data-act="fbuse" data-v="test" data-id="${E(f.id)}">${E(t('fbToTest'))}</button>` : ''}<button class="btn ghost sm" data-act="fbuse" data-v="skip" data-id="${E(f.id)}">${E(t('fbSkip'))}</button></div>`
       : `<span class="tag">${E(t('fbDone_' + f.status))}</span>`;
     const line = f.ok
-      ? `<span class="tag">👍 ${E(t('fbRight'))}</span> <b>${E(lname(f.want))}</b>`
+      ? `<span class="tag">${I_('up', 14)} ${E(t('fbRight'))}</span> <b>${E(lname(f.want))}</b>`
       : `<span class="muted">${E(t('fbAi'))}</span> <b class="bad">${E(lname(f.got))}</b> → <span class="muted">${E(t('fbFriend'))}</span> <b>${E(lname(f.want))}</b>`;
     return `<div class="fbi${f.status === 'new' ? ' new' : ''}">${media}
       <div class="fbl">${line}${f.note ? ` · <span>${E(f.note)}</span>` : ''}</div>${btns}</div>`;
   };
   const added = S.fbAdded;
-  return `<div class="card fbcard"><h3>📬 ${E(t('fbTitle'))} <span class="hchip">👍 ${good}</span> <span class="hchip">👎 ${bad}</span></h3>
+  return `<div class="card fbcard"><h3>${E(t('fbTitle'))} <span class="hchip">${I_('up', 14)} ${good}</span> <span class="hchip">${I_('down', 14)} ${bad}</span></h3>
     <p class="muted sm">${E(t('fbHelp'))}</p>
-    ${ready.length ? `<div class="row"><button class="btn primary sm" data-act="fbuseall" ${S.busy.fbAll ? 'disabled' : ''}>📥 ${E(S.busy.fbAll ? t('uploading') : t('fbAll', { n: ready.length }))}</button>
+    ${ready.length ? `<div class="row"><button class="btn primary sm" data-act="fbuseall" ${S.busy.fbAll ? 'disabled' : ''}>${E(S.busy.fbAll ? t('uploading') : t('fbAll', { n: ready.length }))}</button>
       <span class="muted sm">${E(t('fbAllHelp'))}</span></div>` : ''}
-    ${added ? `<div class="note ok">✅ ${E(t('fbAdded', { a: added.a, b: added.b }))}
-      <div class="row" style="margin-top:6px"><button class="btn sm" data-act="step" data-v="3">🧠 ${E(t('fbGoTrain'))}</button></div></div>` : ''}
+    ${added ? `<div class="note ok">${E(t('fbAdded', { a: added.a, b: added.b }))}
+      <div class="row" style="margin-top:6px"><button class="btn sm" data-act="step" data-v="3">${E(t('fbGoTrain'))}</button></div></div>` : ''}
     ${shown.length ? `<div class="fblist">${shown.map(item).join('')}</div>` : `<div class="muted">${E(t('fbNone'))}</div>`}
     ${!added && shown.some(f => f.status === 'train' || f.status === 'test') ? `<div class="note">${E(t('fbRetrainHint'))}</div>` : ''}</div>`;
 }
@@ -803,9 +804,9 @@ function ohdletUrl(b) {
 function postHtml() {
   const b = S.asg.board;
   const link = b && b.name ? ` <a class="btn ghost sm" href="${E(ohdletUrl(b))}" target="_blank" rel="noopener">↗ ${E(t('openOhdlet'))}</a>` : '';
-  if (S.project.postId) return `<div class="note ok">✅ ${E(t('postedAlready'))}${link}</div>`;
+  if (S.project.postId) return `<div class="note ok">${E(t('postedAlready'))}${link}</div>`;
   if (!b || !b.name) return `<div class="note">${E(t('noBoard'))}</div>`;
-  return `<button class="btn" data-act="post" ${S.busy.post ? 'disabled' : ''}>📌 ${E(t('postOhdlet'))}</button>`;
+  return `<button class="btn" data-act="post" ${S.busy.post ? 'disabled' : ''}>${I_('pin', 16)} ${E(t('postOhdlet'))}</button>`;
 }
 
 // ── 현황판 ──
@@ -823,8 +824,8 @@ function boardHtml() {
       <div class="dots">${C.STEPS.map(n => `<span class="${n < step ? 'd' : n === step ? 'c' : ''}"></span>`).join('')}<em>${E(t('stepNow', { n: step, name: stepName(step) }))}</em></div>
       ${s.topic ? `<div class="bc-topic">${E(s.topic)}</div>` : ''}
       <div class="bc-labels">${(s.labels || []).map(l => `<span>${E(l.emoji || '')}${E(l.name)} <b>${l.c}</b></span>`).join('')}</div>
-      <div class="bc-state">${s.published ? `<span class="ok">🎉 ${E(t('done'))}</span> <a href="aiapp.html?id=${encodeURIComponent(pr.currentProjectId || '')}" target="_blank" rel="noopener">${E(t('viewApp'))} ↗</a>`
-        : needPhotos ? `<span class="soft">${isText() ? '✍️' : '📷'} ${E(t(isText() ? 'xNeedSent' : 'needPhotos'))}</span>`
+      <div class="bc-state">${s.published ? `<span class="ok">${E(t('done'))}</span> <a href="aiapp.html?id=${encodeURIComponent(pr.currentProjectId || '')}" target="_blank" rel="noopener">${E(t('viewApp'))} ↗</a>`
+        : needPhotos ? `<span class="soft">${E(t(isText() ? 'xNeedSent' : 'needPhotos'))}</span>`
         : s.acc != null ? `<span>${E(t('accuracy', { p: s.acc }))}</span>`
         : s.mae != null ? `<span>${E(t('tMaeBoard', { v: s.mae }))}</span>`
         : s.model ? `<span>${E(t('modelReady'))}</span>` : ''}</div>
@@ -1161,7 +1162,7 @@ const actions = {
   // ✍️ 그리기 · 📸 카메라: 필요할 때만 불러온다.
   async cap(mode, el) {
     const [kind, labelId] = el.dataset.zone.split(':');
-    const M = await import('./ai-capture.js?v=202611110001');
+    const M = await import('./ai-capture.js?v=202611290001');
     if (kind === 'cover') return M.openDraw({ t, title: t('coverTitle'), single: true, onAdd: blob => setCover([blob], []) });
     const lab = labelById(labelId);
     const local = mode === 'camera' && camLocal() && kind !== 'try';
