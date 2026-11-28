@@ -28,6 +28,11 @@
     .layout > .page { padding-left: 0; padding-right: 0; }
     .side { display: block; position: sticky; top: var(--header-h); align-self: start; max-height: calc(100vh - var(--header-h)); overflow: auto; padding: var(--space-6) 0; box-sizing: border-box; }
   }
+  .help { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-top: var(--space-3); }
+  .help .k-btn svg { margin-right: 6px; }
+  .help__on { display: inline-flex; gap: 6px; align-items: center; font: 500 15px/22px var(--font-sans); color: var(--ink); }
+  .help__on svg { color: var(--warn); }
+  .help__seen { font: 400 14px/20px var(--font-sans); color: var(--ink-2); }
   .side__course { font: 600 15px/22px var(--font-sans); margin: 0 0 var(--space-1); }
   .side__unit { font: 500 13px/18px var(--font-sans); color: var(--ink-3); margin: var(--space-3) 0 2px; }
   .side ol { list-style: none; margin: 0; padding: 0; }
@@ -45,16 +50,17 @@
 <script type="module">
 import { session, api, getLang, setLang, esc, nameIn, stuNo, logout } from '/k/stu.js?v=1128';
 import { LOGO_SVG } from '/kaka/logo.js?v=1128';
+import { icon } from '/kaka/icons.js?v=1128';
 import { LANGS, fsDecode, localized, renderBlocks, clean, DOC_CSS } from '/kaka/render.js?v=1128';
 
 document.head.insertAdjacentHTML('beforeend', `<style>${DOC_CSS}</style>`);
 
 // 화면 글(네 언어). 짧고 번역하기 쉽게.
 const T = {
-  ko: { done: '끝', doing: '하는 중', check: '확인', right: '맞았습니다', wrong: '틀렸습니다', answerIs: '정답', tries: n => `${n}번째`, pick: '답을 고르거나 쓰세요.', today: '오늘 차시', list: '내 과목', no: n => `${n}차시`, none: '아직 열린 차시가 없습니다.', noneSub: '선생님이 차시를 열면 여기에 보입니다.', empty: '선생님이 아직 내용을 넣지 않았습니다.', closed: '열 수 없는 차시입니다.', fail: '불러오지 못했습니다. 새로고침하세요.', prev: '이전 차시', next: '다음 차시', lang: '언어', logout: '로그아웃', now: '지금', open: '열기' },
-  zh: { done: '完成', doing: '进行中', check: '检查', right: '答对了', wrong: '答错了', answerIs: '正确答案', tries: n => `第${n}次`, pick: '请选择或填写答案。', today: '今天的课', list: '我的科目', no: n => `第${n}课时`, none: '还没有开放的课时。', noneSub: '老师开放课时后会显示在这里。', empty: '老师还没有添加内容。', closed: '无法打开这个课时。', fail: '加载失败。请刷新页面。', prev: '上一课时', next: '下一课时', lang: '语言', logout: '退出', now: '现在', open: '打开' },
-  ru: { done: 'Готово', doing: 'В процессе', check: 'Проверить', right: 'Верно', wrong: 'Неверно', answerIs: 'Ответ', tries: n => `попытка ${n}`, pick: 'Выберите или напишите ответ.', today: 'Урок сегодня', list: 'Мои предметы', no: n => `Урок ${n}`, none: 'Открытых уроков пока нет.', noneSub: 'Когда учитель откроет урок, он появится здесь.', empty: 'Учитель ещё не добавил материал.', closed: 'Этот урок нельзя открыть.', fail: 'Не удалось загрузить. Обновите страницу.', prev: 'Предыдущий урок', next: 'Следующий урок', lang: 'Язык', logout: 'Выйти', now: 'Сейчас', open: 'Открыть' },
-  en: { done: 'Done', doing: 'In progress', check: 'Check', right: 'Correct', wrong: 'Not quite', answerIs: 'Answer', tries: n => `try ${n}`, pick: 'Choose or type an answer.', today: "Today's lesson", list: 'My subjects', no: n => `Lesson ${n}`, none: 'No lessons are open yet.', noneSub: 'When your teacher opens a lesson, it appears here.', empty: 'Your teacher has not added content yet.', closed: 'This lesson cannot be opened.', fail: 'Could not load. Please refresh.', prev: 'Previous lesson', next: 'Next lesson', lang: 'Language', logout: 'Log out', now: 'Now', open: 'Open' },
+  ko: { help: '도움 요청', helpOn: '선생님께 알렸습니다', helpCancel: '취소', helpSeen: '선생님이 확인했습니다', done: '끝', doing: '하는 중', check: '확인', right: '맞았습니다', wrong: '틀렸습니다', answerIs: '정답', tries: n => `${n}번째`, pick: '답을 고르거나 쓰세요.', today: '오늘 차시', list: '내 과목', no: n => `${n}차시`, none: '아직 열린 차시가 없습니다.', noneSub: '선생님이 차시를 열면 여기에 보입니다.', empty: '선생님이 아직 내용을 넣지 않았습니다.', closed: '열 수 없는 차시입니다.', fail: '불러오지 못했습니다. 새로고침하세요.', prev: '이전 차시', next: '다음 차시', lang: '언어', logout: '로그아웃', now: '지금', open: '열기' },
+  zh: { help: '请求帮助', helpOn: '已通知老师', helpCancel: '取消', helpSeen: '老师已经看到了', done: '完成', doing: '进行中', check: '检查', right: '答对了', wrong: '答错了', answerIs: '正确答案', tries: n => `第${n}次`, pick: '请选择或填写答案。', today: '今天的课', list: '我的科目', no: n => `第${n}课时`, none: '还没有开放的课时。', noneSub: '老师开放课时后会显示在这里。', empty: '老师还没有添加内容。', closed: '无法打开这个课时。', fail: '加载失败。请刷新页面。', prev: '上一课时', next: '下一课时', lang: '语言', logout: '退出', now: '现在', open: '打开' },
+  ru: { help: 'Нужна помощь', helpOn: 'Учитель получил сигнал', helpCancel: 'Отменить', helpSeen: 'Учитель увидел', done: 'Готово', doing: 'В процессе', check: 'Проверить', right: 'Верно', wrong: 'Неверно', answerIs: 'Ответ', tries: n => `попытка ${n}`, pick: 'Выберите или напишите ответ.', today: 'Урок сегодня', list: 'Мои предметы', no: n => `Урок ${n}`, none: 'Открытых уроков пока нет.', noneSub: 'Когда учитель откроет урок, он появится здесь.', empty: 'Учитель ещё не добавил материал.', closed: 'Этот урок нельзя открыть.', fail: 'Не удалось загрузить. Обновите страницу.', prev: 'Предыдущий урок', next: 'Следующий урок', lang: 'Язык', logout: 'Выйти', now: 'Сейчас', open: 'Открыть' },
+  en: { help: 'Ask for help', helpOn: 'Your teacher has been told', helpCancel: 'Cancel', helpSeen: 'Your teacher saw it', done: 'Done', doing: 'In progress', check: 'Check', right: 'Correct', wrong: 'Not quite', answerIs: 'Answer', tries: n => `try ${n}`, pick: 'Choose or type an answer.', today: "Today's lesson", list: 'My subjects', no: n => `Lesson ${n}`, none: 'No lessons are open yet.', noneSub: 'When your teacher opens a lesson, it appears here.', empty: 'Your teacher has not added content yet.', closed: 'This lesson cannot be opened.', fail: 'Could not load. Please refresh.', prev: 'Previous lesson', next: 'Next lesson', lang: 'Language', logout: 'Log out', now: 'Now', open: 'Open' },
 };
 let lang = getLang(T);
 const t = () => T[lang];
@@ -94,13 +100,43 @@ async function showLesson(id) {
   const list = flat(), i = list.findIndex(l => l.id === id), prev = list[i - 1], next = list[i + 1];
   const body = renderBlocks(localized(doc, lang), { mode: 'read' });
   paint(`<div class="layout">${side(id)}<main class="page"><div class="page__head"><span class="k-page__eyebrow">${esc(nm(course))}${unit ? ' · ' + esc(nm(unit)) : ''}</span>
-    <h1 class="t-display" style="margin:0">${esc(t().no(lesson.no))} ${esc(nm(lesson))}</h1></div>
+    <h1 class="t-display" style="margin:0">${esc(t().no(lesson.no))} ${esc(nm(lesson))}</h1><div class="help" id="help" aria-live="polite"></div></div>
     <article class="kd" lang="${lang}">${body || `<div class="k-callout"><span>${esc(t().empty)}</span></div>`}</article>
     ${prev || next ? `<nav class="pn">${prev ? `<a class="k-btn k-btn--lg" href="#lesson=${prev.id}">${esc(t().prev)}</a>` : ''}${next ? `<a class="k-btn k-btn--lg" href="#lesson=${next.id}">${esc(t().next)}</a>` : ''}</nav>` : ''}</main></div>`);
-  paintQuiz(id); paintProgress(id);
+  paintQuiz(id); paintProgress(id); paintHelp(id);
   // 도구 블록: [열기] → 그 도구 화면(게시판은 우리 반 게시판 주소를 블록이 갖고 온다)
   document.querySelectorAll('.kd-tool__slot').forEach(s => { s.innerHTML = `<a class="k-btn k-btn--primary" href="${esc(s.dataset.href || `/k/${{ scratch: 'scratch', colab: 'colab', appinventor: 'aia' }[s.dataset.tool] || 'py'}.html?lesson=${encodeURIComponent(id)}&block=${encodeURIComponent(s.dataset.block)}`)}">${esc(t().open)}</a>`; });
 }
+
+// ── 도움 요청: [도움 요청] → 선생님 현황판에 손 표시. 요청 중에는 15초마다 상태를 보고, 선생님이 해결하면 알려 준다 ──
+let helpTimer = 0, helpSeen = '';
+const shownId = () => location.hash.startsWith('#lesson=') ? location.hash.slice(8) : today?.current || '';
+function paintHelp(id) {
+  const el = document.getElementById('help'), h = docCache[id]?.help;
+  if (!el) return;
+  clearTimeout(helpTimer);
+  if (h?.open) {
+    el.innerHTML = `<span class="help__on">${icon('hand')}${esc(t().helpOn)}</span><button class="k-btn k-btn--sm" data-help="cancel">${esc(t().helpCancel)}</button>`;
+    helpTimer = setTimeout(() => pollHelp(id), 15000);
+  } else el.innerHTML = `<button class="k-btn" data-help="ask">${icon('hand')}${esc(t().help)}</button>${helpSeen === id ? `<span class="help__seen">${esc(t().helpSeen)}</span>` : ''}`;
+}
+async function pollHelp(id) {
+  if (view !== 'lesson' || shownId() !== id) return;
+  if (document.hidden) { helpTimer = setTimeout(() => pollHelp(id), 15000); return; }
+  const r = await api('help', { lessonId: id, op: 'state' }).catch(() => null);
+  const c = docCache[id];
+  if (r && !r.error && c) { if (c.help?.open && !r.help?.open && r.help?.resolvedAt) helpSeen = id; c.help = r.help; }
+  paintHelp(id);
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-help]'); if (!b) return;
+  const id = shownId();
+  b.disabled = true; helpSeen = '';
+  const r = await api('help', { lessonId: id, op: b.dataset.help }).catch(() => ({ error: 1 }));
+  if (r.error) { b.disabled = false; b.insertAdjacentHTML('afterend', `<span class="help__seen">${esc(t().fail)}</span>`); return; }
+  if (docCache[id]) docCache[id].help = r.help;
+  paintHelp(id);
+});
 
 // ── 확인 문제: 푼 결과 보이기, [확인] → 서버 채점 ──
 function showResult(li, r) {
