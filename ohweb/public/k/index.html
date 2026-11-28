@@ -20,6 +20,7 @@ import {
   $, esc, chip, header, toast, dialog, requireAdmin, translateName, loadCourses, loadLessons, orderLessons, nextFor,
   courseLabel, termLabel, classLabel, nv, db, collection, getDocs, addDoc, doc, updateDoc, serverTimestamp,
 } from './k.js?v=1128';
+import { pendingNotion, importAll } from './notion-batch.js?v=1129';
 
 await requireAdmin();
 let courses = [], lessonsBy = {};
@@ -30,6 +31,25 @@ async function load() {
   const all = await Promise.all(active.map(c => loadLessons(c.id)));
   lessonsBy = Object.fromEntries(active.map((c, i) => [c.id, orderLessons(c, all[i])]));
   render();
+  autoImport();
+}
+
+// 노션에서 옮기는 중인 차시(tools/kaka-migrate)의 본문을 선생님이 들어올 때 저절로 가져온다(PLATFORM-DESIGN §8.18)
+let importing = false;
+async function autoImport() {
+  const todo = courses.filter(c => c.status !== 'archived' && pendingNotion(lessonsBy[c.id] || []).length);
+  if (importing || !todo.length) return;
+  importing = true;
+  const total = todo.reduce((n, c) => n + pendingNotion(lessonsBy[c.id]).length, 0);
+  let k = 0, last = null, ok = 0, bad = [];
+  const say = t => { let el = $('#nt-auto'); if (!el) { el = document.createElement('p'); el.id = 'nt-auto'; el.className = 'k-muted t-small'; el.style.margin = 'var(--space-2) 0 0'; $('.k-page__head')?.append(el); } el.textContent = t; };
+  for (const c of todo) {
+    const r = await importAll(c, lessonsBy[c.id], (l, t) => { if (l !== last) { last = l; k++; } say(`노션 수업 자료를 옮기는 중 ${k}/${total} — 「${l.name}」 ${t}. 이 화면을 닫지 마세요.`); });
+    ok += r.done.length; bad.push(...r.errors.map(x => `${x.l.name}(${x.msg})`));
+  }
+  importing = false;
+  render();
+  toast(`노션 차시 ${ok}개를 옮겼습니다.${bad.length ? ' 못 옮긴 차시: ' + bad.join(', ') + ' — 다시 들어오면 또 시도합니다.' : ''}`);
 }
 
 function render() {

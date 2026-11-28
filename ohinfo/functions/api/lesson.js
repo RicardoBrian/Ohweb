@@ -102,6 +102,8 @@ async function actionDoc(db, student, lessonId, studentId = '') {
   // 발표자 메모는 학생에게 보내지 않는다(번역본도)
   // 게시판·AI 실험실 블록은 반마다 다른 것 → 이 학생 반 것 하나만 보내고, 그 반에 없으면 블록째 뺀다
   const blocks = (d?.blocks || []).filter(b => b.type !== 'note').map(b => b.type === 'tool' && PER_CLASS[b.data?.tool] ? pickForClass(b, student) : b).filter(Boolean);
+  // 노션에서 옮기는 중인 차시(본문을 아직 안 가져옴): 노션 원본으로 이어 준다(PLATFORM-DESIGN §8.18)
+  if (!d && lesson.notion?.slug) blocks.push({ id: 'nt-link', type: 'callout', data: { tone: 'tip', text: `<a href="https://note.kakainfo.com/${encodeURIComponent(lesson.notion.slug)}?notion">노션 수업 자료 열기 · Open the lesson page</a>` } });
   const keep = new Set(blocks.map(b => b.id));
   const strip = x => { if (x?.data?.boards || x?.data?.labs) { const { boards, labs, ...rest } = x.data; return { ...x, data: rest }; } return x; };
   const tr = Object.fromEntries(Object.entries(d?.tr || {}).map(([lang, m]) => [lang, Object.fromEntries(Object.entries(m || {}).filter(([id]) => keep.has(id)).map(([id, x]) => [id, strip(x)]))]));
