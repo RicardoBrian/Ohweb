@@ -126,8 +126,10 @@ function viewHtml() {
     return `<h2 class="t-title">${esc(title)}</h2>
     <p class="sum" style="margin:0">${w.right || 0}/${qs.length} 맞음 · 처음에 맞힌 것 ${qs.filter(q => a[q.id]?.firstCorrect).length}개 · 마지막 ${esc(when(w.updatedAt))}</p>
     <ol class="qz-view" style="margin:0;padding-left:1.4em;display:grid;gap:var(--space-4)">${qs.map(q => { const x = a[q.id]; return `<li><div style="font-weight:500">${esc(txt(q.q))}</div>
-      ${x ? `<div class="k-hint" style="margin:2px 0 0;color:${x.correct ? 'var(--accent-ink)' : 'var(--danger)'}">${x.correct ? '맞음' : '틀림'} · ${esc(show(q, x.value))} · ${x.tries || 1}번 시도${x.firstCorrect ? '' : ' (처음엔 틀림)'}</div>` : '<div class="k-hint" style="margin:2px 0 0">안 풀었음</div>'}
-      <div class="k-hint" style="margin:0">정답: ${esc(q.type === 'mc' ? show(q, q.answer) : String(q.answer || ''))}</div></li>`; }).join('')}</ol>`;
+      ${q.type === 'code'
+        ? (x ? `<div class="k-hint" style="margin:2px 0 0;color:${x.correct ? 'var(--accent-ink)' : 'var(--danger)'}">${x.correct ? '맞음' : '틀림'} · 테스트 ${x.passed || 0}/${x.total || (q.cases || []).length} 통과 · ${x.tries || 1}번 시도${x.firstCorrect ? '' : ' (처음엔 틀림)'}</div><pre class="kd-code" style="margin:4px 0 0"><code>${esc(String(x.value ?? ''))}</code></pre>` : '<div class="k-hint" style="margin:2px 0 0">안 풀었음</div><div class="k-hint" style="margin:0">테스트 ' + (q.cases || []).length + '개</div>')
+        : `${x ? `<div class="k-hint" style="margin:2px 0 0;color:${x.correct ? 'var(--accent-ink)' : 'var(--danger)'}">${x.correct ? '맞음' : '틀림'} · ${esc(show(q, x.value))} · ${x.tries || 1}번 시도${x.firstCorrect ? '' : ' (처음엔 틀림)'}</div>` : '<div class="k-hint" style="margin:2px 0 0">안 풀었음</div>'}
+      <div class="k-hint" style="margin:0">정답: ${esc(q.type === 'mc' ? show(q, q.answer) : String(q.answer || ''))}</div>`}</li>`; }).join('')}</ol>`;
   }
   if (w.tool === 'appinventor') return `<h2 class="t-title">${esc(title)}</h2><p class="sum" style="margin:0" id="vsum"></p>${aiCodeHtml()}
     <div><span class="k-label">제출 기록</span><div class="hist" id="hist"><span class="k-hint">불러오는 중…</span></div></div>
