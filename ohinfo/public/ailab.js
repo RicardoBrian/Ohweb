@@ -1609,6 +1609,10 @@ async function start() {
   S.asgs = [...withPair, ...all.filter(a => !inPair.has(a.id))];
   S.inPair = inPair;
   if (!S.asgs.length) { S.asg = { status: 'OFF' }; return render(); }
+  // kaká 차시의 AI 실험실 블록 [열기] → ailab.html?as=수업ID 로 그 수업을 바로 연다(들어갈 수 있는 수업일 때만)
+  const want = new URLSearchParams(location.search).get('as');
+  const asked = want && S.asgs.find(a => a.id === want);
+  if (asked) return chooseAsg(asked);
   const pool = withPair.length ? withPair : S.asgs;
   const saved = pool.find(a => a.id === sessionStorage.getItem('ailab_as'));
   if (pool.length === 1 || saved) return chooseAsg(saved || pool[0]);
