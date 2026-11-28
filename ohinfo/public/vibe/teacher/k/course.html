@@ -30,6 +30,7 @@ import {
   $, esc, chip, skel, header, toast, dialog, requireAdmin, translateName, loadLessons, orderLessons, newId, nv,
   courseLabel, termLabel, classLabel, db, collection, doc, getDoc, getDocs, addDoc, updateDoc, deleteDoc, query, where, serverTimestamp, writeBatch,
 } from './k.js?v=1128';
+import { pendingNotion, importAll } from './notion-batch.js?v=1129';
 
 await requireAdmin();
 const id = new URLSearchParams(location.search).get('id');
@@ -81,7 +82,11 @@ function vLessons() {
       <button class="k-btn k-btn--sm" data-ladd="${u.id}">차시 넣기</button></section>`;
   }).join('');
   const orphans = lessons.filter(l => !course.units.some(u => u.id === l.unitId));
-  return (course.units.length ? units : `<div class="k-callout" style="margin-bottom:var(--space-5)"><span class="k-callout__label">단원부터 넣으세요</span><span>단원을 만들면 그 안에 차시를 넣을 수 있습니다.</span></div>`)
+  const nt = pendingNotion(lessons);
+  return (nt.length ? `<div class="k-callout" id="nt-box" style="max-width:560px;margin-bottom:var(--space-5)"><span class="k-callout__label">노션에서 옮길 차시 ${nt.length}개</span>
+      <span id="nt-msg">노션 수업 페이지의 본문을 kaká 문서로 옮기고 세 언어 번역 초안을 넣습니다. 노션 페이지는 그대로 남습니다.</span>
+      <span><button class="k-btn k-btn--sm" id="nt-all">노션에서 모두 가져오기</button></span></div>` : '')
+    + (course.units.length ? units : `<div class="k-callout" style="margin-bottom:var(--space-5)"><span class="k-callout__label">단원부터 넣으세요</span><span>단원을 만들면 그 안에 차시를 넣을 수 있습니다.</span></div>`)
     + (orphans.length ? `<section class="unit"><div class="unit__head"><h2 class="t-heading">단원 없음</h2></div><ol class="k-lessons">${orphans.map(lessonRow).join('')}</ol></section>` : '')
     + `<div class="row"><button class="k-btn" id="unit-add">새 단원</button></div>`;
 }
@@ -144,6 +149,16 @@ document.addEventListener('click', async e => {
   const d = b.dataset;
   try {
     if (d.tab) { tab = d.tab; history.replaceState(null, '', '#' + tab); return render(); }
+    if (b.id === 'nt-all') {
+      b.disabled = true;
+      const msg = t => { const m = $('#nt-msg'); if (m) m.textContent = t; };
+      const total = pendingNotion(lessons).length; let k = 0, last = null;
+      const { done, errors } = await importAll(course, lessons, (l, t) => { if (l !== last) { last = l; k++; } msg(`${k}/${total} 「${l.name}」 ${t}`); });
+      const tf = done.filter(x => x.failed.length).length;
+      render();
+      toast(`${done.length}개 차시를 옮겼습니다.${tf ? ` ${tf}개는 번역 일부가 안 됐습니다 — 차시에서 [세 언어 번역]을 누르세요.` : ''}${errors.length ? ` 못 옮긴 차시: ${errors.map(x => `${x.l.name}(${x.msg})`).join(', ')}` : ''}`);
+      return;
+    }
     if (b.id === 'unit-add') {
       const v = await dialog({ title: '새 단원', ok: '단원 만들기', fields: [{ key: 'name', label: '단원 이름', placeholder: '알고리즘' }] });
       if (!v?.name.trim()) return;
