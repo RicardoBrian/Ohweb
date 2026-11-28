@@ -192,6 +192,23 @@ async function scratchHistory(db, workId) {
   const h = await db.queryEq('work_history', { workId });
   return h.sort((a, b) => String(b.at).localeCompare(String(a.at))).map(x => ({ id: x.id, at: x.at, reason: x.reason, bytes: x.bytes || 0, blocks: x.blocks || 0, sprites: x.sprites || 0 }));
 }
+// "우리 모둠 AI" 확장 블록: 선생님이 스크래치 블록에 반마다 AI 실험실 수업(labs)을 골라 두면,
+// 이 학생이 든 모둠(ai_pairs)의 지금 프로젝트가 배포한 AI(ai_apps — 웹앱·AI 코딩과 같은 것)를 보낸다.
+//   null = 이 반엔 AI 블록 없음 · {state:'nogroup'|'unpublished'} = 블록은 보이되 묻지 못함 · {state:'ok', pid, kind, app}
+async function scratchAI(db, student, studentId, labs) {
+  const all = labs || {};
+  const lab = all[normGC(student.class)] || (student.isMaster ? Object.values(all).find(x => x?.id) : null);
+  if (!lab?.id || !isSafeId(lab.id)) return null;
+  const pair = (await db.queryEq('ai_pairs', { asId: lab.id })).find(p => (p.members || []).includes(studentId));
+  const pid = pair?.currentProjectId;
+  if (!pid || !isSafeId(pid)) return { state: 'nogroup' };
+  const a = await db.get(`ai_apps/${pid}`);
+  if (!a?.published) return { state: 'unpublished' };
+  const app = { title: a.title || '', labels: (a.labels || []).map(({ id, name, tr, emoji }) => ({ id, name: name || '', tr: tr || {}, emoji: emoji || '' })),
+    modelVersion: a.modelVersion || null, modelUrl: a.modelUrl || '', mapping: a.mapping || {},
+    ...(a.table ? { table: a.table } : {}), ...(a.text ? { text: a.text } : {}) };
+  return { state: 'ok', pid, kind: a.table ? 'table' : a.text ? 'text' : 'image', app };
+}
 async function actionScratch(db, student, studentId, body) {
   const { action, lessonId, blockId } = body;
   const t = await openTool(db, student, lessonId, blockId, 'scratch');
@@ -208,9 +225,10 @@ async function actionScratch(db, student, studentId, body) {
   }
   const w = await db.get(`work/${workId}`);
   if (action === 'scratch-open') {
-    return json({ course: pickCourse(t.course), lesson: pickLesson({ ...t.lesson, no: t.no }), block: t.block,
+    const { labs, ...data } = t.block.data || {};
+    return json({ course: pickCourse(t.course), lesson: pickLesson({ ...t.lesson, no: t.no }), block: { ...t.block, data },
       work: w ? { updatedAt: w.updatedAt, bytes: w.bytes || 0, blocks: w.blocks || 0, sprites: w.sprites || 0 } : null,
-      history: w ? await scratchHistory(db, workId) : [] });
+      history: w ? await scratchHistory(db, workId) : [], ai: await scratchAI(db, student, studentId, labs) });
   }
   if (action === 'scratch-load') {
     let pid = null;

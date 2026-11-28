@@ -1,14 +1,16 @@
 // AI 실험실(ailab.html) 화면 안전망 — 학기 중에 쓰는 화면이라, 모양을 kaká로 바꿔도 동작이 그대로인지 본다.
 //   이미지 분류 모둠(대표·모둠원) 5단계를 모두 열어 보고, 표·글 분류 수업도 첫 화면을 연다. 오류가 없어야 한다.
 //   kaká 차시에서 ?as=&from= 으로 들어오면 머리글에 "← 차시"가 있고, 차시 화면 AI 실험실 카드에 우리 모둠 단계가 보인다.
+//   스크래치 "우리 모둠 AI" 확장 블록(§8.17): 이미지·글·표 분류 모둠 AI 로 블록 실행, 모둠 없음·AI 안 씀, 저장한 작품을 AI 없이 열기.
 //   SHOT_DIR 을 주면 단계마다 화면을 찍는다.
 import { chromium } from 'playwright-core';
 import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, setDoc } from 'firebase/firestore';
+import { doc, setDoc, getDoc } from 'firebase/firestore';
 import { onRequest as lessonApi } from '../ohinfo/functions/api/lesson.js';
+import { trainText } from '../ohinfo/public/ai-text-core.js';
 
 const STU_ROOT = new URL('../ohinfo/public', import.meta.url).pathname;
 const FB = new URL('./.fbcdn', import.meta.url).pathname;
@@ -38,12 +40,25 @@ await env.withSecurityRulesDisabled(async c => {
   await setDoc(doc(db, 'courses/C1'), { name: '정보', schoolName: 'S중', grade: '1', classes: ['2'], units: [{ id: 'u1', name: '인공지능' }], status: 'active' });
   await setDoc(doc(db, 'course_lessons/L1'), { courseId: 'C1', unitId: 'u1', order: 1, name: 'AI 모델 만들기', docId: 'D1', openTo: ['2'], updatedAt: '2026-11-01' });
   await setDoc(doc(db, 'docs/D1'), { kind: 'lesson', blocks: [{ id: 'al1', type: 'tool', data: { tool: 'ailab', title: '가위바위보 AI', desc: '모둠과 함께 만듭니다.', labs: { 2: { id: 'A1', title: '가위바위보 AI' } } } }], tr: {} });
+  // 스크래치 "우리 모둠 AI": 배포한 AI(ai_apps) — 이미지(P1_1)·표(T4)·글(T5). A4~A6 은 꺼 둔 수업(AI 실험실 화면엔 안 나옴)
+  await A('A4', '키로 맞히기', { kind: 'table', status: 'OFF' }); await A('A5', '기분 글', { kind: 'text', status: 'OFF' }); await A('A6', '모둠 없는 수업', { kind: 'image', status: 'OFF' });
+  await pair('P4', 'A4', { members: ['StuA'], currentProjectId: 'T4' }); await pair('P5', 'A5', { members: ['StuA'], currentProjectId: 'T5' });
+  const L = (id, name, tr = {}) => ({ id, name, tr, emoji: '' });
+  await setDoc(doc(db, 'ai_apps/P1_1'), { title: '가위바위보', published: true, modelVersion: 1, mapping: { l1: 'l1', l2: 'l2' }, labels: [L('l1', '가위', { en: 'Scissors' }), L('l2', '바위', { en: 'Rock' })] });
+  await setDoc(doc(db, 'ai_apps/T4'), { title: '키', published: true, labels: [L('c0', '작음'), L('c1', '큼')],
+    table: { prob: 'class', features: [{ name: '키', type: 'num', def: 140, step: 1 }, { name: '색', type: 'cat', opts: ['빨강', '파랑'], def: '빨강' }], target: { name: '크기' }, model: { tree: { f: 0, t: 150, y: { c: [5, 0] }, n: { c: [0, 5] } } } } });
+  await setDoc(doc(db, 'ai_apps/T5'), { title: '기분', published: true, labels: [L('t1', '기쁨'), L('t2', '슬픔')],
+    text: { model: trainText([{ labelId: 't1', text: '정말 신나고 재밌어' }, { labelId: 't1', text: '기분 좋아 신나' }, { labelId: 't2', text: '너무 슬프고 우울해' }, { labelId: 't2', text: '눈물 나 슬퍼' }], ['t1', 't2']) } });
+  await setDoc(doc(db, 'course_lessons/L2'), { courseId: 'C1', unitId: 'u1', order: 2, name: '스크래치로 AI 쓰기', docId: 'D2', openTo: ['2'], updatedAt: '2026-11-02' });
+  const sc = (id, lab) => ({ id, type: 'tool', data: { tool: 'scratch', title: 'AI ' + id, ...(lab ? { labs: { 2: { id: lab, title: lab } } } : {}) } });
+  await setDoc(doc(db, 'docs/D2'), { kind: 'lesson', blocks: [sc('s1', 'A1'), sc('s2', 'A4'), sc('s3', 'A5'), sc('s4', 'A6'), sc('s5', null)], tr: {} });
 });
 const signUp = async (email, password) => (await (await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password, returnSecureToken: true }) })).json());
-await signUp(EM.StuA, 'pass99'); await signUp(EM.StuB, 'pass99');
+const tokA = (await signUp(EM.StuA, 'pass99')).idToken; await signUp(EM.StuB, 'pass99');
 
 const apiEnv = { FIRESTORE_EMULATOR_HOST: '127.0.0.1:8181', FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099', FIREBASE_PROJECT_ID: 'ohweb-93062' };
 let fails = 0;
+const until = async (fn, ms = 10000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = await fn(); if (v) return v; await new Promise(r => setTimeout(r, 200)); } return null; };
 const ok = (label, cond, extra = '') => { if (cond) console.log('✅ ' + label); else { fails++; console.log('❌ ' + label + (extra ? ' — ' + extra : '')); } };
 
 const conf = email => `import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -76,6 +91,10 @@ await ctx.route('**/*', async route => {
     const res = await lessonApi({ request: new Request(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: route.request().postData() }), env: apiEnv });
     return route.fulfill({ status: res.status, contentType: 'application/json', body: await res.text() });
   }
+  // 이미지 모델: tfjs·티처블머신은 가짜(받은 그림 크기를 적어 두고 늘 가위 80%), 모델 파일은 /api/ai-model 대신
+  if (u.startsWith('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@')) return route.fulfill({ contentType: 'text/javascript', body: 'window.tf = { io: { fromMemory: () => ({}) }, nextFrame: async () => {} };' });
+  if (u.startsWith('https://cdn.jsdelivr.net/npm/@teachablemachine/image@')) return route.fulfill({ contentType: 'text/javascript', body: 'window.__pred = []; window.tmImage = { load: async () => ({ predict: async c => { window.__pred.push(c.width + "x" + c.height); return [{ className: "l1", probability: 0.8 }, { className: "l2", probability: 0.2 }]; } }) };' });
+  if (u.includes('/api/ai-model')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ modelJson: JSON.stringify({ modelTopology: {}, weightsManifest: [{ weights: [] }] }), metadataJson: JSON.stringify({ labels: ['l1', 'l2'] }), weightsBase64: '' }) });
   if (u.startsWith('http://localhost:') || u.startsWith('http://127.0.0.1')) return route.continue();
   return route.abort(); // tfjs·드라이브 등 바깥은 막는다(화면이 그래도 떠야 한다)
 });
@@ -124,6 +143,92 @@ try {
   await p.waitForSelector('.kd-tool .kd-lab', { timeout: 10000 }).catch(() => {});
   ok('차시 카드: 우리 모둠 · 5단계 배포', /5단계/.test(await p.textContent('.kd-tool')) && /박학생/.test(await p.textContent('.kd-tool')), await p.textContent('.kd-tool'));
   if (SHOT) await p.locator('.kd-tool').screenshot({ path: `${SHOT}/ailab-card.png` });
+
+  // ── 스크래치 "우리 모둠 AI" 확장 블록 ──
+  const call = async body => { const res = await lessonApi({ request: new Request('http://x/api/lesson', { method: 'POST', body: JSON.stringify({ idToken: tokA, studentDocId: 'StuA', ...body }) }), env: apiEnv }); return res.json(); };
+  const o = {}; for (const id of ['s1', 's2', 's3', 's4', 's5']) o[id] = await call({ action: 'scratch-open', lessonId: 'L2', blockId: id });
+  ok('스크래치 열기: 반에 고른 AI 실험실 수업 → 우리 모둠이 배포한 AI(이미지·표·글)', o.s1.ai?.state === 'ok' && o.s1.ai.kind === 'image' && o.s1.ai.pid === 'P1_1' && o.s2.ai?.kind === 'table' && o.s3.ai?.kind === 'text' && !o.s1.block.data.labs, JSON.stringify(o.s1.ai).slice(0, 160));
+  ok('스크래치 열기: 모둠 없으면 nogroup, 수업을 안 골랐으면 ai 없음', o.s4.ai?.state === 'nogroup' && o.s5.ai === null);
+
+  // 블록 실행: 깃발 → AI에게 묻기 → 결과·확률을 변수에. 작품은 지금 것을 고쳐 불러온다(kakaAI 블록이 든 작품 불러오기도 같이 확인)
+  const sp = await ctx.newPage(); watchErr(sp, '스크래치: ');
+  const openSc = async (block, lang = 'ko') => {
+    await sp.evaluate(() => window.kStu && kStu.save('save')).catch(() => {}); // 고친 작품은 저장하고 넘어간다(나갈 때 묻지 않게)
+    await sp.evaluate(l => localStorage.setItem('ohinfo_lang', l), lang).catch(() => {});
+    await sp.goto(`http://localhost:8099/k/scratch.html?lesson=L2&block=${block}`);
+    await sp.waitForFunction(() => window.kStu && !document.querySelector('#cover'), null, { timeout: 60000 });
+    return sp.frames().find(f => f.url().includes('/scratch/editor.html'));
+  };
+  const aiBlocks = f => f.evaluate(() => { const c = kScratch.vm.runtime._blockInfo.find(x => x.id === 'kakaAI'); return c ? { name: c.name, blocks: c.blocks.filter(b => b.info && b.info.opcode && !b.info.hideFromPalette).map(b => b.info.opcode) } : null; });
+  // ask: [opcode, {입력: 값}] → 결과·확률(라벨) 변수에 넣고 깃발
+  const runAI = (f, ask, inputs, label) => f.evaluate(async ([ask, inputs, label]) => {
+    const vm = kScratch.vm, j = JSON.parse(vm.toJSON()), spr = j.targets.find(t => !t.isStage), stage = j.targets.find(t => t.isStage);
+    stage.variables = { vR: ['결과', ''], vP: ['확률', 0] };
+    const B = {}, put = (id, b) => { B[id] = { next: null, parent: null, inputs: {}, fields: {}, shadow: false, topLevel: false, ...b }; };
+    put('h', { opcode: 'event_whenflagclicked', next: 'a', topLevel: true, x: 0, y: 0 });
+    put('a', { opcode: 'kakaAI_' + ask, parent: 'h', next: 's1' });
+    for (const [k, v] of Object.entries(inputs)) { put('m' + k, { opcode: 'kakaAI_menu_' + v[0], parent: 'a', shadow: true, fields: { [v[0]]: [v[1], null] } }); B.a.inputs[k] = v[0] === 'text' ? [1, [10, v[1]]] : v[0] === 'num' ? [1, [4, String(v[1])]] : [1, 'm' + k]; if (v[0] === 'text' || v[0] === 'num') delete B['m' + k]; }
+    put('s1', { opcode: 'data_setvariableto', parent: 'a', next: label ? 's2' : null, inputs: { VALUE: [3, 'r', [10, '']] }, fields: { VARIABLE: ['결과', 'vR'] } });
+    put('r', { opcode: 'kakaAI_result', parent: 's1' });
+    if (label) {
+      put('s2', { opcode: 'data_setvariableto', parent: 's1', inputs: { VALUE: [3, 'p', [10, '']] }, fields: { VARIABLE: ['확률', 'vP'] } });
+      put('p', { opcode: 'kakaAI_prob', parent: 's2', inputs: { LABEL: [1, 'pm'] } });
+      put('pm', { opcode: 'kakaAI_menu_label', parent: 'p', shadow: true, fields: { label: [label, null] } });
+    }
+    spr.blocks = B;
+    await kScratch.loadParts(JSON.stringify(j), {});
+    await kakaAI.whenReady();
+    vm.greenFlag();
+    const st = () => vm.runtime.getTargetForStage().variables;
+    for (let i = 0; i < 100 && (vm.runtime.threads.length || st().vR.value === ''); i++) await new Promise(r => setTimeout(r, 100));
+    return { r: st().vR.value, p: st().vP.value, pred: window.__pred || null };
+  }, [ask, inputs, label]);
+
+  let f = await openSc('s3');
+  let info = await aiBlocks(f);
+  ok('글 분류: 블록 칸에 "우리 모둠 AI" — 묻기·결과·확률·맞는지', info?.name === '우리 모둠 AI' && ['askText', 'result', 'prob', 'is'].every(x => info.blocks.includes(x)) && !info.blocks.includes('askCostume'), JSON.stringify(info));
+  let r = await runAI(f, 'askText', { TEXT: ['text', '오늘 정말 신나고 재밌어'] }, 't1');
+  ok('글 분류: AI에게 묻기 → 결과 "기쁨", 확률', r.r === '기쁨' && r.p > 50, JSON.stringify(r));
+  if (SHOT) await sp.screenshot({ path: `${SHOT}/scratch-ai-text.png` });
+  await sp.evaluate(() => kStu.save('save'));
+  const w3 = await until(async () => { let v; await env.withSecurityRulesDisabled(async c => { v = (await getDoc(doc(c.firestore(), 'work/StuA_L2_s3'))).data(); }); return v; });
+  let pj; await env.withSecurityRulesDisabled(async c => { pj = (await getDoc(doc(c.firestore(), 'scratch_projects/' + w3.projectId))).data(); });
+  ok('저장: 작품 project.json 에 kakaAI 확장·블록', JSON.parse(pj.json).extensions.includes('kakaAI') && /kakaAI_askText/.test(pj.json));
+  f = await openSc('s3');
+  ok('다시 열면 AI 블록 그대로', await f.evaluate(() => Object.values(kScratch.vm.runtime.targets.find(t => !t.isStage).blocks._blocks).some(b => b.opcode === 'kakaAI_askText')));
+  // AI 블록이 든 작품을 AI 없이(선생님 학생 작업 화면처럼) 열어도 열린다
+  const ep = await ctx.newPage(); watchErr(ep, '편집기만: ');
+  await ep.goto('http://localhost:8099/scratch/editor.html?locale=ko');
+  const plain = await ep.evaluate(async json => { await kScratch.ready; await kScratch.loadParts(json, {}); const c = kScratch.vm.runtime._blockInfo.find(x => x.id === 'kakaAI'); return { n: kScratch.stats().blocks, label: c && c.blocks[0].info.text }; }, pj.json);
+  ok('AI 없이 열기(선생님 화면): 작품이 열리고 AI 블록은 보기만', plain.n >= 4 && plain.label === '모둠 AI 블록(보기만)', JSON.stringify(plain));
+  await ep.close();
+
+  f = await openSc('s2');
+  info = await aiBlocks(f);
+  ok('표 분류: 묻기 블록에 모둠 표의 칸(키·색)', info?.blocks.includes('askTable') && await f.evaluate(() => kScratch.vm.runtime._blockInfo.find(x => x.id === 'kakaAI').blocks.find(b => b.info.opcode === 'askTable').info.text === 'AI에게 묻기: 키 [F0] 색 [F1]'));
+  r = await runAI(f, 'askTable', { F0: ['num', 170], F1: ['f1', '파랑'] }, 'c1');
+  ok('표 분류: 키 170 → "큼" 100%', r.r === '큼' && r.p === 100, JSON.stringify(r));
+  r = await runAI(f, 'askTable', { F0: ['num', 120], F1: ['f1', '빨강'] }, 'c1');
+  ok('표 분류: 키 120 → "작음"', r.r === '작음' && r.p === 0, JSON.stringify(r));
+
+  f = await openSc('s1');
+  info = await aiBlocks(f);
+  ok('이미지 분류: 모양·무대·카메라 묻기 블록', ['askCostume', 'askStage', 'askCamera', 'camera', 'result'].every(x => info?.blocks.includes(x)), JSON.stringify(info));
+  r = await runAI(f, 'askCostume', {}, 'l1');
+  ok('이미지 분류: 지금 모양을 모둠 모델(loadDriveModel·predict)에 → "가위" 80%', r.r === '가위' && r.p === 80 && r.pred?.length >= 2 && !/^224x224$/.test(r.pred.at(-1)), JSON.stringify(r));
+  r = await runAI(f, 'askStage', {}, 'l2');
+  ok('이미지 분류: 무대 그림 → 바위 확률 20', r.r === '가위' && r.p === 20 && r.pred.at(-1) === '480x360', JSON.stringify(r));
+  f = await openSc('s1', 'en');
+  info = await aiBlocks(f);
+  ok('영어: 확장 이름·레이블 이름도 학생 언어', info?.name === 'Our Group AI' && (await runAI(f, 'askCostume', {}, null)).r === 'Scissors');
+  await sp.evaluate(() => localStorage.setItem('ohinfo_lang', 'ko'));
+  if (SHOT) await sp.screenshot({ path: `${SHOT}/scratch-ai-image.png` });
+
+  f = await openSc('s4');
+  info = await aiBlocks(f);
+  ok('모둠 없음: AI 칸에 안내만', info && info.blocks.length === 1 && info.blocks[0] === 'status' && await f.evaluate(() => kScratch.vm.runtime._blockInfo.find(x => x.id === 'kakaAI').blocks[0].info.text) === '아직 AI 실험실 모둠이 없습니다', JSON.stringify(info));
+  f = await openSc('s5');
+  ok('AI 실험실 수업을 안 고른 스크래치: AI 칸 없음', !(await aiBlocks(f)));
   ok('화면 오류 없음', errors.length === 0, errors.join(' | '));
 } catch (e) { fails++; console.log('❌ 진행 중 오류 — ' + e.message.split('\n')[0]); }
 
