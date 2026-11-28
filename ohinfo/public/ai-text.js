@@ -6,7 +6,7 @@
 //  ④ 평가: 테스트 문장 채점 + 틀린 문장의 "영향 준 단어" 색칠, 직접 써 보기.
 // 문장 기록은 사진과 같은 자리(ai_projects/{pid}/images)에 thumb 없이 text로 둔다 — 장수 세기·단계 열림이 그대로 된다.
 
-import * as X_ from './ai-text-core.js?v=202611110001';
+import * as X_ from './ai-text-core.js?v=202611290001';
 
 export function makeText(X) {
   const { S, E } = X;
@@ -35,8 +35,8 @@ export function makeText(X) {
     const counts = labels.map(l => texts('train', l.id).length);
     const side = `<div class="two"><div class="howto"><b>${E(t('howTo'))}</b><ol>${t('xHowTo').map(x => `<li>${E(x)}</li>`).join('')}</ol></div>${X.tipsHtml(t('xs2Tips'))}</div>`;
     let h = '';
-    if (meanMode()) h += `<div class="note">🌏 ${E(t('xLangNote'))}</div>`;
-    if (X.C.isUnbalanced(counts)) h += `<div class="note warn">⚖️ ${E(t('xUnbalanced'))}</div>`;
+    if (meanMode()) h += `<div class="note">${E(t('xLangNote'))}</div>`;
+    if (X.C.isUnbalanced(counts)) h += `<div class="note warn">${E(t('xUnbalanced'))}</div>`;
     h += `<div class="lgrid">${labels.map(l => {
       const mine = X.isMine(l), c = texts('train', l.id).length;
       const pct = Math.min(100, Math.round(c * 100 / min));
@@ -92,8 +92,8 @@ export function makeText(X) {
     const tab = S.s3tab || (leader || solo ? 'train' : 'test');
     let h = lead('xs3Lead');
     h += `<div class="seg sub">
-      <button data-act="s3tab" data-v="train" class="${tab === 'train' ? 'on' : ''}">🧠 ${E(t('tabTrain'))}${leader ? '' : ` · ${E(X.leaderName())}`}</button>
-      <button data-act="s3tab" data-v="test" class="${tab === 'test' ? 'on' : ''}">🧪 ${E(t('xTabTest'))}</button></div>`;
+      <button data-act="s3tab" data-v="train" class="${tab === 'train' ? 'on' : ''}">${E(t('tabTrain'))}${leader ? '' : ` · ${E(X.leaderName())}`}</button>
+      <button data-act="s3tab" data-v="test" class="${tab === 'test' ? 'on' : ''}">${E(t('xTabTest'))}</button></div>`;
     h += tab === 'train' ? trainTab(leader) : testTab();
     if (P().step >= 4) h += `<div class="next"><button class="btn primary" data-act="step" data-v="4">${E(t('s3Next'))} →</button></div>`;
     return h;
@@ -106,13 +106,13 @@ export function makeText(X) {
     h += `<div class="note">${E(t(meanMode() ? 'xModeMeanNote' : 'xModeWordsNote'))}</div>`;
     // AI가 문장을 읽는 법: 단어 + 두 글자 조각(단어 조각 AI)
     const ex = trainSamples()[0];
-    if (ex && !meanMode()) side += `<div class="card"><h3>✂️ ${E(t('xPiecesTitle'))}</h3><p class="muted sm">${E(t('xPiecesHelp'))}</p>
+    if (ex && !meanMode()) side += `<div class="card"><h3>${E(t('xPiecesTitle'))}</h3><p class="muted sm">${E(t('xPiecesHelp'))}</p>
       <div class="xpieces">${X_.pieces(ex.text).map(x => `<div class="xpc"><b>${E(x.w)}</b>${x.f.map(f => `<span>${E(f)}</span>`).join('')}</div>`).join('')}</div></div>`;
     h += '<div class="card train-box">';
-    if (leader) h += `<button class="btn primary big" data-act="xtrain" ${S.xTraining ? 'disabled' : ''}>🧠 ${E(v ? t('retrain', { n: v + 1 }) : t('trainStart'))}</button>`;
+    if (leader) h += `<button class="btn primary big" data-act="xtrain" ${S.xTraining ? 'disabled' : ''}>${E(v ? t('retrain', { n: v + 1 }) : t('trainStart'))}</button>`;
     if (S.xTraining) h += `<div class="muted"><span class="spin"></span>${E(t('xMeanTraining'))}</div>`;
     if (S.xNoChange && sameData()) h += `<div class="note warn">${E(t('xNoChange', { n: v }))}<div class="next"><button class="btn" data-act="step" data-v="2">← ${E(t('xGoCollect'))}</button></div></div>`;
-    if (S.xJust === v && v) h += `<div class="note ok">✅ ${E(t('trainDone', { n: v }))}</div>`;
+    if (S.xJust === v && v) h += `<div class="note ok">${E(t('trainDone', { n: v }))}</div>`;
     const models = Object.values(p.models || {}).filter(x => x && x.v).sort((a, b) => b.v - a.v);
     if (models.length) h += `<h4>${E(t('modelList'))}</h4><div class="mlist">${models.map(x => `<div class="mitem${x.v === v ? ' cur' : ''}"><b>${E(t('xModelItem', { n: x.v, c: x.photos || 0 }))}</b>${x.valAcc != null ? ` · ${E(t('xTrainAcc', { p: x.valAcc }))}` : ''}</div>`).join('')}</div>
       <p class="muted sm">ⓘ ${E(t('xTrainAccHelp'))}</p>`;
@@ -121,7 +121,7 @@ export function makeText(X) {
     if (m && mean()) h += mapCard();
     else if (m) {
       const tw = X_.topWords(m, trainSamples());
-      h += `<div class="card"><h3>🔎 ${E(t('xCluesTitle'))}</h3><p class="muted sm">${E(t('xCluesHelp'))}</p>
+      h += `<div class="card"><h3>${E(t('xCluesTitle'))}</h3><p class="muted sm">${E(t('xCluesHelp'))}</p>
         ${labels.map(l => `<div class="xclue"><b style="color:${colorOf(l.id)}">${E(l.name)}</b>${(tw[l.id] || []).map(w => `<span class="xw" style="--c:${colorOf(l.id)};--s:.55">${E(w)}</span>`).join('') || '<span class="muted">-</span>'}</div>`).join('')}</div>`;
     }
     return X.cols(h, side);
@@ -147,7 +147,7 @@ export function makeText(X) {
       body = `${legend()}<svg class="tchart xmap" viewBox="0 0 ${W} ${H}" role="img">${pts.pts.map(p => `<circle cx="${X1(p.x).toFixed(1)}" cy="${Y1(p.y).toFixed(1)}" r="6" fill="${colorOf(p.id)}" fill-opacity=".7"><title>${E(p.text)}</title></circle>`).join('')}
         ${pts.cents.map(c => `<text x="${X1(c.x).toFixed(1)}" y="${(Y1(c.y) + 9).toFixed(1)}" text-anchor="middle" font-size="26" fill="${colorOf(c.id)}" stroke="#fff" stroke-width="1.5">★</text>`).join('')}</svg>`;
     }
-    return `<div class="card"><h3>🗺️ ${E(t('xMapTitle'))}</h3><p class="muted sm">${E(t('xMapHelp'))}</p>${body}</div>`;
+    return `<div class="card"><h3>${E(t('xMapTitle'))}</h3><p class="muted sm">${E(t('xMapHelp'))}</p>${body}</div>`;
   }
   function testTab() {
     const labels = X.labelsOf(), min = X.minTest();

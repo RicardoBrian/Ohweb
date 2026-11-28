@@ -1,8 +1,9 @@
 // 공개 웹앱 화면 그리기 — aiapp.html(실제 웹앱)과 ailab.html ⑤ 배포 미리보기가 같이 쓴다.
 // 디자인 5종은 화면 배치가 같고 색·질감만 다르다(ai-themes.css).
 
+import { icon as I_ } from '/kaka/icons.js?v=1135';
 import { escHtml } from './escape.js';
-import { labelName, phraseFor, UNSURE, UNSURE_THRESHOLD, LANGS } from './ai-core.js?v=202611110001';
+import { labelName, phraseFor, UNSURE, UNSURE_THRESHOLD, LANGS } from './ai-core.js?v=202611290001';
 
 export const THEMES = ['minimal', 'bw', 'glass', 'neon', 'warm', 'pastel', 'forest', 'ocean', 'space', 'retro', 'comic'];
 // 강조색·글꼴은 디자인과 따로 고른다. 공개 웹앱에 그대로 쓰이므로 이 목록에 있는 값만 받는다.
@@ -93,8 +94,8 @@ function fbHtml(app, lang, t, state) {
       ${state.fb === 'wrong' && state.fbErr ? `<div class="aa-err">${escHtml(state.fbErr)}</div>` : ''}</div>`;
   }
   return `<div class="aa-fb"><span class="aa-fbq">${escHtml(t('fbAsk'))}<br><small>${escHtml(t(app.camFeedback ? 'fbPrivacyCam' : 'fbPrivacy'))}</small></span>
-    <button type="button" class="aa-opt" data-act="fbok">👍 ${escHtml(t('fbRight'))}</button>
-    <button type="button" class="aa-opt" data-act="fbwrong">👎 ${escHtml(t('fbWrong'))}</button></div>`;
+    <button type="button" class="aa-opt" data-act="fbok">${I_('up', 16)} ${escHtml(t('fbRight'))}</button>
+    <button type="button" class="aa-opt" data-act="fbwrong">${I_('down', 16)} ${escHtml(t('fbWrong'))}</button></div>`;
 }
 
 // state: { photo: 이미지 주소|null, probs: {labelId:p}|null, status: 'idle'|'loading'|'thinking'|'error'|'ready', msg }
@@ -109,12 +110,12 @@ export function appHtml(app, lang, t, state = {}) {
   ensureFont(font);
   const emojis = labels.map(l => l.emoji).filter(Boolean).join(' ');
   const txChip = (l, i) => (app.text && app.text.model ? ` style="box-shadow:inset 0 -3px 0 rgb(${WORD_COLORS[i % 8]})"` : '');
-  const chips = tb && tb.prob === 'reg' ? `<span class="aa-chip">🎯 ${escHtml(trName(tb.target, lang))}</span>` : labels.map((l, i) => `<span class="aa-chip"${txChip(l, i)}>${l.emoji ? escHtml(l.emoji) + ' ' : ''}${escHtml(labelName(l, lang))}</span>`).join('');
+  const chips = tb && tb.prob === 'reg' ? `<span class="aa-chip">${escHtml(trName(tb.target, lang))}</span>` : labels.map((l, i) => `<span class="aa-chip"${txChip(l, i)}>${l.emoji ? escHtml(l.emoji) + ' ' : ''}${escHtml(labelName(l, lang))}</span>`).join('');
 
   // 학생이 그리기·카메라로 만든 모델이면 웹앱에서도 그렇게 넣어 볼 수 있다.
   const ins = Array.isArray(app.inputs) ? app.inputs : [];
-  const caps = [ins.includes('draw') ? `<button type="button" class="aa-btn aa-cap" data-act="cap" data-v="draw">✍️ ${escHtml(t('capDraw'))}</button>` : '',
-    ins.includes('camera') ? `<button type="button" class="aa-btn aa-cap" data-act="cap" data-v="camera">📸 ${escHtml(t('capCamera'))}</button>` : ''].join('');
+  const caps = [ins.includes('draw') ? `<button type="button" class="aa-btn aa-cap" data-act="cap" data-v="draw">${I_('pencil', 16)} ${escHtml(t('capDraw'))}</button>` : '',
+    ins.includes('camera') ? `<button type="button" class="aa-btn aa-cap" data-act="cap" data-v="camera">${I_('camera', 16)} ${escHtml(t('capCamera'))}</button>` : ''].join('');
   const capRow = caps ? `<div class="aa-caps">${caps}</div>` : '';
   let drop;
   if (state.photo) {

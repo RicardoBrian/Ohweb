@@ -5,7 +5,8 @@
 //  ④ 평가: 시험용 줄로 모든 실험을 채점해 공부 점수와 비교하고, 웹앱에 쓸 모델을 고른다.
 // 데이터: ai_projects/{pid}의 tFeat · tHyp · tDrop · tChecked · tTrials · evals · tModel
 
-import * as T from './ai-table-core.js?v=202611110001';
+import { icon as I_ } from '/kaka/icons.js?v=1135';
+import * as T from './ai-table-core.js?v=202611290001';
 
 export function makeTable(X) {
   const { S, E } = X;
@@ -57,7 +58,7 @@ export function makeTable(X) {
   function tableHtml(idxs, { mark = null, drop = {}, toggle = false, testTag = true } = {}) {
     const d = ds(), iss = issues(), test = testSet();
     const used = new Set([...feats(), d.ti]);
-    const head = `<tr><th>#</th>${d.cols.map((c, i) => `<th class="${i === d.ti ? 'tg' : used.has(i) ? '' : 'off'}">${E(colName(i))}${i === d.ti ? ' 🎯' : ''}</th>`).join('')}${testTag ? `<th>${E(t('tUse'))}</th>` : ''}${toggle ? '<th></th>' : ''}</tr>`;
+    const head = `<tr><th>#</th>${d.cols.map((c, i) => `<th class="${i === d.ti ? 'tg' : used.has(i) ? '' : 'off'}">${E(colName(i))}${i === d.ti ? '' : ''}</th>`).join('')}${testTag ? `<th>${E(t('tUse'))}</th>` : ''}${toggle ? '<th></th>' : ''}</tr>`;
     const body = idxs.map(i => {
       const auto = T.autoDropped(iss[i]);
       const off = auto || drop[i] === true;
@@ -77,22 +78,22 @@ export function makeTable(X) {
     const prob = isClass()
       ? t('tProbClass', { target: colName(d.ti), list: d.classes.map(valName).join(', ') })
       : t('tProbReg', { target: colName(d.ti) });
-    h += `<div class="card"><h3>📊 ${E(name || t('tData'))}</h3>
-      <div class="tchips"><span>${E(t('tRowsN', { n: d.rows.length }))}</span><span>${E(t('tColsN', { n: d.cols.length }))}</span><span class="tg">🎯 ${E(colName(d.ti))}</span><span>${E(t(isClass() ? 'tKindClass' : 'tKindReg'))}</span></div>
+    h += `<div class="card"><h3>${E(name || t('tData'))}</h3>
+      <div class="tchips"><span>${E(t('tRowsN', { n: d.rows.length }))}</span><span>${E(t('tColsN', { n: d.cols.length }))}</span><span class="tg">${E(colName(d.ti))}</span><span>${E(t(isClass() ? 'tKindClass' : 'tKindReg'))}</span></div>
       <div class="note">${E(prob)}</div>
       ${tableHtml(d.rows.slice(0, 6).map((_, i) => i), { testTag: false })}
       <p class="muted sm">${E(t('tPreviewNote', { n: d.rows.length }))}</p></div>`;
     const f = new Set(feats());
     h += `<div class="card">
       <div class="field"><label for="f-topic">${E(t('tTopicLabel'))}</label>
-        ${X.lockedTopic() ? `<div class="ro">${E(X.lockedTopic())}</div><div class="muted sm">🔒 ${E(t('topicLocked'))}</div>`
+        ${X.lockedTopic() ? `<div class="ro">${E(X.lockedTopic())}</div><div class="muted sm">${E(t('topicLocked'))}</div>`
           : leader ? `<input id="f-topic" data-field="topic" maxlength="40" placeholder="${E(t('tTopicPh'))}" value="${E(X.draftOr('topic', p.topic))}">` : `<div class="ro">${E(p.topic || '…')}</div>`}</div>
       <div class="field"><label>${E(t('tFeatLabel'))}</label>
         <p class="muted sm">${E(t(isClass() ? 'tFeatHelp' : 'tFeatHelpReg'))}</p>
         <div class="ochips">${d.cols.map((_, c) => {
           if (c === d.ti) return '';
           const ok = T.usableFeature(d, c);
-          return `<button type="button" class="ochip${f.has(c) ? ' on' : ''}" data-act="tfeat" data-v="${c}" ${leader && ok ? '' : 'disabled'} title="${ok ? '' : E(t('tNumOnly'))}">${E(colName(c))}${d.types[c] === 'num' ? '' : ' 🔤'}</button>`;
+          return `<button type="button" class="ochip${f.has(c) ? ' on' : ''}" data-act="tfeat" data-v="${c}" ${leader && ok ? '' : 'disabled'} title="${ok ? '' : E(t('tNumOnly'))}">${E(colName(c))}${d.types[c] === 'num' ? '' : ' <small class="muted">Aa</small>'}</button>`;
         }).join('')}</div>
         ${leader ? '' : `<div class="muted sm">${E(t('s1Wait', { name: X.leaderName() }))}</div>`}</div></div>`;
     h += hypCard();
@@ -107,7 +108,7 @@ export function makeTable(X) {
   // 모둠원마다 "가장 도움이 될 정보" 예상(④에서 맞았는지 돌아본다)
   function hypCard() {
     const hyp = P().tHyp || {};
-    return `<div class="card"><h3>🤔 ${E(t('tHypTitle'))}</h3><p class="muted sm">${E(t('tHypHelp'))}</p>
+    return `<div class="card"><h3>${E(t('tHypTitle'))}</h3><p class="muted sm">${E(t('tHypHelp'))}</p>
       ${X.members().map(m => {
         const v = hyp[m] || {};
         if (m !== S.me) return `<div class="hyp"><b>${E(X.nameOf(m))}</b> ${v.c != null ? `<span class="tag">${E(colName(v.c))}</span> <span class="muted">${E(v.why || '')}</span>` : '<span class="muted">…</span>'}</div>`;
@@ -132,9 +133,9 @@ export function makeTable(X) {
       <span class="usetag train">${E(t('tTrainRow'))} ${d.rows.length - test.size}</span><span class="usetag test">${E(t('tTestRow'))} ${test.size}</span>
       <span>${E(t('tOutN', { n: autoN + manN }))}</span></div>
       <p class="muted sm">ⓘ ${E(t('tSplitHelp'))}</p>
-      <div class="tmembers">${X.members().map(m => { const r = T.ranges(d.rows.length, X.members())[m]; return `<span class="mem${m === S.me ? ' me' : ''}">${ck[m] ? '✅' : '⏳'} ${E(X.nameOf(m))} <small>${r[0] + 1}~${r[1]}</small></span>`; }).join('')}</div></div>`;
+      <div class="tmembers">${X.members().map(m => { const r = T.ranges(d.rows.length, X.members())[m]; return `<span class="mem${m === S.me ? ' me' : ''}">${ck[m] ? I_('check', 14) : I_('clock', 14)} ${E(X.nameOf(m))} <small>${r[0] + 1}~${r[1]}</small></span>`; }).join('')}</div></div>`;
     // 내가 맡은 줄
-    let h = `<div class="card"><h3>🔎 ${E(t('tMyRows', { a: mine[0] + 1, b: mine[1] }))}</h3>`;
+    let h = `<div class="card"><h3>${E(t('tMyRows', { a: mine[0] + 1, b: mine[1] }))}</h3>`;
     if (!flagged.length) h += `<div class="note ok">${E(t('tNoIssue'))}</div>`;
     else {
       h += `<div class="tissues">${flagged.map(i => {
@@ -149,7 +150,7 @@ export function makeTable(X) {
       }).join('')}</div>`;
     }
     h += `<details class="tdet"${idx.length <= 40 ? ' open' : ''}><summary>${E(t('tSeeRows', { n: idx.length }))}</summary>${tableHtml(idx, { mark: new Set(flagged), drop, toggle: true })}</details>
-      <div class="row">${ck[S.me] ? `<span class="note ok">✅ ${E(t('tChecked'))}</span>` : ''}
+      <div class="row">${ck[S.me] ? `<span class="note ok">${E(t('tChecked'))}</span>` : ''}
       <button class="btn primary" data-act="tdone" ${pending.length ? 'disabled' : ''}>${E(ck[S.me] ? t('tCheckAgain') : t('tCheckDone'))}</button>
       ${pending.length ? `<span class="muted">${E(t('tPending', { n: pending.length }))}</span>` : ''}</div></div>`;
     h += chartCard();
@@ -230,7 +231,7 @@ export function makeTable(X) {
         chart = pts.length ? (isClass() ? stripSvg(pts, colName(c)) : scatterSvg(pts, colName(c), colName(d.ti))) : '';
       } else chart = barsHtml(c);
     }
-    return `<div class="card"><h3>📈 ${E(t('tChartTitle'))}</h3><p class="muted sm">${E(t(isClass() ? 'tChartHelp' : 'tChartHelpReg'))}</p>
+    return `<div class="card"><h3>${E(t('tChartTitle'))}</h3><p class="muted sm">${E(t(isClass() ? 'tChartHelp' : 'tChartHelpReg'))}</p>
       <select data-act="tchart">${fs.map(x => `<option value="${x}" ${x === c ? 'selected' : ''}>${E(colName(x))}</option>`).join('')}</select>
       ${legend()}${chart}</div>`;
   }
@@ -246,13 +247,13 @@ export function makeTable(X) {
     const mine = (p.tTrials || {})[S.me];
     let h = '';
     const fset = new Set(dr.features);
-    h += `<div class="card"><h3>🧪 ${E(t('tMyTrial'))}</h3>
+    h += `<div class="card"><h3>${E(t('tMyTrial'))}</h3>
       <div class="field"><label>${E(t('tTrialFeat'))}</label><div class="ochips">${feats().map(c => `<button type="button" class="ochip${fset.has(c) ? ' on' : ''}" data-act="ttf" data-v="${c}">${E(colName(c))}</button>`).join('')}</div></div>
       ${isClass() ? `<div class="field"><label>${E(t('tDepth'))}</label><div class="seg">${[1, 2, 3, 4, 5].map(n => `<button data-act="tdepth" data-v="${n}" class="${dr.depth === n ? 'on' : ''}">${n}</button>`).join('')}</div>
         <p class="muted sm">ⓘ ${E(t('tDepthHelp'))}</p></div>` : ''}
       <div id="s3err" class="err"></div>
-      <button class="btn primary big" data-act="ttrain">🧠 ${E(mine ? t('tRetrain') : t('trainStart'))}</button>
-      ${mine && S.tJustTrained ? `<div class="note ok">✅ ${E(t('tTrained', { n: mine.v }))}</div>` : ''}</div>`;
+      <button class="btn primary big" data-act="ttrain">${E(mine ? t('tRetrain') : t('trainStart'))}</button>
+      ${mine && S.tJustTrained ? `<div class="note ok">${E(t('tTrained', { n: mine.v }))}</div>` : ''}</div>`;
     if (mine) h += `<div class="card"><h3>${E(t('tMyModel', { n: mine.v }))}</h3>
       <div class="score"><span class="big">${E(scoreTxt(mine.score))}</span><span>${E(t(isClass() ? 'tTrainScore' : 'tTrainMae', { n: mine.n }))}</span></div>
       ${modelView(mine)}</div>`;
@@ -262,7 +263,7 @@ export function makeTable(X) {
   }
   function trialsCard() {
     const list = X.members().map(m => [m, (P().tTrials || {})[m]]);
-    return `<div class="card"><h3>👥 ${E(t('tGroupTrials'))}</h3><div class="ttable-wrap"><table class="ttable"><thead><tr><th>${E(t('tWho'))}</th><th>${E(t('tTrialFeat'))}</th>${isClass() ? `<th>${E(t('tDepthShort'))}</th>` : ''}<th>${E(t(isClass() ? 'tTrainScoreShort' : 'tTrainMaeShort'))}</th></tr></thead>
+    return `<div class="card"><h3>${E(t('tGroupTrials'))}</h3><div class="ttable-wrap"><table class="ttable"><thead><tr><th>${E(t('tWho'))}</th><th>${E(t('tTrialFeat'))}</th>${isClass() ? `<th>${E(t('tDepthShort'))}</th>` : ''}<th>${E(t(isClass() ? 'tTrainScoreShort' : 'tTrainMaeShort'))}</th></tr></thead>
       <tbody>${list.map(([m, x]) => `<tr><td><b>${E(X.nameOf(m))}</b></td><td>${x ? E(x.features.map(colName).join(', ')) : '<span class="muted">…</span>'}</td>${isClass() ? `<td>${x ? x.depth : ''}</td>` : ''}<td>${x ? E(scoreTxt(x.score)) : ''}</td></tr>`).join('')}</tbody></table></div>
       <p class="muted sm">ⓘ ${E(t('tTrainScoreHelp'))}</p></div>`;
   }
@@ -312,13 +313,13 @@ export function makeTable(X) {
         const gap = isClass() && r.score != null && r.train != null ? r.train - r.score : 0;
         const on = pick && pick.uid === m && pick.v === r.v;
         return `<tr class="${cur.best === m ? 'best' : ''}"><td><b>${E(X.nameOf(m))}</b> <small class="muted">#${r.v}</small></td><td>${E((r.features || []).map(colName).join(', '))}</td>${isClass() ? `<td>${r.depth || ''}</td>` : ''}
-          <td>${E(scoreTxt(r.train))}</td><td><b>${E(scoreTxt(r.score))}</b>${cur.best === m ? ' 🏆' : ''}${gap >= 10 ? ` <span class="warn-txt">${E(t('tGap'))}</span>` : ''}</td>
-          <td>${leader ? `<label class="radio"><input type="radio" name="tpick" data-act="tpick" data-v="${E(m)}" ${on ? 'checked' : ''} ${same ? '' : 'disabled'}> ${E(t('tPickThis'))}</label>` : (on ? `✅ ${E(t('tPicked'))}` : '')}</td></tr>`;
+          <td>${E(scoreTxt(r.train))}</td><td><b>${E(scoreTxt(r.score))}</b>${cur.best === m ? ' ★' : ''}${gap >= 10 ? ` <span class="warn-txt">${E(t('tGap'))}</span>` : ''}</td>
+          <td>${leader ? `<label class="radio"><input type="radio" name="tpick" data-act="tpick" data-v="${E(m)}" ${on ? 'checked' : ''} ${same ? '' : 'disabled'}> ${E(t('tPickThis'))}</label>` : (on ? `${I_('check', 14)} ${E(t('tPicked'))}` : '')}</td></tr>`;
       }).join('');
-      main += `<div class="card"><h3>📝 ${E(t('tCompare'))}</h3><div class="ttable-wrap"><table class="ttable"><thead><tr><th>${E(t('tWho'))}</th><th>${E(t('tTrialFeat'))}</th>${isClass() ? `<th>${E(t('tDepthShort'))}</th>` : ''}
+      main += `<div class="card"><h3>${E(t('tCompare'))}</h3><div class="ttable-wrap"><table class="ttable"><thead><tr><th>${E(t('tWho'))}</th><th>${E(t('tTrialFeat'))}</th>${isClass() ? `<th>${E(t('tDepthShort'))}</th>` : ''}
         <th>${E(t(isClass() ? 'tTrainScoreShort' : 'tTrainMaeShort'))}</th><th>${E(t(isClass() ? 'tTestScoreShort' : 'tTestMaeShort'))}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
         <p class="muted sm">ⓘ ${E(t(isClass() ? 'tCompareHelp' : 'tCompareHelpReg'))}</p>
-        ${pick ? `<div class="note ok">✅ ${E(t('tPickedNote', { name: X.nameOf(pick.uid), n: pick.v }))}</div>` : `<div class="note">${E(leader ? t('tPickHint') : t('tPickWait', { name: X.leaderName() }))}</div>`}
+        ${pick ? `<div class="note ok">${E(t('tPickedNote', { name: X.nameOf(pick.uid), n: pick.v }))}</div>` : `<div class="note">${E(leader ? t('tPickHint') : t('tPickWait', { name: X.leaderName() }))}</div>`}
         ${hypReview()}</div>`;
       main += wrongCard(cur, pick && cur.trials[pick.uid] ? pick.uid : cur.best);
       side = X.ratingHtml(cur) + X.causeHtml(cur, 'tCauses', 'tFixPh');

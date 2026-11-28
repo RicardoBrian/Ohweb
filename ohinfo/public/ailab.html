@@ -8,7 +8,7 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="student-sky.css">
-  <link rel="stylesheet" href="ai-themes.css?v=202611110001">
+  <link rel="stylesheet" href="ai-themes.css?v=202611290001">
   <link rel="stylesheet" href="/kaka/kaka.css?v=1128">
   <style>
     *, *::before, *::after { box-sizing: border-box; }
@@ -80,7 +80,9 @@
     @keyframes spin { to { transform: rotate(360deg); } }
 
     .empty { text-align: center; padding: 80px 20px; }
-    .empty-ic { font-size: 44px; }
+    .empty.loading { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--text-2); }
+    .empty.loading .spin { margin: 0; }
+    svg[viewBox="0 0 24 24"][aria-hidden] { vertical-align: -.2em; flex-shrink: 0; }
     .empty h2 { margin: 10px 0 6px; }
     .empty p { color: var(--text-2); margin: 0; }
     .choose { display: flex; flex-direction: column; gap: 8px; max-width: 320px; margin: 20px auto 0; }
@@ -441,6 +443,6 @@ if (from && /^[A-Za-z0-9_-]{1,128}$/.test(from)) {
   }).catch(() => {});
 }
 </script>
-<script type="module" src="ailab.js?v=202611110001"></script>
+<script type="module" src="ailab.js?v=202611290001"></script>
 </body>
 </html>
