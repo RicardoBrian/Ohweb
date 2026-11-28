@@ -17,6 +17,7 @@
   .who button:hover, .who button[aria-current="true"] { background: var(--surface-2); }
   .who button:focus-visible { outline: 2px solid var(--focus); }
   .who .no { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  #view a.k-btn { text-decoration: none; }
   .who .meta { font-size: 13px; color: var(--ink-2); white-space: nowrap; }
   .who .none { color: var(--ink-3); }
   .who .fresh { color: var(--accent); }
@@ -55,8 +56,8 @@ const lesson = { id: lessonId, ...lSnap.data() };
 const course = { id: lesson.courseId, ...(await getDoc(doc(db, 'courses', lesson.courseId))).data() };
 const no = orderLessons(course, await loadLessons(course.id)).find(l => l.id === lessonId)?.no;
 const d = lesson.docId ? fsDecode((await getDoc(doc(db, 'docs', lesson.docId))).data() || {}) : {};
-const tools = (d.blocks || []).filter(b => b.type === 'tool' && ['python', 'scratch'].includes(b.data?.tool));
-const TOOL_KO = { python: '파이썬', scratch: '스크래치' };
+const tools = (d.blocks || []).filter(b => b.type === 'tool' && ['python', 'scratch', 'colab'].includes(b.data?.tool));
+const TOOL_KO = { python: '파이썬', scratch: '스크래치', colab: '코랩' };
 const kind = () => tools.find(t => t.id === blockId)?.data.tool;
 
 // 듣는 반 학생(번호순)
@@ -104,13 +105,18 @@ const viewKey = () => `${blockId}|${sel}`;
 function row(id, no, name) {
   const w = works[id], fresh = w && Date.now() - Date.parse(w.updatedAt) < 5 * 60000;
   return `<li><button data-stu="${esc(id)}" aria-current="${sel === id}"><span class="no">${esc(no)}</span><span>${esc(name || '')}</span>
-    <span class="meta ${w ? (fresh ? 'fresh' : '') : 'none'}">${w ? `${w.tool === 'scratch' ? `블록 ${w.blocks || 0}개` : `${lines(w.code)}줄`} · ${when(w.updatedAt)}` : '아직 없음'}</span></button></li>`;
+    <span class="meta ${w ? (fresh ? 'fresh' : '') : 'none'}">${w ? `${w.tool === 'scratch' ? `블록 ${w.blocks || 0}개` : w.tool === 'colab' ? '제출함' : `${lines(w.code)}줄`} · ${when(w.updatedAt)}` : '아직 없음'}</span></button></li>`;
 }
 function viewHtml() {
   if (!sel) return `<p class="k-hint">왼쪽에서 학생을 고르면 코드가 보입니다. 학생이 저장하면 바로 바뀝니다.</p>`;
   const w = works[sel], s = stu.find(x => x.id === sel);
   const title = s ? `${stuNo(s)} ${s.name || ''}` : '확인용 계정';
-  if (!w) return `<h2 class="t-title">${esc(title)}</h2><p class="k-hint">아직 저장한 ${kind() === 'scratch' ? '작품이' : '코드가'} 없습니다.</p>`;
+  if (!w) return `<h2 class="t-title">${esc(title)}</h2><p class="k-hint">아직 ${kind() === 'colab' ? '제출한 노트북이' : kind() === 'scratch' ? '저장한 작품이' : '저장한 코드가'} 없습니다.</p>`;
+  if (w.tool === 'colab') return `<h2 class="t-title">${esc(title)}</h2>
+    <p class="sum" style="margin:0">마지막 제출 ${esc(when(w.updatedAt))} · 제출 ${w.saves || 0}번</p>
+    <p style="margin:0"><a class="k-btn k-btn--primary" href="${esc(safeUrl(w.url))}" target="_blank" rel="noopener">노트북 열기 ↗</a></p>
+    <p class="k-hint" style="margin:0;word-break:break-all">${esc(w.url)}</p>
+    <div><span class="k-label">제출 기록</span><div class="hist" id="hist"><span class="k-hint">불러오는 중…</span></div></div>`;
   if (w.tool === 'scratch') return `<h2 class="t-title">${esc(title)}</h2><p class="sum" style="margin:0" id="vsum"></p>
     <div><span class="k-label">저장 기록</span><div class="hist" id="hist"><span class="k-hint">불러오는 중…</span></div></div>
     <p class="k-hint" id="sstate" style="margin:0">불러오는 중…</p>
@@ -154,8 +160,10 @@ async function loadScratch() {
     $('#sstate').textContent = selVer ? `저장 기록 ${when(selVer.at)} · 블록 ${selVer.blocks || 0}개를 보는 중 (여기서 고친 것은 저장되지 않습니다)` : '지금 작품 (여기서 고친 것은 저장되지 않습니다)';
   } catch (e) { $('#sstate').textContent = '불러오지 못했습니다: ' + e.message; }
 }
+const safeUrl = u => /^https:\/\/(colab\.research|drive)\.google\.com\//.test(u || '') ? u : '#';
 function paintHist() {
   if (!$('#hist')) return;
+  if (kind() === 'colab') { $('#hist').innerHTML = hist.map(h => `<a class="k-btn k-btn--sm" href="${esc(safeUrl(h.url))}" target="_blank" rel="noopener">${esc(when(h.at))} ↗</a>`).join('') || '<span class="k-hint">기록 없음</span>'; return; }
   $('#hist').innerHTML = `<button class="k-btn k-btn--sm" data-ver="" aria-pressed="${!selVer}">${kind() === 'scratch' ? '지금 작품' : '지금 코드'}</button>` + hist.map(h => `<button class="k-btn k-btn--sm" data-ver="${h.id}" aria-pressed="${selVer?.id === h.id}">${esc(when(h.at))} · ${REASON[h.reason] || ''}${kind() === 'scratch' ? ` · 블록 ${h.blocks || 0}` : ''}</button>`).join('');
 }
 function subscribe() {
