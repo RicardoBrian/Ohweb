@@ -44,7 +44,7 @@
 <div class="sk-head" aria-hidden="true"><span class="sk" style="width:92px;height:22px"></span><span class="sk" style="width:96px;height:16px"></span></div>
 <main class="k-page" aria-busy="true"><div class="k-page__head"><span class="sk" style="width:150px;height:14px"></span><span class="sk" style="width:240px;height:30px;margin-top:6px"></span></div><div class="sk-list"><div class="sk-item"><span class="sk" style="height:16px"></span></div><div class="sk-item"><span class="sk" style="height:16px"></span></div><div class="sk-item"><span class="sk" style="height:16px"></span></div><div class="sk-item"><span class="sk" style="height:16px"></span></div></div></main>
 <script type="module">
-import { $, esc, nv, header, toast, requireAdmin, loadLessons, orderLessons, courseLabel, classLabel, db, doc, getDoc, getDocs, collection, query, where } from './k.js?v=1128';
+import { $, esc, nv, header, toast, requireAdmin, loadLessons, orderLessons, courseLabel, classLabel, db, doc, getDoc, setDoc, getDocs, collection, query, where } from './k.js?v=1128';
 import { onSnapshot } from '/vibe/shared/fake-firebase/firebase-firestore.js';
 import { fsDecode } from 'https://kakainfo.com/kaka/render.js?v=1128';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1128';
@@ -115,8 +115,8 @@ function viewHtml() {
   if (!sel) return `<p class="k-hint">왼쪽에서 학생을 고르면 코드가 보입니다. 학생이 저장하면 바로 바뀝니다.</p>`;
   const w = works[sel], s = stu.find(x => x.id === sel);
   const title = s ? `${stuNo(s)} ${s.name || ''}` : '확인용 계정';
-  if (!w) return `<h2 class="t-title">${esc(title)}</h2><p class="k-hint">아직 ${kind() === 'colab' ? '제출한 노트북이' : kind() === 'appinventor' ? '제출한 앱이' : kind() === 'scratch' ? '저장한 작품이' : '저장한 코드가'} 없습니다.</p>`;
-  if (w.tool === 'appinventor') return `<h2 class="t-title">${esc(title)}</h2><p class="sum" style="margin:0" id="vsum"></p>
+  if (!w) return `<h2 class="t-title">${esc(title)}</h2>${kind() === 'appinventor' ? aiCodeHtml() : ''}<p class="k-hint">아직 ${kind() === 'colab' ? '제출한 노트북이' : kind() === 'appinventor' ? '제출한 앱이' : kind() === 'scratch' ? '저장한 작품이' : '저장한 코드가'} 없습니다.</p>`;
+  if (w.tool === 'appinventor') return `<h2 class="t-title">${esc(title)}</h2><p class="sum" style="margin:0" id="vsum"></p>${aiCodeHtml()}
     <div><span class="k-label">제출 기록</span><div class="hist" id="hist"><span class="k-hint">불러오는 중…</span></div></div>
     <p class="k-hint" id="astate" style="margin:0">불러오는 중…</p>
     <div class="abox"><iframe id="aed" title="학생 앱 실행" src="https://kakainfo.com/kaka/aia/run.html?embed=1"></iframe></div>`;
@@ -144,6 +144,26 @@ async function loadHist() {
   paintHist();
 }
 const REASON = { auto: '자동', save: '저장', run: '실행', leave: '나갈 때' };
+
+// 앱 인벤터 재방문 코드(ai2_codes/{학생 문서 ID}): 선생님이 보고 고친다. 학생도 aia 화면에서 등록.
+const aiCodes = {};
+const aiCodeHtml = () => `<form class="row" id="aicode" style="gap:var(--space-2);align-items:center;margin:0"><span class="k-label" style="margin:0">앱 인벤터 코드</span>
+  <input class="k-input" id="aicode-in" style="max-width:260px;font-family:var(--font-mono);text-transform:uppercase" placeholder="${sel in aiCodes ? '없음' : '불러오는 중…'}" value="${esc(aiCodes[sel] || '')}" autocomplete="off" spellcheck="false">
+  <button class="k-btn k-btn--sm" type="submit">저장</button></form>`;
+async function loadAiCode() {
+  if (kind() !== 'appinventor' || !sel || sel in aiCodes) return;
+  aiCodes[sel] = (await getDoc(doc(db, 'ai2_codes', sel))).data()?.code || '';
+  if ($('#aicode-in')) { $('#aicode-in').value = aiCodes[sel]; $('#aicode-in').placeholder = '없음'; }
+}
+document.addEventListener('submit', async e => {
+  if (e.target.id !== 'aicode') return;
+  e.preventDefault();
+  const code = $('#aicode-in').value.trim().toUpperCase().replace(/\s*-\s*/g, '-').replace(/\s+/g, '-');
+  if (code && !/^[A-Z]{1,6}(-[A-Z]{1,6}){3}$/.test(code)) return toast('코드 모양이 다릅니다. 예) LOSS-EAT-NON-FOIL');
+  const s = stu.find(x => x.id === sel) || {};
+  await setDoc(doc(db, 'ai2_codes', sel), { code, schoolName: s.schoolName || '', grade: String(s.grade ?? ''), class: String(s.class ?? ''), number: Number(s.number) || 0, by: 'teacher', updatedAt: new Date().toISOString() });
+  aiCodes[sel] = code; $('#aicode-in').value = code; toast('저장했습니다');
+});
 
 // ── 앱 인벤터: scratch_assets 의 {MD5}.aia 를 읽어 실행기(kakainfo.com/kaka/aia/run.html?embed=1)에 보낸다 ──
 let aedReady = null, aedOk = null, aedN = 0;
@@ -222,7 +242,7 @@ document.addEventListener('click', async e => {
   const t = e.target.closest('button'); if (!t) return;
   if (t.dataset.tool) { blockId = t.dataset.tool; sel = null; selVer = null; return subscribe(); }
   if (t.dataset.cls) { cls = t.dataset.cls; return paint(); }
-  if (t.dataset.stu) { sel = t.dataset.stu; selVer = null; paint(); return loadHist(); }
+  if (t.dataset.stu) { sel = t.dataset.stu; selVer = null; paint(); loadAiCode(); return loadHist(); }
   if ('ver' in t.dataset) {
     selVer = t.dataset.ver ? hist.find(h => h.id === t.dataset.ver) : null;
     if (kind() === 'scratch') { paintHist(); return loadScratch(); }
