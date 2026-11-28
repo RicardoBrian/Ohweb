@@ -3,6 +3,7 @@
 //   AI 실험실: 반마다 수업(ai_assignments)을 고름 → 학생은 그 수업으로 바로(다른 수업 모둠에 있어도).
 //   앱 인벤터: .aia 를 올리면 사이트 안 실행기(kaka/aia/run.html)에서 바로 실행·통계 → 제출(scratch_assets 에 MD5.aia), 선생님도 실행해 봄.
 //   확인 문제: 편집기에서 문제·정답·해설 → 학생 차시 화면에서 바로 풀고 [확인](서버 채점, 정답·해설은 미리 안 감) → 다시 열어도 결과, 선생님 학생 작업.
+//   진행 표시·현황판: 편집기가 course_lessons.tools 를 적고, 학생 목록·도구 카드에 끝 표시, 선생님 현황판(live.html)이 실시간.
 //   코랩: 학생이 [새 노트북 열기]로 자기 노트북을 만들고 공유 링크를 제출 → work·work_history, 선생님 학생 작업에서 봄.
 import { chromium } from 'playwright-core';
 import { readFileSync } from 'node:fs';
@@ -303,6 +304,35 @@ try {
   const qv = await tp.textContent('#view');
   ok('선생님 학생 작업: 문제마다 학생 답·맞음·시도·정답, 처음엔 틀림 표시', /처음에 맞힌 것 1개/.test(qv) && /맞음 · 1\. 참 · 2번 시도 \(처음엔 틀림\)/.test(qv) && /정답: 서울\|서울시/.test(qv), qv);
   if (SHOT) await tp.locator('#view').screenshot({ path: SHOT + '/quiz-teacher.png' });
+
+  // ── 진행 표시·현황판 ──
+  const l5 = await read('course_lessons/L5');
+  ok('편집기: 저장하면 차시에 세는 도구 블록 목록(tools)', JSON.stringify(l5?.tools) === '["qb1"]', JSON.stringify(l5?.tools));
+  await env.withSecurityRulesDisabled(async c => { const { updateDoc } = await import('firebase/firestore'); await updateDoc(doc(c.firestore(), 'course_lessons/L4'), { tools: ['ai1'] }); });
+  const tdA = await call('StuA', { action: 'today' }), tdB = await call('StuB', { action: 'today' });
+  const pr = (td, id) => td.courses[0].lessons.find(l => l.id === id)?.progress;
+  ok('서버 today: 다 맞힌 확인 문제·제출한 앱 = 끝, 안 한 학생은 안 들어옴, 셀 블록 없는 차시는 표시 없음',
+    pr(tdA, 'L5') === 'done' && pr(tdA, 'L4') === 'done' && pr(tdB, 'L5') === 'doing' && pr(tdB, 'L4') === 'none' && pr(tdA, 'L1') === null, JSON.stringify(tdA.courses[0].lessons.map(l => [l.id, l.progress])) + JSON.stringify(tdB.courses[0].lessons.map(l => [l.id, l.progress])));
+  await sp.goto('http://localhost:8099/k/#list');
+  await sp.waitForSelector('.k-lesson', { timeout: 15000 });
+  ok('학생 내 과목: 끝낸 차시에 끝 표시', await sp.locator('a.k-lesson--done[href="#lesson=L5"] .k-chip--done').count() === 1 && await sp.locator('a.k-lesson--done[href="#lesson=L1"]').count() === 0);
+  await sp.goto('http://localhost:8099/k/#lesson=L4');
+  await sp.waitForSelector('.kd-tool .kd-state', { timeout: 15000 });
+  ok('학생 차시: 도구 카드 머리에 끝', (await sp.textContent('.kd-tool .kd-state')) === '끝');
+  await tp.goto('http://localhost:8098/k/live.html?lesson=L5');
+  await tp.waitForSelector('.grid td.st', { timeout: 20000 });
+  const stA = () => tp.getAttribute('tr[data-stu="StuA"] td.st', 'data-state');
+  ok('현황판: 2반이 먼저, 김학생 끝, 머리에 끝 1 · 하는 중 0 · 안 들어옴 0', (await stA()) === 'done' && /끝 1 · 하는 중 0 · 안 들어옴 0/.test(await tp.textContent('thead')) && !(await tp.$('tr[data-stu="StuB"]')), await tp.textContent('thead'));
+  if (SHOT) await tp.locator('main').screenshot({ path: SHOT + '/live.png' });
+  await tp.click('[data-cls="all"]');
+  ok('현황판: 모든 반 → 박학생(3반)은 하는 중(영어로 1문제 맞힘)', (await tp.getAttribute('tr[data-stu="StuB"] td.st', 'data-state')) === 'doing' && /2명 중 1명이 다 끝냄/.test(await tp.textContent('.sum')));
+  const qB = (await read('docs/D5')).blocks[0].data.questions[1].id;
+  await call('StuB', { action: 'quiz-check', lessonId: 'L5', blockId: 'qb1', qid: qB, value: '서울' });
+  await until(async () => (await tp.getAttribute('tr[data-stu="StuB"] td.st', 'data-state')) === 'done', 10000);
+  ok('현황판: 학생이 풀면 바로 끝으로 바뀜(실시간)', (await tp.getAttribute('tr[data-stu="StuB"] td.st', 'data-state')) === 'done' && /2명 중 2명이 다 끝냄/.test(await tp.textContent('.sum')));
+  await tp.click('tr[data-stu="StuA"] td.st a');
+  await tp.waitForSelector('.qz-view', { timeout: 15000 });
+  ok('현황판 칸 → 학생 작업에서 그 학생 결과가 바로 열림', /김학생/.test(await tp.textContent('#view h2')));
 
   ok('화면 오류 없음', errors.length === 0, errors.join(' | '));
 } catch (e) { fails++; console.log('❌ 진행 중 오류 — ' + e.message.split('\n')[0]); }
