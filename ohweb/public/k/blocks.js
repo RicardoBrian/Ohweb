@@ -1,7 +1,7 @@
 // 차시 문서 편집기(Editor.js)에 얹는 우리 블록: 슬라이드 나눔, 안내 상자, 그림, 도구, 타이머, 발표자 메모.
 // 저장 형식은 Editor.js 블록 {id, type, data}. 그리는 쪽은 render.js.
-import { TOOLS, driveImg, embedHtml } from 'https://kakainfo.com/kaka/render.js?v=1131';
-import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1131';
+import { TOOLS, driveImg, embedHtml, blockHtml, CODE_LANGS, COLORS } from 'https://kakainfo.com/kaka/render.js?v=1132';
+import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1132';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 // 입력칸 값 변경은 DOM이 안 바뀌어 편집기가 모른다 → 직접 알려야 자동 저장된다.
@@ -80,6 +80,123 @@ export class Embed {
   save() { const u = this.url.value.trim(); return { url: u, caption: this.caption.innerHTML, ...(u === this.data.url && this.data.as ? { as: this.data.as } : {}) }; }
 }
 
+// 코드: 언어를 고르면 학생 화면에서 색이 칠해진다(Prism). 탭 키는 들여쓰기.
+export class Code {
+  static get toolbox() { return { title: '코드', icon: icon('code') }; }
+  static get enableLineBreaks() { return true; }
+  static get isReadOnlySupported() { return true; }
+  constructor({ data, block }) { this.block = block; this.data = { code: data.code || '', lang: data.lang || '' }; }
+  render() {
+    const w = el('div', 'kb-code');
+    const sel = el('select', 'k-input kb-code__lang');
+    sel.innerHTML = `<option value="">언어(색 없음)</option>` + Object.entries(CODE_LANGS).map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
+    sel.value = this.data.lang;
+    const ta = el('textarea', 'ce-code__textarea'); ta.value = this.data.code; ta.placeholder = '코드'; ta.spellcheck = false;
+    const fit = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; };
+    ta.addEventListener('input', fit); requestAnimationFrame(fit);
+    ta.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefault(); ta.setRangeText('    ', ta.selectionStart, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input', { bubbles: true })); } });
+    w.append(sel, ta);
+    Object.assign(this, { sel, ta });
+    return watch(this, w);
+  }
+  save() { return { code: this.ta.value, ...(this.sel.value ? { lang: this.sel.value } : {}) }; }
+}
+
+// 수식 한 줄(KaTeX). 글 안의 짧은 수식은 글을 고르고 [수식].
+export class MathBlock {
+  static get toolbox() { return { title: '수식', icon: icon('math') }; }
+  static get isReadOnlySupported() { return true; }
+  constructor({ data, block }) { this.block = block; this.data = { tex: data.tex || '' }; }
+  render() {
+    const w = el('div', 'kb-math');
+    const ta = el('input', 'k-input'); ta.value = this.data.tex; ta.placeholder = '수식(LaTeX) — 예: x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}'; ta.spellcheck = false;
+    const prev = el('div', 'kd');
+    const show = () => { prev.innerHTML = blockHtml({ type: 'math', data: { tex: ta.value.trim() } }); };
+    ta.addEventListener('input', show); show();
+    w.append(ta, prev);
+    this.ta = ta;
+    return watch(this, w);
+  }
+  save() { return { tex: this.ta.value.trim() }; }
+}
+
+// 링크 카드: 주소 + 제목·설명(노션 북마크를 가져오면 채워져 있다)
+export class Bookmark {
+  static get toolbox() { return { title: '링크 카드', icon: icon('link') }; }
+  static get isReadOnlySupported() { return true; }
+  constructor({ data, block }) { this.block = block; this.data = { url: data.url || '', title: data.title || '', desc: data.desc || '', image: data.image || '' }; }
+  render() {
+    const w = el('div', 'kb-bm');
+    const url = el('input', 'k-input'); url.placeholder = '주소 https://…'; url.value = this.data.url;
+    const title = el('input', 'k-input'); title.placeholder = '제목(비우면 주소)'; title.value = unesc(this.data.title);
+    this.desc = editable('kb-image__cap', this.data.desc, '설명(없어도 됩니다)');
+    w.append(url, title, this.desc);
+    Object.assign(this, { url, title });
+    return watch(this, w);
+  }
+  save() { return { url: this.url.value.trim(), title: escT(this.title.value.trim()), desc: this.desc.innerHTML, ...(this.data.image ? { image: this.data.image } : {}) }; }
+}
+
+// ── 글 안 도구: 글자색, 수식 ──
+// 고른 글을 <span class="kc-색"> / <span class="kc-색-bg"> 로 감싼다. 같은 색을 다시 고르면 푼다.
+const unwrap = n => n.replaceWith(...n.childNodes);
+const spanOf = (range, re) => { let n = range.commonAncestorContainer; if (n.nodeType === 3) n = n.parentElement; return n?.closest?.('span') && re.test(n.closest('span').className) ? n.closest('span') : null; };
+export class ColorInline {
+  static get isInline() { return true; }
+  static get title() { return '글자색'; }
+  static get sanitize() { return { span: { class: true } }; }
+  constructor({ api }) { this.api = api; }
+  render() {
+    this.btn = el('button', 'ce-inline-tool', '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 18h14"/><path d="m7 14 5-10 5 10"/><path d="M9 10h6"/></svg>');
+    this.btn.type = 'button'; this.btn.title = '글자색';
+    return this.btn;
+  }
+  surround(range) {
+    if (!range) return;
+    this.range = range.cloneRange();
+    document.querySelector('.kb-colors')?.remove();
+    const pop = el('div', 'kb-colors');
+    const sw = (cls, label, style) => `<button type="button" data-c="${cls}" title="${label}" aria-label="${label}" style="${style}">${cls.endsWith('-bg') ? '' : 'A'}</button>`;
+    pop.innerHTML = `<div>${COLORS.map(c => sw('kc-' + c, c, '')).join('')}</div><div>${COLORS.map(c => sw('kc-' + c + '-bg', c + ' 배경', '')).join('')}</div><button type="button" data-c="" class="kb-colors__x">색 없애기</button>`;
+    pop.querySelectorAll('[data-c]').forEach(b => { if (b.dataset.c) b.classList.add(b.dataset.c); });
+    const r = range.getBoundingClientRect();
+    Object.assign(pop.style, { left: Math.max(8, r.left + scrollX) + 'px', top: r.bottom + scrollY + 8 + 'px' });
+    pop.addEventListener('mousedown', e => e.preventDefault());
+    pop.addEventListener('click', e => {
+      const b = e.target.closest('[data-c]'); if (!b) return;
+      const old = spanOf(this.range, /\bkc-/);
+      if (old) unwrap(old);
+      if (b.dataset.c && !(old && old.className === b.dataset.c)) {
+        const span = document.createElement('span'); span.className = b.dataset.c;
+        span.append(this.range.extractContents()); this.range.insertNode(span);
+      }
+      pop.remove(); this.api?.inlineToolbar?.close?.();
+      span0()?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const span0 = () => { let n = this.range.startContainer; if (n.nodeType === 3) n = n.parentElement; return n?.closest?.('[contenteditable]'); };
+    document.body.append(pop);
+    setTimeout(() => document.addEventListener('mousedown', function off(e) { if (!pop.contains(e.target)) { pop.remove(); document.removeEventListener('mousedown', off); } }), 0);
+  }
+  checkState(sel) { const a = !!(sel?.rangeCount && spanOf(sel.getRangeAt(0), /\bkc-/)); this.btn?.classList.toggle('ce-inline-tool--active', a); return a; }
+}
+export class MathInline {
+  static get isInline() { return true; }
+  static get title() { return '수식'; }
+  static get sanitize() { return { span: { class: true } }; }
+  render() {
+    this.btn = el('button', 'ce-inline-tool', '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 5H8l5 7-5 7h8"/></svg>');
+    this.btn.type = 'button'; this.btn.title = '수식(LaTeX)';
+    return this.btn;
+  }
+  surround(range) {
+    const old = spanOf(range, /\bkd-eq\b/);
+    if (old) return unwrap(old);
+    const span = document.createElement('span'); span.className = 'kd-eq';
+    span.append(range.extractContents()); range.insertNode(span);
+  }
+  checkState(sel) { const a = !!(sel?.rangeCount && spanOf(sel.getRangeAt(0), /\bkd-eq\b/)); this.btn?.classList.toggle('ce-inline-tool--active', a); return a; }
+}
+
 // ── 안쪽 편집기(접기·2단): 블록 안에 작은 Editor.js 를 하나 더 띄운다 ──
 // 안쪽에는 글·제목·목록·안내 상자·그림·임베드·코드·표만(도구·슬라이드·타이머·메모·접기·2단은 바깥에서만).
 // 키·붙여넣기 이벤트가 바깥 편집기로 새면 Enter 가 바깥 블록을 나누므로 막는다.
@@ -92,8 +209,9 @@ function innerEditor(holder, blocks, onChange) {
       header: { class: G.Header, inlineToolbar: true, config: { levels: [2, 3], defaultLevel: 3 } },
       list: { class: G.EditorjsList, inlineToolbar: true }, callout: { class: Callout, inlineToolbar: true },
       image: { class: Image, inlineToolbar: true }, embed: { class: Embed, inlineToolbar: true },
-      code: G.CodeTool, table: { class: G.Table, inlineToolbar: true }, marker: G.Marker, inlineCode: G.InlineCode,
+      code: Code, math: MathBlock, bookmark: Bookmark, table: { class: G.Table, inlineToolbar: true }, marker: G.Marker, inlineCode: G.InlineCode, color: ColorInline, eq: MathInline,
     },
+    inlineToolbar: ['bold', 'italic', 'link', 'color', 'marker', 'eq', 'inlineCode'],
     i18n: { messages: { toolNames: { Text: '글', Heading: '제목', 'Unordered List': '목록', 'Ordered List': '번호 목록', Checklist: '체크 목록', Code: '코드', Table: '표', Marker: '형광', InlineCode: '코드 글자', Bold: '굵게', Italic: '기울임', Link: '링크' },
       ui: { toolbar: { toolbox: { Add: '넣기' } }, popover: { Filter: '찾기', 'Nothing found': '없습니다' } } } },
     onChange,
@@ -349,6 +467,16 @@ export const EDITOR_CSS = `
 .kb-timer .k-input { width: 220px; }
 .kb-note { display: grid; gap: 4px; padding: 8px 12px; border-left: 3px solid var(--warn); background: var(--warn-soft); max-width: 560px; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
 .kb-note__text { outline: none; font-size: 15px; }
+.kb-code { display: grid; gap: 6px; max-width: 720px; margin: 6px 0; }
+.kb-code__lang { width: auto; height: 28px; font-size: 13px; justify-self: start; }
+.kb-code .ce-code__textarea { width: 100%; box-sizing: border-box; padding: 10px 14px; resize: none; min-height: 60px; }
+.kb-math, .kb-bm { display: grid; gap: 6px; max-width: 560px; margin: 8px 0; }
+.kb-math .k-input { font-family: var(--font-mono); font-size: 14px; }
+.ce-paragraph .kd-eq, .ce-header .kd-eq, .kb-callout .kd-eq, li .kd-eq { font-family: var(--font-mono); font-size: .9em; background: var(--surface-2); padding: 0 4px; border-radius: 3px; }
+.kb-colors { position: absolute; z-index: 60; display: grid; gap: 4px; padding: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-pop); }
+.kb-colors > div { display: flex; gap: 4px; }
+.kb-colors button[data-c] { width: 24px; height: 24px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); font: 600 13px/1 var(--font-sans); cursor: pointer; padding: 0; }
+.kb-colors .kb-colors__x { width: auto !important; padding: 0 8px !important; font-weight: 400 !important; color: var(--ink-2); }
 .kb-toggle { margin: 6px 0; max-width: 720px; }
 .kb-toggle__head { display: flex; align-items: baseline; gap: 10px; }
 .kb-toggle__tri { flex: none; width: 0; height: 0; border: 5px solid transparent; border-top: 7px solid var(--ink-2); border-bottom: 0; transform: translateY(-2px); }

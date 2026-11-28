@@ -68,8 +68,9 @@ await ctx.route('**/*', route => {
   if (u === 'https://note.kakainfo.com/api/import') { // 노션 대신: 실제 바꾸기(to-kaka.js)로 답한다. 첫 요청은 "나눠 읽는 중"
     const body = JSON.parse(route.request().postData()); noteCalls.push(body);
     if (!body.partial) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ incomplete: true, partial: { kids: { a: [] } }, done: 1 }) });
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ title: '조건문 학습지', ...toKaka(NOTION_TREE) }) });
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ title: '조건문 학습지', ...toKaka(String(body.page).includes('rich') ? RICH_TREE : NOTION_TREE) }) });
   }
+  if (u.startsWith('https://cdn.jsdelivr.net/npm/katex@') || u.startsWith('https://cdnjs.cloudflare.com/ajax/libs/prism/')) return route.continue();
   if (u.startsWith('https://cdn.jsdelivr.net/npm/@editorjs/') || u.startsWith('http://localhost:') || u.startsWith('http://127.0.0.1')) return route.continue();
   return route.abort();
 });
@@ -82,6 +83,12 @@ const NOTION_TREE = [
   { id: 'aaaaaaaa-0000-0000-0000-000000000003', type: 'file', file: { type: 'file', file: { url: 'https://s3/flow.html' }, name: '순서도.html', caption: [] } },
   { id: 'n4', type: 'divider', divider: {} },
   { id: 'n5', type: 'child_database', child_database: { title: '제출' } },
+];
+const RICH_TREE = [
+  { id: 'r1', type: 'paragraph', paragraph: { rich_text: [{ type: 'text', plain_text: '빨간 글', annotations: { color: 'red' } }, { type: 'text', plain_text: ' 그리고 ', annotations: {} }, { type: 'equation', plain_text: 'x^2', equation: { expression: 'x^2' }, annotations: {} }] } },
+  { id: 'r2', type: 'equation', equation: { expression: '\\frac{a}{b}' } },
+  { id: 'r3', type: 'code', code: { rich_text: [{ type: 'text', plain_text: 'for i in range(3):\n    print(i)', annotations: {} }], language: 'python' } },
+  { id: 'r4', type: 'bookmark', bookmark: { url: 'https://scratch.mit.edu/', caption: [] }, meta: { title: 'Scratch - Imagine, Program, Share', description: '스크래치 첫 화면' } },
 ];
 const page = await ctx.newPage();
 const errors = [];
@@ -96,7 +103,7 @@ try {
   ok('로고 커서가 계속 깜빡인다', await page.evaluate(() => getComputedStyle(document.querySelector('.k-logo .k-cursor')).animationIterationCount === 'infinite'));
   const raw = await (await fetch('http://localhost:8099/k/lesson.html')).text();
   ok('불러오는 동안 스켈레톤', raw.includes('class="sk ') && !raw.includes('불러오는 중입니다'));
-  ok('블록 넣기 막대가 보인다(14가지)', await page.locator('#palette [data-ins]').count() === 14 && await page.isVisible('#palette'));
+  ok('블록 넣기 막대가 보인다(16가지)', await page.locator('#palette [data-ins]').count() === 16 && await page.isVisible('#palette'));
 
   await page.click('.ce-paragraph');
   await page.keyboard.type('반복은 같은 일을 여러 번 하는 것입니다.');
@@ -238,6 +245,31 @@ try {
   ok('번역: 접기 줄·안쪽 글·칸 글도 보낸다', ['정답 보기', '숨은 정답', '둘째 줄', '왼쪽 칸', '오른쪽 칸'].every(t => trCalls[0].texts.includes(t)), JSON.stringify(trCalls[0]?.texts));
   const trd = await until(async () => { const x = await L2(); return x?.tr?.en?.[tg.id] ? x : null; });
   ok('번역 저장: 접기 안쪽까지 같은 구조', trd?.tr.en[tg.id].data.blocks?.[0]?.data.text === '[en] 숨은 정답', JSON.stringify(trd?.tr?.en?.[tg?.id]));
+  // 글자색·수식·코드 색·링크 카드: 노션에서 이어 붙이기 → 저장·편집기 다시 열어도 남음 → 미리 보기에 그려짐
+  await page.click('#notion'); await page.waitForSelector('.k-dialog [name="how"]');
+  await page.fill('.k-dialog [name="url"]', 'https://www.notion.so/rich-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+  await page.click('.k-dialog .k-btn--primary');
+  const rich = await until(async () => { const x = await L2(); return x?.blocks?.some(b => b.type === 'bookmark') ? x : null; }, 10000);
+  ok('가져오기: 글자색·글 안 수식 span, 수식 블록, 코드 언어, 링크 카드', rich && rich.blocks.find(b => b.data?.text?.includes('kc-red'))?.data.text === '<span class="kc-red">빨간 글</span> 그리고 <span class="kd-eq">x^2</span>'
+    && rich.blocks.find(b => b.type === 'math')?.data.tex === '\\frac{a}{b}' && rich.blocks.find(b => b.type === 'code' && b.data.lang === 'python') && rich.blocks.find(b => b.type === 'bookmark')?.data.title === 'Scratch - Imagine, Program, Share', JSON.stringify(rich?.blocks?.slice(-4)));
+  await page.reload();
+  await page.waitForFunction(() => window.kEditor && document.querySelector('.ce-paragraph .kc-red'), null, { timeout: 20000 }).catch(() => {});
+  ok('편집기를 다시 열어도 글자색·수식 span 이 남는다(정리기가 안 지움)', await page.locator('.ce-paragraph .kc-red').count() === 1 && await page.locator('.ce-paragraph .kd-eq').count() === 1);
+  ok('편집기: 코드 블록에 언어 고르기(python)', await page.$eval('.kb-code select', s => s.value) === 'python');
+  await until(() => page.locator('#live .katex').count().then(n => n >= 2), 15000);
+  ok('미리 보기: 수식은 KaTeX 로(글 안·블록)', await page.locator('#live .kd-eq .katex').count() === 2);
+  ok('미리 보기: 글자색 · 코드 색(Prism) · 언어 이름', await page.$eval('#live .kc-red', e => getComputedStyle(e).color !== getComputedStyle(e.parentElement).color) && !!await until(() => page.locator('#live .kd-code .token.keyword').count()) && (await page.textContent('#live .kd-code__lang')) === 'Python');
+  ok('미리 보기: 링크 카드(제목·설명·주소)', (await page.textContent('#live a.kd-bm')).includes('Scratch - Imagine') && (await page.textContent('#live a.kd-bm .kd-bm__u')) === 'scratch.mit.edu');
+  // 글자색 도구: 글을 고르고 [글자색] → 파랑
+  await page.click('.ce-block:nth-child(2) .ce-paragraph');
+  await page.keyboard.press('End'); await page.keyboard.down('Shift'); for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowLeft'); await page.keyboard.up('Shift');
+  await page.waitForSelector('.ce-inline-toolbar [title="글자색"], .ce-popover [data-item-name="color"]', { timeout: 5000 }).catch(() => {});
+  const cbtn = page.locator('.ce-inline-tool[title="글자색"]').first();
+  if (await cbtn.count()) await cbtn.click(); else await page.locator('[data-item-name="color"]').first().click();
+  await page.waitForSelector('.kb-colors');
+  await page.click('.kb-colors [data-c="kc-blue"]');
+  ok('글자색 도구: 고른 글이 파랑으로 저장', !!await until(async () => (await L2())?.blocks?.[1]?.data?.text?.includes('<span class="kc-blue">'), 10000), (await L2())?.blocks?.[1]?.data?.text);
+  if (SHOT) for (const [n, sel] of [['color', '#live p:has(.kc-red)'], ['math', '#live .kd-math'], ['code', '#live .kd-code'], ['bm', '#live a.kd-bm']]) await page.locator(sel).first().screenshot({ path: SHOT + '/rich-' + n + '.png' });
   if (SHOT) await page.screenshot({ path: SHOT + '/doc-notion.png', clip: { x: 0, y: 0, width: 1280, height: 560 } });
   ok('화면 오류 없음', errors.length === 0, errors.join(' / '));
 } catch (e) { fails++; console.log('❌ 진행 중 오류 — ' + e.message); if (SHOT) await page.screenshot({ path: SHOT + '/doc-error.png' }); }

@@ -9,11 +9,14 @@
  *  - 콜아웃 색: 초록 → tip, 노랑·주황·빨강·갈색 → warn, 그 밖 → 회색. 아이콘(이모지)은 뺀다.
  *  - 노션에 올린 그림은 note.kakainfo.com/api/file?b= 로 건다(서명 주소는 1시간이면 만료).
  *  - 영상·HTML 파일·PDF·임베드 → 임베드 블록(올린 HTML은 격리해서 실행, 유튜브·구글 문서 등은 render.js embedOf).
+ *  - 글자색·배경색 → <span class="kc-색(-bg)">, 수식 → 수식 블록 / 글 안 <span class="kd-eq">, 코드 언어 → lang, 북마크 → 링크 카드(미리보기 제목·설명·그림).
  *  - 하위 데이터베이스·목차·이동 경로는 가져오지 않고 skipped 에 센다.
  *  - 언어 하위 페이지([zh] …)는 빼고, 번역은 kaká의 [세 언어 번역]으로 다시 만든다.
  */
 import { langOfTitle } from './notion.js';
 
+const COLORS = ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red']; // render.js COLORS 와 같게
+const LANG = { python: 'python', javascript: 'javascript', typescript: 'javascript', html: 'html', xml: 'html', css: 'css', c: 'c', 'c++': 'cpp', java: 'java', json: 'json', sql: 'sql', bash: 'bash', shell: 'bash', 'plain text': 'text' };
 const FILE_BASE = 'https://note.kakainfo.com/api/file?b=';
 const plainId = (id) => String(id || '').replace(/-/g, '').toLowerCase();
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -31,12 +34,14 @@ export function rich(list) {
     let s = esc(raw).replace(/\n/g, '<br>');
     if (!s) return '';
     const a = t.annotations || {};
-    if (t.type === 'equation' || a.code) s = `<code>${s}</code>`;
+    if (t.type === 'equation') return `<span class="kd-eq">${s}</span>`;
+    if (a.code) s = `<code>${s}</code>`;
     if (a.bold) s = `<b>${s}</b>`;
     if (a.italic) s = `<i>${s}</i>`;
     if (a.underline) s = `<u>${s}</u>`;
     if (a.strikethrough) s = `<s>${s}</s>`;
-    if (/_background$/.test(a.color || '')) s = `<mark>${s}</mark>`;
+    const c = String(a.color || '').replace(/_background$/, '');
+    if (COLORS.includes(c)) s = `<span class="kc-${c}${/_background$/.test(a.color) ? '-bg' : ''}">${s}</span>`;
     const link = href(t.href);
     if (link) s = `<a href="${esc(link)}">${s}</a>`;
     return s;
@@ -128,8 +133,8 @@ export function toKaka(tree) {
           break;
         case 'quote': push('callout', { tone: '', text: [rich(v.rich_text), ...(b.children || []).filter((c) => c.type === 'paragraph').map((c) => rich(c.paragraph.rich_text))].filter(Boolean).join('<br>') }); break;
         case 'callout': { const { text, after } = calloutBody(b); if (text) push('callout', { tone: tone(v.color), text }); walk(after); break; }
-        case 'code': push('code', { code: plain(v.rich_text) }); break;
-        case 'equation': para(`<code>${esc(v.expression)}</code>`); break;
+        case 'code': { const lang = LANG[String(v.language || '').toLowerCase()]; push('code', { code: plain(v.rich_text), ...(lang ? { lang } : {}) }); break; }
+        case 'equation': if (v.expression) push('math', { tex: v.expression }); break;
         case 'divider': push('slide', {}); break;
         case 'image': { const url = mediaUrl(b, v); if (url) push('image', { url, caption: rich(v.caption) }); break; }
         case 'video': case 'audio': case 'pdf': case 'file': {
@@ -151,7 +156,9 @@ export function toKaka(tree) {
           else push('embed', { url, caption: rich(v.caption) });
           break;
         }
-        case 'bookmark': case 'link_preview': linkPara(v.url, b.meta?.title || plain(v.caption)); break;
+        case 'bookmark': case 'link_preview':
+          if (/^https?:\/\//i.test(v.url || '')) push('bookmark', { url: v.url, title: esc(b.meta?.title || plain(v.caption) || ''), desc: esc(b.meta?.description || ''), ...(/^https:\/\//.test(b.meta?.image || '') ? { image: b.meta.image } : {}) });
+          break;
         case 'table': {
           const rows = (b.children || []).filter((r) => r.type === 'table_row').map((r) => (r.table_row?.cells || []).map(rich));
           if (rows.length) push('table', { withHeadings: !!v.has_column_header, content: rows });
