@@ -250,6 +250,14 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 400 15px/24px 
 .kd-q__res { font: 500 14px/20px var(--font-sans); color: var(--ink-3); }
 .kd-q__res.is-right { color: var(--accent-ink); }
 .kd-q__res.is-wrong { color: var(--danger); }
+.k-tool:has(.kd-q[data-type="code"]) { max-width: 760px; }
+.kd-q__code { border-radius: var(--radius-sm); overflow: hidden; --cm-min: 120px; }
+.kd-q__code > textarea { width: 100%; min-height: 120px; box-sizing: border-box; font: 400 15px/24px var(--font-mono); background: var(--code-bg); color: var(--code-ink); border: 0; padding: 12px; }
+.kd-q__stdin summary { font: 500 13px/20px var(--font-sans); color: var(--ink-3); cursor: pointer; }
+.kd-q__stdin textarea { margin-top: var(--space-1); font-family: var(--font-mono); width: 100%; box-sizing: border-box; }
+.kd-q__out { margin: 0; padding: var(--space-2) var(--space-3); background: var(--surface-2); border-radius: var(--radius-sm); font: 400 14px/22px var(--font-mono); color: var(--ink); white-space: pre-wrap; max-height: 240px; overflow: auto; }
+.kd-q__out .is-dim, .kd-q__out.is-dim { color: var(--ink-3); }
+.kd-q__out .is-err, .kd-q__out.is-err { color: var(--danger); }
 .kd-q__explain { font: 400 14px/22px var(--font-sans); color: var(--ink-2); padding-left: var(--space-3); border-left: 2px solid var(--line-strong); }
 .k-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font: 400 14px/20px var(--font-sans); }
 .k-checks li { display: flex; gap: 10px; align-items: baseline; }
