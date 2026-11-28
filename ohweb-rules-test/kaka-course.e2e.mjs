@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, setDoc, getDocs, collection } from 'firebase/firestore';
+import { doc, setDoc, getDoc, getDocs, collection } from 'firebase/firestore';
 
 const ADMIN_ROOT = new URL('../ohweb/public', import.meta.url).pathname;
 const KAKA = new URL('../ohinfo/public/kaka', import.meta.url).pathname;
@@ -65,9 +65,15 @@ await ctx.route('**/*', route => {
     const { texts, targetLang } = JSON.parse(route.request().postData());
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ translations: texts.map(t => ({ text: `[${targetLang}] ${t}` })) }) });
   }
+  if (u === 'https://note.kakainfo.com/api/import') { // 노션 대신(노션에서 모두 가져오기): 첫 요청은 "나눠 읽는 중"
+    const body = JSON.parse(route.request().postData()); noteCalls.push(body.page);
+    if (!body.partial) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ incomplete: true, partial: { kids: { a: [] } }, done: 1 }) });
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ title: '노션', blocks: [{ type: 'header', data: { text: '폭탄 돌리기', level: 1 } }, { type: 'paragraph', data: { text: '시작을 누르면' } }, { type: 'toggle', data: { text: '더 해 보기', blocks: [{ type: 'paragraph', data: { text: '안쪽 글' } }] } }], skipped: {} }) });
+  }
   if (u.startsWith('http://localhost:') || u.startsWith('http://127.0.0.1')) return route.continue();
   return route.abort();
 });
+const noteCalls = [];
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));
@@ -146,11 +152,34 @@ try {
   await page.waitForSelector('text=지난 과목 1개');
   ok('오늘 화면에서 빠지고 지난 과목에 보인다', !(await page.textContent('main')).includes('다음:'));
 
+  // ── 노션에서 모두 가져오기(tools/kaka-migrate 가 만든 차시) ──
+  await env.withSecurityRulesDisabled(async c => {
+    const db = c.firestore();
+    await setDoc(doc(db, 'courses/mig'), { name: '앱 프로그래밍', i18n: {}, year: 2026, semester: 2, schoolName: 'S중', grade: '1', classes: ['1', '2'], units: [{ id: 'u1', name: '폭탄 앱', i18n: {} }], status: 'active' });
+    await setDoc(doc(db, 'course_lessons/nt-p1'), { courseId: 'mig', unitId: 'u1', order: 1, name: '폭탄 돌리기', i18n: {}, docId: null, openTo: ['1', '2'], standards: [],
+      notion: { slug: 'boom', pageId: 'p1', tools: [{ tool: 'board', title: '결과 나누기', boards: { 1: { name: 'B', school: 'S중', grade: '1', group: '1' } } }] } });
+    await setDoc(doc(db, 'course_lessons/nt-p2'), { courseId: 'mig', unitId: 'u1', order: 2, name: '이미 옮김', i18n: {}, docId: 'keep', openTo: ['1'], standards: [], notion: { slug: 'x', pageId: 'p2', tools: [] } });
+    await setDoc(doc(db, 'docs/keep'), { kind: 'lesson', blocks: [{ id: 'k1', type: 'paragraph', data: { text: '선생님이 고친 글' } }], tr: {} });
+  });
+  await page.goto('http://localhost:8098/k/course.html?id=mig');
+  await page.waitForSelector('text=노션에서 옮길 차시 1개');
+  await page.click('#nt-all');
+  await page.waitForSelector('text=1개 차시를 옮겼습니다');
+  const rd = async p => { let v; await env.withSecurityRulesDisabled(async c => { v = (await getDoc(doc(c.firestore(), p))).data(); }); return v; };
+  const l1 = await rd('course_lessons/nt-p1'), d1 = await rd('docs/nt-p1'), c1 = await rd('courses/mig');
+  ok('가져오기: 나눠 읽기까지 노션 페이지 ID로', noteCalls.length === 2 && noteCalls.every(p => p === 'p1'), JSON.stringify(noteCalls));
+  ok('가져오기: 문서 ID = 차시 ID, 차시에 docId', l1.docId === 'nt-p1' && d1?.lessonId === 'nt-p1' && d1.courseId === 'mig');
+  ok('가져오기: 노션 블록 + 계획의 게시판 블록, 블록마다 ID(안쪽 포함)', d1.blocks.length === 4 && d1.blocks.every(b => b.id) && d1.blocks[2].data.blocks[0].id && d1.blocks[3].type === 'tool' && d1.blocks[3].data.boards['1'].name === 'B', JSON.stringify(d1.blocks));
+  ok('가져오기: 세 언어 번역 초안(안쪽 글까지)', ['zh', 'ru', 'en'].every(k => Object.keys(d1.tr[k] || {}).length === 4) && d1.tr.en[d1.blocks[2].id].data.blocks[0].data.text === '[en] 안쪽 글', JSON.stringify(d1.tr.en));
+  ok('가져오기: 차시·단원·과목 이름 번역', l1.i18n.en === '[en] 폭탄 돌리기' && c1.units[0].i18n.en === '[en] 폭탄 앱' && c1.i18n.en === '[en] 앱 프로그래밍');
+  ok('가져오기: 이미 옮긴 차시(문서 있음)는 건드리지 않음', (await rd('docs/keep')).blocks[0].data.text === '선생님이 고친 글');
+  ok('가져오기: 다 옮기면 버튼이 없어짐', !(await page.$('#nt-all')));
+
   await page.setViewportSize({ width: 390, height: 800 });
   const wide = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
   ok('폰 너비에서 가로 스크롤 없음', !wide);
   ok('화면 오류 없음', errors.length === 0, errors.join(' / '));
-} catch (e) { fails++; console.log('❌ 진행 중 오류 — ' + e.message); if (SHOT) await page.screenshot({ path: SHOT + '/k-error.png' }); }
+} catch (e) { fails++; console.log('❌ 진행 중 오류 — ' + e.message + ' / 화면: ' + (await page.textContent('body').catch(() => '')).slice(0, 400) + ' / ' + errors.join(' / ')); if (SHOT) await page.screenshot({ path: SHOT + '/k-error.png' }); }
 
 await browser.close(); srv.close(); await env.cleanup();
 console.log(fails ? `\n실패 ${fails}건` : '\n전부 통과'); process.exit(fails ? 1 : 0);

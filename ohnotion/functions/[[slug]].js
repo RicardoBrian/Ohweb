@@ -192,6 +192,11 @@ export async function onRequest(context) {
     // 관리 페이지에서 이 주소를 숨겨 뒀으면(시험 기간) 하위 페이지까지 열지 않는다.
     const site = await getSiteSettings(context);
     if (site.closedSlugs.includes(route.slug)) return renderClosed(route.slug);
+    // kaká로 옮긴 수업 페이지(본 페이지 주소만): 학생 수업 화면의 그 차시로. 하위 페이지·?notion 은 노션 그대로.
+    const toKaka = site.kaka?.[route.slug];
+    if (toKaka && !route.sub && request.method === 'GET' && !new URL(request.url).searchParams.has('notion')) {
+      return new Response(null, { status: 302, headers: { Location: `https://kakainfo.com/k/#lesson=${toKaka}`, 'Cache-Control': 'no-store' } });
+    }
     // 다국어 학습지: ?lang=en 이면 그 언어의 노션 페이지를 그린다(없는 코드면 기본 한국어).
     // 언어 페이지는 한국어 본 페이지의 하위 페이지 중 제목에 [en] 처럼 코드가 붙은 것(lib/notion.js langOfTitle).
     // 하위 페이지(/주소/ID)는 ID가 이미 그 언어 페이지 안의 것이라 그대로 둔다.

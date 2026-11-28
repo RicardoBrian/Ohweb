@@ -135,13 +135,14 @@ export function getPage(context, slug) {
 // appSettings/ohnotion_site = {
 //   closedSlugs: [주소, …],                                   관리 페이지 목록의 ⏸
 //   langs: { 주소: [{ code: 'en', url, pageId }, …] },          다국어 학습지(언어별 노션 페이지)
+//   kaka: { 주소: 차시ID },                                    kaká로 옮긴 수업 페이지(tools/kaka-migrate --redirect) → kakainfo.com/k/#lesson=
 //   updatedAt }
 // 공개 읽기·관리자 쓰기(규칙의 appSettings 그대로 — notion_pages 규칙은 필드를 제한해서 여기에 둔다).
 // 숨긴 페이지를 연 학생 화면이 30초마다 /api/status 로 묻기 때문에, 문서 하나를 데이터센터당
 // 15초에 한 번만 읽는다(페이지 수와 상관없음). 읽기에 실패하면 "숨김·다국어 없음"으로 보고, 실패는 캐싱하지 않는다.
 export const SITE_DOC = 'ohnotion_site';
 const SITE_TTL_SECONDS = 15;
-const EMPTY_SITE = { closedSlugs: [], langs: {} };
+const EMPTY_SITE = { closedSlugs: [], langs: {}, kaka: {} };
 export const LANG_RE = /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/;
 
 function parseLangs(field) {
@@ -156,9 +157,17 @@ function parseLangs(field) {
   return out;
 }
 
+function parseKaka(field) {
+  const out = {};
+  for (const [slug, v] of Object.entries(field?.mapValue?.fields || {})) {
+    if (/^[A-Za-z0-9_-]{1,80}$/.test(v?.stringValue || '')) out[slug.normalize('NFC')] = v.stringValue;
+  }
+  return out;
+}
+
 export async function getSiteSettings(context) {
   try {
-    const hit = await cacheGet(context, 'site2');
+    const hit = await cacheGet(context, 'site3');
     if (hit) return hit;
   } catch { /* 캐시 없이 */ }
   try {
@@ -169,11 +178,12 @@ export async function getSiteSettings(context) {
       site = {
         closedSlugs: (fields.closedSlugs?.arrayValue?.values || []).map((v) => v.stringValue).filter((v) => typeof v === 'string'),
         langs: parseLangs(fields.langs),
+        kaka: parseKaka(fields.kaka),
       };
     } else if (r.status !== 404) {
       return EMPTY_SITE;
     }
-    context.waitUntil(cachePut(context, 'site2', site, SITE_TTL_SECONDS).catch(() => {}));
+    context.waitUntil(cachePut(context, 'site3', site, SITE_TTL_SECONDS).catch(() => {}));
     return site;
   } catch {
     return EMPTY_SITE;
