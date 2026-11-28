@@ -16,7 +16,10 @@ live() {
 live > "$TMP/live.rules"
 git -C "$ROOT" fetch -q origin main
 git -C "$ROOT" show origin/main:ohweb-firestore.rules > "$TMP/main.rules"
-if ! diff -q "$TMP/live.rules" "$TMP/main.rules" >/dev/null; then
+# 먼저 합친 경우: 운영 = main 에서 규칙 파일의 바로 전 판이면 콘솔에서 고친 게 아니다
+prev=$(git -C "$ROOT" log -2 --format=%H origin/main -- ohweb-firestore.rules | sed -n 2p)
+[ -n "$prev" ] && git -C "$ROOT" show "$prev":ohweb-firestore.rules > "$TMP/prev.rules" 2>/dev/null || : > "$TMP/prev.rules"
+if ! diff -q "$TMP/live.rules" "$TMP/main.rules" >/dev/null && ! diff -q "$TMP/live.rules" "$TMP/prev.rules" >/dev/null; then
   if diff -q "$TMP/live.rules" "$ROOT/ohweb-firestore.rules" >/dev/null; then echo "✅ 운영 규칙이 이미 이 폴더 파일과 같습니다"; exit 0; fi
   echo "❌ 운영 규칙이 main 과 다릅니다(콘솔에서 고쳤나?) — 배포 안 함"; diff "$TMP/main.rules" "$TMP/live.rules" | head -20; exit 1
 fi
