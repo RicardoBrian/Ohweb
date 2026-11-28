@@ -178,16 +178,26 @@ try {
   if (SHOT) await page.screenshot({ path: SHOT + '/doc-view.png', fullPage: true });
 
   await page.goto(`http://localhost:8099/k/present.html?doc=${d.id}&lang=ko`);
-  await page.waitForSelector('.foot .count');
-  ok('발표: 슬라이드 나눔·제목1로 3장', (await page.textContent('.count')) === '1 / 3');
-  await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight');
-  ok('발표: 키보드로 넘기기', (await page.textContent('.count')) === '3 / 3');
-  await page.click('.kd-timer__btn');
-  ok('발표: 타이머 블록은 발표에만, 누르면 3:00부터', /^(3:00|2:59)$/.test((await page.textContent('.kd-timer__btn')).trim()));
-  if (SHOT) await page.screenshot({ path: SHOT + '/doc-present.png' });
-  await page.keyboard.press('Home');
-  await page.click('[data-lang="en"]');
-  ok('발표: 언어 바꾸기', (await page.textContent('.stage')).includes('Repetition'));
+  await page.waitForSelector('.kdeck .kdeck__count');
+  const cnt = () => page.textContent('.kdeck__count');
+  ok('발표: 표지 + 2장(제목1이 하나뿐이면 슬라이드 나눔으로만)', (await cnt()) === '1 / 3' && await page.locator('.kdeck .kslide').count() === 3);
+  ok('발표: 표지에 차시 이름·과목·단원·들어올 주소', (await page.textContent('.kslide--title h1')) === '반복문' && (await page.textContent('.kslide--title .kt-eyebrow')) === '정보 · 알고리즘' && (await page.textContent('.kt-url')) === 'kakainfo.com');
+  await page.keyboard.press('ArrowRight');
+  const geo = await page.evaluate(() => { const s = document.querySelector('.kslide.is-on'), i = s.querySelector('.kslide__in'); return { top: parseFloat(i.style.top), h: i.scrollHeight, canvas: getComputedStyle(document.querySelector('.kdeck__canvas')).width }; });
+  ok('발표: 1280×720 판에 내용이 세로 가운데', geo.canvas === '1280px' && Math.abs(geo.top - (72 + Math.floor((720 - 144 - geo.h) / 2))) <= 1, JSON.stringify(geo));
+  await page.mouse.click(1100, 400);
+  ok('발표: 화면 오른쪽 클릭 = 다음', (await cnt()) === '3 / 3');
+  await page.mouse.click(100, 400);
+  ok('발표: 왼쪽 1/3 클릭 = 이전', (await cnt()) === '2 / 3');
+  await page.keyboard.press('End');
+  ok('발표: 키보드로 넘기기(End)', (await cnt()) === '3 / 3' && page.url().endsWith('#3'));
+  await page.click('.kslide.is-on .kd-timer__btn');
+  ok('발표: 타이머 블록은 발표에만, 누르면 3:00부터', /^(3:00|2:59)$/.test((await page.textContent('.kslide.is-on .kd-timer__btn')).trim()));
+  await page.keyboard.press('b');
+  ok('발표: B = 화면 가리기, 넘기면 풀림', await page.isVisible('.kdeck__blank') && (await page.keyboard.press('ArrowLeft'), !(await page.isVisible('.kdeck__blank'))));
+  if (SHOT) { await page.waitForTimeout(400); await page.screenshot({ path: SHOT + '/doc-present.png', scale: 'css' }); }
+  await page.mouse.move(640, 600); await page.click('[data-a="lang:en"]');
+  ok('발표: 언어 바꾸기(같은 장에서)', (await page.textContent('.kslide.is-on')).includes('Repetition') && (await cnt()) === '2 / 3');
 
   await page.goto('http://localhost:8099/k/course.html?id=C1');
   await page.waitForSelector('a.k-lesson__title');

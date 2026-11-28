@@ -226,12 +226,16 @@ export const renderBlocks = (blocks, opt) => blocks.map(b => {
   return h && (b.stale || b.missing) && opt?.marks ? `<div class="kd-mark" title="${b.stale ? '원문이 바뀌었습니다' : '번역이 없습니다'}">${h}</div>` : h;
 }).join('');
 
-// 발표: 슬라이드 나눔 블록과 제목1에서 장을 나눈다(지금 노션 발표와 같은 규칙). 빈 장은 버린다.
+// 발표: 장 나누기 — ohnotion 발표와 같은 규칙. ① 슬라이드 나눔마다 ② 제목1이 2개 이상이면 제목1마다, 아니면 제목2가 2개 이상일 때 제목2마다
+// (제목 모양 접기도 제목으로 센다). 빈 장(메모만 있는 장 포함)은 버린다.
+const headLv = b => (b.type === 'header' ? (b.data?.level || 2) : b.type === 'toggle' && b.data?.level ? b.data.level : 0);
 export function splitSlides(blocks) {
+  const count = lv => blocks.filter(b => headLv(b) === lv).length;
+  const split = count(1) >= 2 ? 1 : count(2) >= 2 ? 2 : 0;
   const out = [[]];
   for (const b of blocks) {
     if (b.type === 'slide') { out.push([]); continue; }
-    if (b.type === 'header' && (b.data?.level || 2) === 1 && out.at(-1).length) out.push([]);
+    if (split && headLv(b) === split && out.at(-1).length) out.push([]);
     out.at(-1).push(b);
   }
   return out.filter(s => s.some(b => b.type !== 'note'));
