@@ -10,6 +10,7 @@
  *     work/{학생ID_차시ID_블록ID} 에 마지막 코드, work_history 에 저장 이력(선생님이 본다).
  *   aia-open / aia-submit / aia-file — 앱 인벤터 도구 블록. .aia 를 scratch_assets 에 {MD5}.aia 로, 제출 기록은 work·work_history.
  *   quiz-check — 확인 문제 한 문제 채점(연습: 정답·해설 바로, 다시 풀기 됨). doc 에는 정답·해설을 빼고 이 학생 결과(quiz)를 붙인다.
+ *   help — [도움 요청] ask·cancel·state. help_requests/{학생ID_차시ID} 하나(open), 선생님 현황판이 실시간으로 보고 해결한다.
  *   colab-open / colab-submit — 코랩 도구 블록. 학생이 만든 노트북 공유 링크를 제출(work·work_history 에 url).
  *   scratch-open / scratch-load / scratch-save / scratch-asset — 스크래치 도구 블록. 작품은 Firestore
  *     scratch_projects(project.json) + scratch_assets(그림·소리, MD5 이름으로 한 벌만) — lib/scratch-store.js
@@ -108,6 +109,7 @@ async function actionDoc(db, student, lessonId, studentId = '') {
   const quiz = {}, progress = {};
   const tracked = blocks.filter(b => b.type === 'tool' && TRACKED.includes(b.data?.tool));
   const ws = tracked.length && studentId ? await db.getMany(tracked.map(b => `work/${studentId}_${lessonId}_${b.id}`)) : {};
+  const help = studentId ? helpOut(await db.get(`help_requests/${studentId}_${lessonId}`)) : null;
   for (const b of tracked) progress[b.id] = workState(ws[`work/${studentId}_${lessonId}_${b.id}`]);
   if (quizBlocks.length && studentId) {
     for (const b of quizBlocks) {
@@ -117,7 +119,7 @@ async function actionDoc(db, student, lessonId, studentId = '') {
   }
   for (const b of quizBlocks) b.data = quizPublic(b.data);
   for (const m of Object.values(tr)) for (const b of quizBlocks) if (m[b.id]) m[b.id] = { ...m[b.id], data: quizPublic(m[b.id].data) };
-  return json({ course: pickCourse(course), lesson: pickLesson({ ...lesson, id: lessonId, no: me?.no }), doc: { blocks, tr }, quiz, progress });
+  return json({ course: pickCourse(course), lesson: pickLesson({ ...lesson, id: lessonId, no: me?.no }), doc: { blocks, tr }, quiz, progress, help });
 }
 
 // ── 학생 작업(파이썬) ──
@@ -340,6 +342,25 @@ async function actionQuiz(db, student, studentId, body) {
   return json({ correct, tries: answers[qid].tries, right, total: qs.length, state: workState({ tool: 'quiz', right, total: qs.length }), ...quizShow(t.block, tr, ['zh', 'ru', 'en'].includes(body.lang) ? body.lang : 'ko', qid) });
 }
 
+// ── 도움 요청: 학생이 차시 화면에서 [도움 요청] → 선생님 현황판(live.html)에 손 표시, 선생님이 누르면 해결(open:false) ──
+const helpOut = h => h ? { open: !!h.open, at: h.at || '', resolvedAt: h.resolvedAt || '' } : null;
+async function actionHelp(db, student, studentId, body) {
+  const { lessonId } = body, op = String(body.op || 'state');
+  const o = await openLesson(db, student, lessonId);
+  if (!o) return json(CLOSED);
+  const path = `help_requests/${studentId}_${lessonId}`, h = await db.get(path);
+  if (op === 'state') return json({ help: helpOut(h) });
+  if (op !== 'ask' && op !== 'cancel') return json({ error: '알 수 없는 요청입니다.' }, 400);
+  const now = new Date().toISOString();
+  if (op === 'cancel' && !h?.open) return json({ help: helpOut(h) });
+  if (op === 'ask' && h?.open) return json({ help: helpOut(h) }); // 이미 요청 중이면 처음 시각 그대로(순서 유지)
+  const next = { studentId, name: student.name || '', schoolName: student.schoolName || '', grade: normGC(student.grade), class: normGC(student.class),
+    number: Number(student.number) || 0, courseId: o.course.id, lessonId, open: op === 'ask', at: op === 'ask' ? now : (h?.at || now),
+    resolvedAt: op === 'cancel' ? now : '', resolvedBy: op === 'cancel' ? 'student' : '', asks: (Number(h?.asks) || 0) + (op === 'ask' ? 1 : 0) };
+  await db.set(path, next);
+  return json({ help: helpOut(next) });
+}
+
 async function handle(request, env) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204 });
   if (request.method !== 'POST') return json({ error: 'Method Not Allowed' }, 405);
@@ -347,7 +368,7 @@ async function handle(request, env) {
   try { body = await request.json(); } catch { return json({ error: 'invalid JSON body' }, 400); }
   const { action, idToken, studentDocId, lessonId } = body || {};
   if (!idToken || !isSafeId(studentDocId)) return json({ error: '요청 정보가 부족합니다.' }, 400);
-  if (!['today', 'doc', 'work-open', 'work-save', 'work-version', 'scratch-open', 'scratch-load', 'scratch-save', 'scratch-asset', 'colab-open', 'colab-submit', 'aia-open', 'aia-submit', 'aia-file', 'aicode-set', 'quiz-check'].includes(action)) return json({ error: '알 수 없는 요청입니다.' }, 400);
+  if (!['today', 'doc', 'work-open', 'work-save', 'work-version', 'scratch-open', 'scratch-load', 'scratch-save', 'scratch-asset', 'colab-open', 'colab-submit', 'aia-open', 'aia-submit', 'aia-file', 'aicode-set', 'quiz-check', 'help'].includes(action)) return json({ error: '알 수 없는 요청입니다.' }, 400);
   try { await verifyStudent(idToken, studentDocId, env); } catch (e) { return json({ error: e.message, relogin: true }, 403); }
   try {
     const db = await openDb(env, 'lesson');
@@ -357,6 +378,7 @@ async function handle(request, env) {
     if (action === 'today') return await actionToday(db, student, studentDocId);
     if (action === 'doc') return await actionDoc(db, student, lessonId, studentDocId);
     if (action.startsWith('scratch-')) return await actionScratch(db, student, studentDocId, body);
+    if (action === 'help') return await actionHelp(db, student, studentDocId, body);
     if (action === 'quiz-check') return await actionQuiz(db, student, studentDocId, body);
     if (action.startsWith('colab-')) return await actionColab(db, student, studentDocId, body);
     if (action.startsWith('aia-') || action === 'aicode-set') return await actionAia(db, student, studentDocId, body);

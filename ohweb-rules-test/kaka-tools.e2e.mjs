@@ -3,6 +3,7 @@
 //   AI 실험실: 반마다 수업(ai_assignments)을 고름 → 학생은 그 수업으로 바로(다른 수업 모둠에 있어도).
 //   앱 인벤터: .aia 를 올리면 사이트 안 실행기(kaka/aia/run.html)에서 바로 실행·통계 → 제출(scratch_assets 에 MD5.aia), 선생님도 실행해 봄.
 //   확인 문제: 편집기에서 문제·정답·해설 → 학생 차시 화면에서 바로 풀고 [확인](서버 채점, 정답·해설은 미리 안 감) → 다시 열어도 결과, 선생님 학생 작업.
+//   도움 요청: 학생 차시 [도움 요청] → 현황판 손 표시(실시간) → 선생님이 누르면 해결 → 학생 화면에 알림.
 //   진행 표시·현황판: 편집기가 course_lessons.tools 를 적고, 학생 목록·도구 카드에 끝 표시, 선생님 현황판(live.html)이 실시간.
 //   코랩: 학생이 [새 노트북 열기]로 자기 노트북을 만들고 공유 링크를 제출 → work·work_history, 선생님 학생 작업에서 봄.
 import { chromium } from 'playwright-core';
@@ -333,6 +334,29 @@ try {
   await tp.click('tr[data-stu="StuA"] td.st a');
   await tp.waitForSelector('.qz-view', { timeout: 15000 });
   ok('현황판 칸 → 학생 작업에서 그 학생 결과가 바로 열림', /김학생/.test(await tp.textContent('#view h2')));
+
+  // ── 도움 요청 ──
+  const h1 = await call('StuB', { action: 'help', lessonId: 'L5', op: 'ask' });
+  const h2 = await call('StuB', { action: 'help', lessonId: 'L5', op: 'ask' });
+  const h3 = await call('StuB', { action: 'help', lessonId: 'L5', op: 'cancel' });
+  const hx = await call('StuB', { action: 'help', lessonId: 'NOPE', op: 'ask' });
+  ok('서버 도움 요청: 요청 → 다시 눌러도 처음 시각 그대로 → 취소, 못 여는 차시는 닫힘',
+    h1.help?.open && h2.help?.at === h1.help.at && h3.help?.open === false && hx.closed && (await read('help_requests/StuB_L5'))?.resolvedBy === 'student', JSON.stringify([h1, h2, h3, hx]));
+  await sp.goto('http://localhost:8099/k/#lesson=L5');
+  await sp.click('[data-help="ask"]', { timeout: 15000 });
+  await sp.waitForSelector('.help__on', { timeout: 10000 });
+  ok('학생 차시: [도움 요청] → 선생님께 알렸습니다 · 취소', /선생님께 알렸습니다/.test(await sp.textContent('#help')) && !!(await sp.$('[data-help="cancel"]')));
+  if (SHOT) await sp.locator('.page__head').screenshot({ path: SHOT + '/help-student.png' });
+  await tp.goto('http://localhost:8098/k/live.html?lesson=L5');
+  await tp.waitForSelector('tr[data-stu="StuA"].has-help [data-resolve]', { timeout: 20000 });
+  ok('현황판: 이름 옆 손 · 위에 도움 요청 1명 · 탭 제목 (1)', /도움 요청 1명.*203 김학생/.test(await tp.textContent('.help-sum')) && (await tp.title()).startsWith('(1)'), await tp.textContent('.help-sum'));
+  if (SHOT) await tp.locator('main').screenshot({ path: SHOT + '/help-live.png' });
+  await tp.click('[data-resolve="StuA"]');
+  await until(async () => !(await tp.$('.help-sum')), 10000);
+  const hr = await read('help_requests/StuA_L5');
+  ok('현황판: 손을 누르면 해결(실시간으로 사라짐, open:false · 선생님)', !(await tp.$('.has-help')) && hr?.open === false && hr.resolvedBy === 'teacher' && !(await tp.title()).startsWith('('), JSON.stringify(hr));
+  await sp.waitForSelector('.help__seen', { timeout: 25000 });
+  ok('학생 차시: 선생님이 해결하면 "선생님이 확인했습니다" + 다시 요청 버튼', /선생님이 확인했습니다/.test(await sp.textContent('#help')) && !!(await sp.$('[data-help="ask"]')));
 
   ok('화면 오류 없음', errors.length === 0, errors.join(' | '));
 } catch (e) { fails++; console.log('❌ 진행 중 오류 — ' + e.message.split('\n')[0]); }
