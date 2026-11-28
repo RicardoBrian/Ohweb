@@ -24,6 +24,7 @@
     "test:kaka-scratch": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node kaka-scratch.e2e.mjs\"",
     "test:kaka-tools": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node kaka-tools.e2e.mjs\"",
     "smoke:kaka": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node kaka-live-smoke.mjs\"",
+    "test:kaka-ailab": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node kaka-ailab.e2e.mjs\"",
     "test:kaka-all": "bash ./kaka-all.sh"
   },
   "devDependencies": {
