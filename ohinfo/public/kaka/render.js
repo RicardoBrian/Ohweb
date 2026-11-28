@@ -24,6 +24,49 @@ export function driveImg(url) {
   return m ? `https://lh3.googleusercontent.com/d/${m[1]}` : url;
 }
 
+// 코드 언어: 저장 값 → 화면 이름 (Prism 이름이 다르면 PRISM_OF)
+export const CODE_LANGS = { python: 'Python', javascript: 'JavaScript', html: 'HTML', css: 'CSS', c: 'C', cpp: 'C++', java: 'Java', json: 'JSON', sql: 'SQL', bash: 'Bash', text: '글' };
+const PRISM_OF = { html: 'markup', text: 'none' };
+
+// ── 화면에 붙은 뒤: 수식(KaTeX)·코드 색(Prism)·코드 복사 ──
+// .kd 안에 수식·언어 코드가 들어오면 그때 한 번 라이브러리를 불러 그린다. 편집 중인 글(contenteditable)은 건드리지 않는다.
+const KATEX = 'https://cdn.jsdelivr.net/npm/katex@0.16.11/dist', PRISM = 'https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0';
+const loaded = {};
+const load = (src, css) => (loaded[src] ||= new Promise((res, rej) => {
+  if (css) document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: css }));
+  document.head.append(Object.assign(document.createElement('script'), { src, onload: res, onerror: rej }));
+}));
+async function hydrate() {
+  const eqs = [...document.querySelectorAll('.kd .kd-eq:not([data-done])')].filter(e => !e.closest('[contenteditable="true"]'));
+  const codes = [...document.querySelectorAll('.kd code[class*="language-"]:not([data-done])')];
+  if (eqs.length) {
+    eqs.forEach(e => e.setAttribute('data-done', ''));
+    try {
+      await load(KATEX + '/katex.min.js', KATEX + '/katex.min.css');
+      eqs.forEach(e => { try { globalThis.katex.render(e.textContent, e, { displayMode: e.classList.contains('kd-eq--block'), throwOnError: false }); } catch { /* 원문 그대로 */ } });
+    } catch { /* 못 불러오면 원문 */ }
+  }
+  if (codes.length) {
+    codes.forEach(e => e.setAttribute('data-done', ''));
+    try {
+      globalThis.Prism = globalThis.Prism || { manual: true };
+      await load(PRISM + '/components/prism-core.min.js');
+      await load(PRISM + '/plugins/autoloader/prism-autoloader.min.js');
+      codes.forEach(e => globalThis.Prism.highlightElement(e));
+    } catch { /* 색 없이 */ }
+  }
+}
+if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
+  let t = 0;
+  const kick = () => { if (!t) t = requestAnimationFrame(() => { t = 0; hydrate(); }); };
+  new MutationObserver(kick).observe(document.documentElement, { childList: true, subtree: true });
+  kick();
+  document.addEventListener('click', e => {
+    const b = e.target.closest?.('.kd-code__copy'); if (!b) return;
+    navigator.clipboard?.writeText(b.parentElement.querySelector('pre').textContent).then(() => { b.textContent = '복사됨'; setTimeout(() => { b.textContent = '복사'; }, 1200); }).catch(() => {});
+  });
+}
+
 // 임베드: 원래 주소 → { src: 넣을 주소, kind: ratio(16:9) | tall(긴 문서) | default(480px) | html(업로드 HTML, 격리) | video | audio }
 // ohnotion/lib/notion.js providerEmbed 와 같은 규칙.
 export function embedOf(url, as = '') {
@@ -61,7 +104,10 @@ export function embedHtml(d) {
 }
 
 // 글 안 서식은 편집기가 만드는 몇 가지만 남긴다(굵게·기울임·밑줄·형광·코드·링크·줄바꿈).
-const KEEP = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'S', 'MARK', 'CODE', 'A', 'BR']);
+const KEEP = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'S', 'MARK', 'CODE', 'A', 'BR', 'SPAN']);
+// span 은 글자색(kc-색, kc-색-bg)·수식(kd-eq)만 남긴다
+export const COLORS = ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'];
+const SPAN_OK = new RegExp(`^(kc-(${COLORS.join('|')})(-bg)?|kd-eq)$`);
 export function clean(html) {
   const doc = new DOMParser().parseFromString(`<div>${html ?? ''}</div>`, 'text/html');
   const walk = node => {
@@ -69,7 +115,10 @@ export function clean(html) {
       if (c.nodeType === 3) continue;
       if (c.nodeType !== 1 || !KEEP.has(c.tagName)) { if (c.nodeType === 1) { walk(c); c.replaceWith(...c.childNodes); } else c.remove(); continue; }
       const href = c.tagName === 'A' ? c.getAttribute('href') : null;
+      const cls = c.tagName === 'SPAN' ? (c.getAttribute('class') || '').split(/\s+/).filter(x => SPAN_OK.test(x)).join(' ') : '';
+      if (c.tagName === 'SPAN' && !cls) { walk(c); c.replaceWith(...c.childNodes); continue; }
       for (const a of [...c.attributes]) c.removeAttribute(a.name);
+      if (cls) c.setAttribute('class', cls);
       if (href && /^https?:\/\//.test(href)) { c.setAttribute('href', href); c.setAttribute('target', '_blank'); c.setAttribute('rel', 'noopener'); }
       walk(c);
     }
@@ -91,6 +140,7 @@ export function textsOf(b) {
     case 'list': return listTexts(d.items || []);
     case 'callout': return [d.text ?? ''];
     case 'image': case 'embed': return [d.caption ?? ''];
+    case 'bookmark': return [d.title ?? '', d.desc ?? ''];
     case 'table': return (d.content || []).flat();
     case 'tool': return [d.title ?? '', d.desc ?? '', ...(d.tool === 'quiz' ? quizTexts(d.questions || []) : [])];
     case 'timer': return [d.label ?? ''];
@@ -107,6 +157,7 @@ export function withTexts(b, texts) {
     case 'header': case 'paragraph': case 'callout': return { ...d, text: q[0] ?? '' };
     case 'list': return { ...d, items: listPut(d.items || [], q) };
     case 'image': case 'embed': return { ...d, caption: q[0] ?? '' };
+    case 'bookmark': return { ...d, title: q[0] ?? '', desc: q[1] ?? '' };
     case 'table': return { ...d, content: (d.content || []).map(r => r.map(() => q.shift() ?? '')) };
     case 'tool': { const out = { ...d, title: q[0] ?? '', desc: q[1] ?? '' }; q.splice(0, 2); if (d.tool === 'quiz') out.questions = quizPut(d.questions || [], q); return out; }
     case 'timer': return { ...d, label: q[0] ?? '' };
@@ -158,7 +209,11 @@ export function blockHtml(b, { mode = 'read' } = {}) {
     case 'toggle': { const lv = d.level ? Math.min(3, Math.max(1, d.level)) : 0;
       return `<details class="kd-toggle${lv ? ' kd-toggle--h' : ''}"><summary>${lv ? `<span class="kd-h kd-h${lv}">${clean(d.text)}</span>` : clean(d.text)}</summary><div class="kd-toggle__body">${(d.blocks || []).map(x => blockHtml(x, { mode })).join('')}</div></details>`; }
     case 'columns': return `<div class="kd-cols" style="--kd-n:${(d.cols || []).length || 2}">${(d.cols || []).map(c => `<div class="kd-col">${c.map(x => blockHtml(x, { mode })).join('')}</div>`).join('')}</div>`;
-    case 'code': return `<div class="k-code kd-code"><pre>${esc(d.code)}</pre></div>`;
+    case 'code': { const lang = CODE_LANGS[d.lang] ? d.lang : '';
+      return `<div class="k-code kd-code">${lang ? `<span class="kd-code__lang">${CODE_LANGS[lang]}</span>` : ''}<button type="button" class="kd-code__copy" data-copy>복사</button><pre><code${lang ? ` class="language-${PRISM_OF[lang] || lang}"` : ''}>${esc(d.code)}</code></pre></div>`; }
+    case 'math': return d.tex ? `<div class="kd-math"><span class="kd-eq kd-eq--block">${esc(d.tex)}</span></div>` : '';
+    case 'bookmark': { if (!/^https?:\/\//i.test(d.url || '')) return ''; let host = d.url; try { host = new URL(d.url).hostname.replace(/^www\./, ''); } catch { /* 그대로 */ }
+      return `<a class="kd-bm" href="${esc(d.url)}" target="_blank" rel="noopener"><span class="kd-bm__text"><span class="kd-bm__t">${clean(d.title) || esc(host)}</span>${d.desc ? `<span class="kd-bm__d">${clean(d.desc)}</span>` : ''}<span class="kd-bm__u">${esc(host)}</span></span>${/^https:\/\//.test(d.image || '') ? `<span class="kd-bm__img"><img src="${esc(d.image)}" alt="" loading="lazy" onerror="this.parentNode.remove()"></span>` : ''}</a>`; }
     case 'table': return `<div class="kd-table"><table class="k-table">${(d.content || []).map((r, i) => `<tr>${r.map(c => (i === 0 && d.withHeadings) ? `<th>${clean(c)}</th>` : `<td>${clean(c)}</td>`).join('')}</tr>`).join('')}</table></div>`;
     case 'tool': return `<div class="k-tool kd-tool" data-block="${esc(b.id)}"><div class="k-tool__head"><span class="k-tag">${esc(TOOLS[d.tool] || d.tool)}</span><span class="k-tool__name">${esc(d.title)}</span></div>${d.desc ? `<p class="k-tool__desc">${clean(d.desc)}</p>` : ''}${d.tool === 'quiz' ? quizHtml(b, mode) : ''}${mode === 'read' && (['python', 'scratch', 'colab', 'appinventor'].includes(d.tool)) ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="${d.tool}"></div>` : ''}${mode === 'read' && d.tool === 'board' && d.board?.name ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="board" data-href="${esc(boardHref(d.board))}" data-board="${esc(JSON.stringify(d.board))}"></div>` : ''}${mode === 'read' && d.tool === 'ailab' && d.lab?.id ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="ailab" data-href="/ailab.html?as=${encodeURIComponent(d.lab.id)}"></div>` : ''}</div>`;
     case 'timer': return mode === 'slide' ? `<div class="kd-timer" data-min="${Number(d.minutes) || 5}"><button class="k-btn kd-timer__btn">${Number(d.minutes) || 5}분 타이머 시작</button><span class="kd-timer__label">${esc(d.label)}</span></div>` : '';
@@ -215,5 +270,30 @@ export const DOC_CSS = `
 .kd-cols { display: grid; grid-template-columns: repeat(var(--kd-n), minmax(0, 1fr)); gap: 24px; }
 .kd-col > * { margin: 0 0 12px; } .kd-col > .kd-h:first-child { margin-top: 0; }
 @media (max-width: 640px) { .kd-cols { grid-template-columns: 1fr; } }
+.kc-gray { color: #787774; } .kc-brown { color: #9f6b53; } .kc-orange { color: #d9730d; } .kc-yellow { color: #b8860b; } .kc-green { color: #448361; }
+.kc-blue { color: #337ea9; } .kc-purple { color: #9065b0; } .kc-pink { color: #c14c8a; } .kc-red { color: #d44c47; }
+.kc-gray-bg { background: rgba(135,131,120,.15); } .kc-brown-bg { background: rgba(140,46,0,.1); } .kc-orange-bg { background: rgba(245,93,0,.12); } .kc-yellow-bg { background: rgba(233,168,0,.18); } .kc-green-bg { background: rgba(0,135,107,.12); }
+.kc-blue-bg { background: rgba(0,120,223,.12); } .kc-purple-bg { background: rgba(103,36,222,.1); } .kc-pink-bg { background: rgba(221,0,129,.1); } .kc-red-bg { background: rgba(255,0,26,.1); }
+[class*="kc-"][class$="-bg"] { border-radius: 3px; padding: 0 2px; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .kc-gray { color: #9b9b9b; } :root:not([data-theme="light"]) .kc-brown { color: #ba856f; } :root:not([data-theme="light"]) .kc-orange { color: #c77d48; } :root:not([data-theme="light"]) .kc-yellow { color: #ca9849; } :root:not([data-theme="light"]) .kc-green { color: #529e72; } :root:not([data-theme="light"]) .kc-blue { color: #5e87c9; } :root:not([data-theme="light"]) .kc-purple { color: #9d68d3; } :root:not([data-theme="light"]) .kc-pink { color: #d15796; } :root:not([data-theme="light"]) .kc-red { color: #df5452; } }
+[data-theme="dark"] .kc-gray { color: #9b9b9b; } [data-theme="dark"] .kc-brown { color: #ba856f; } [data-theme="dark"] .kc-orange { color: #c77d48; } [data-theme="dark"] .kc-yellow { color: #ca9849; } [data-theme="dark"] .kc-green { color: #529e72; } [data-theme="dark"] .kc-blue { color: #5e87c9; } [data-theme="dark"] .kc-purple { color: #9d68d3; } [data-theme="dark"] .kc-pink { color: #d15796; } [data-theme="dark"] .kc-red { color: #df5452; }
+.kd-math { overflow-x: auto; text-align: center; }
+.kd-code { position: relative; }
+.kd-code__lang { position: absolute; top: 6px; left: 14px; font: 500 11px/16px var(--font-sans); color: rgba(233,234,229,.5); }
+.kd-code__lang + .kd-code__copy + pre { padding-top: 26px; }
+.kd-code__copy { position: absolute; top: 6px; right: 8px; padding: 2px 8px; border: 0; border-radius: var(--radius-sm); background: rgba(255,255,255,.08); color: rgba(233,234,229,.75); font: 500 12px/18px var(--font-sans); cursor: pointer; opacity: 0; transition: opacity .12s; }
+.kd-code:hover .kd-code__copy, .kd-code__copy:focus-visible { opacity: 1; }
+.kd-code code { font: inherit; background: none; padding: 0; color: inherit; }
+.kd-code .token.comment, .kd-code .token.prolog { color: #8b9490; font-style: italic; } .kd-code .token.string, .kd-code .token.attr-value { color: #b5d68e; }
+.kd-code .token.keyword, .kd-code .token.tag, .kd-code .token.selector { color: #e6a26b; } .kd-code .token.number, .kd-code .token.boolean, .kd-code .token.constant { color: #d7a7e8; }
+.kd-code .token.function, .kd-code .token.class-name, .kd-code .token.attr-name, .kd-code .token.property { color: #8cc6e8; } .kd-code .token.builtin { color: #e8d28c; } .kd-code .token.operator, .kd-code .token.punctuation { color: #b9bdb7; }
+.kd-bm { display: flex; border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; text-decoration: none; color: var(--ink) !important; min-height: 96px; }
+.kd-bm:hover { background: var(--surface-2); }
+.kd-bm__text { flex: 1 1 200px; min-width: 0; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.kd-bm__t { font: 500 15px/22px var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kd-bm__d { font: 400 13px/19px var(--font-sans); color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.kd-bm__u { font: 400 12px/18px var(--font-sans); color: var(--ink-3); margin-top: auto; }
+.kd-bm__img { flex: 0 1 30%; max-width: 220px; position: relative; } .kd-bm__img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+@media (max-width: 640px) { .kd-bm__img { display: none; } }
 .kd-mark { box-shadow: -10px 0 0 -7px var(--warn); }
 `;

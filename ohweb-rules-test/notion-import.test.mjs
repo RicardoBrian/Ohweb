@@ -7,7 +7,8 @@ const rt = (s, a = {}, href = null) => ({ type: 'text', plain_text: s, href, ann
 const B = (type, v, extra = {}) => ({ id: 'aaaaaaaa-bbbb-cccc-dddd-' + String(++B.i).padStart(12, '0'), type, [type]: v, ...extra }); B.i = 0;
 
 ok(rich([rt('굵게', { bold: true }), rt(' 그냥 '), rt('<코드>', { code: true }), rt('링크', {}, 'https://a.com'), rt('형광', { color: 'yellow_background' })])
-  === '<b>굵게</b> 그냥 <code>&lt;코드&gt;</code><a href="https://a.com">링크</a><mark>형광</mark>', '서식 글: 굵게·코드(이스케이프)·링크·형광');
+  === '<b>굵게</b> 그냥 <code>&lt;코드&gt;</code><a href="https://a.com">링크</a><span class="kc-yellow-bg">형광</span>', '서식 글: 굵게·코드(이스케이프)·링크·배경색');
+ok(rich([rt('빨강', { color: 'red' }), { type: 'equation', plain_text: 'x^2', equation: { expression: 'x^2' }, annotations: {} }]) === '<span class="kc-red">빨강</span><span class="kd-eq">x^2</span>', '글자색 · 글 안 수식');
 ok(rich([rt('노션 안', {}, '/abc123')]).includes('https://www.notion.so/abc123'), '노션 안 링크는 notion.so 주소로');
 ok(rich([rt('a\nb')]) === 'a<br>b', '줄바꿈은 <br>');
 
@@ -39,7 +40,7 @@ const tree = [
 const { blocks, skipped } = toKaka(tree);
 const T = blocks.map(b => b.type);
 console.log(T.join(' '));
-ok(eq(T, ['header', 'paragraph', 'list', 'list', 'list', 'slide', 'toggle', 'callout', 'image', 'callout', 'image', 'code', 'table', 'columns', 'toggle', 'paragraph', 'paragraph']), '블록 순서·종류(빈 글·언어 줄·언어 페이지·끝 구분선 뺌)');
+ok(eq(T, ['header', 'paragraph', 'list', 'list', 'list', 'slide', 'toggle', 'callout', 'image', 'callout', 'image', 'code', 'table', 'columns', 'toggle', 'bookmark', 'paragraph']), '블록 순서·종류(빈 글·언어 줄·언어 페이지·끝 구분선 뺌)');
 ok(blocks[0].data.level === 1 && blocks[6].data.level === 2 && blocks[6].data.text === '토글 제목' && blocks[6].data.blocks[0].data.text === '토글 안', '제목1 → 제목1(새 장), 토글 제목2 → 제목 모양 접기(안쪽 블록)');
 ok(eq(blocks[2].data.items.map(i => [i.content, i.items.map(x => x.content)]), [['하나', ['안쪽']], ['둘', []]]) && blocks[2].data.style === 'unordered', '이어진 글머리 목록은 한 블록, 안쪽 목록 유지');
 ok(blocks[3].data.style === 'ordered' && blocks[4].data.style === 'checklist' && blocks[4].data.items[0].meta.checked === true, '번호 목록 · 할 일(체크됨)');
@@ -51,7 +52,10 @@ ok(blocks[11].data.code === 'print("hi")', '코드');
 ok(eq(blocks[12].data, { withHeadings: true, content: [['가', '나'], ['1', '<b>2</b>']] }), '표(머리줄·서식)');
 ok(eq(blocks[13].data.cols.map(c => c.map(b => b.data.text)), [['왼쪽'], ['오른쪽']]), '열 → 2단 블록(칸마다 블록)');
 ok(blocks[14].data.text === '정답 보기' && !blocks[14].data.level && blocks[14].data.blocks[0].data.text === '정답', '토글 → 접기(안쪽 블록)');
-ok(blocks[15].data.text === '<a href="https://scratch.mit.edu">Scratch</a>', '북마크 → 제목 링크');
+ok(eq(blocks[15].data, { url: 'https://scratch.mit.edu', title: 'Scratch', desc: '' }), '북마크 → 링크 카드(미리보기 제목)');
+ok(blocks[11].data.lang === 'python', '코드 언어(python)');
+const M = toKaka([B('equation', { expression: '\\frac{a}{b}' }), B('code', { rich_text: [rt('x')], language: 'C++' }), B('code', { rich_text: [rt('x')], language: 'mermaid' })]).blocks;
+ok(M[0].type === 'math' && M[0].data.tex === '\\frac{a}{b}' && M[1].data.lang === 'cpp' && !M[2].data.lang, '수식 블록 · C++ → cpp · 모르는 언어는 색 없음');
 ok(blocks[16].data.text.includes('활동지') && blocks[16].data.text.includes('notion.so'), '하위 페이지 → 노션 링크');
 // 안쪽 평평하게: 접기 안 접기 → 굵은 글, 4단 → 셋째 칸에 이어 붙임, 접기 안 구분선 뺌
 const P = t => B('paragraph', { rich_text: [rt(t)] });
