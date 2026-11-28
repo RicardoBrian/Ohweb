@@ -59,15 +59,34 @@ export class Image {
   save() { return { url: this.url.value.trim(), caption: this.caption.innerHTML }; }
 }
 
+// 반마다 고르는 도구: 목록 불러오기 → [{ v: 블록에 저장할 값, label, cls: 그 반 것이면 반 }]
+const PICK = {
+  board: { field: 'boards', what: '게시판', load: async (c, nv) => {
+    const { db, collection, getDocs } = await import('./k.js?v=1128');
+    return (await getDocs(collection(db, 'classes'))).docs.map(d => d.data())
+      .filter(x => x.status === 'ON' && (x.schoolName || '관산중학교') === (c.schoolName || '관산중학교') && (!x.grade || nv(x.grade) === nv(c.grade)))
+      .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko'))
+      .map(x => ({ v: { name: x.name || '', school: x.schoolName || '', grade: x.grade || '', group: x.group || '' }, cls: x.group || '', label: (x.name || '') + (x.group ? '' : x.grade ? ' · 학년 전체' : ' · 학교 전체') }));
+  } },
+  ailab: { field: 'labs', what: 'AI 실험실 수업', load: async (c, nv) => {
+    const { db, collection, getDocs, query, where } = await import('./k.js?v=1128');
+    return (await getDocs(query(collection(db, 'ai_assignments'), where('status', '==', 'ON')))).docs.map(d => ({ id: d.id, ...d.data() }))
+      .filter(a => (!a.schoolName || a.schoolName === c.schoolName) && (!a.grade || nv(a.grade) === nv(c.grade)))
+      .sort((a, b) => (a.title || a.id).localeCompare(b.title || b.id, 'ko'))
+      .map(a => ({ v: { id: a.id, title: a.title || '' }, cls: a.class || '', label: (a.title || a.id) + (a.class ? '' : ' · 학년 전체') }));
+  } },
+};
+
 export class Tool {
   static get toolbox() { return { title: '도구', icon: icon('tool') }; }
   static get isReadOnlySupported() { return true; }
   static get enableLineBreaks() { return true; }
-  constructor({ data, block, config }) { this.block = block; this.course = config?.course || null; this.data = { tool: data.tool || 'scratch', title: data.title || '', desc: data.desc || '', starter: data.starter || '', starterId: data.starterId || '', starterName: data.starterName || '', boards: data.boards || {} }; }
+  constructor({ data, block, config }) { this.block = block; this.course = config?.course || null; this.data = { tool: data.tool || 'scratch', title: data.title || '', desc: data.desc || '', starter: data.starter || '', starterId: data.starterId || '', starterName: data.starterName || '', boards: data.boards || {}, labs: data.labs || {} }; }
   render() {
     const w = el('div', 'kb-tool k-tool');
     const head = el('div', 'k-tool__head');
     const sel = el('select', 'k-input kb-tool__sel');
+    this.sel = sel;
     sel.innerHTML = Object.entries(TOOLS).map(([k, v]) => `<option value="${k}" ${k === this.data.tool ? 'selected' : ''}>${v}</option>`).join('');
     const title = el('input', 'k-input'); title.placeholder = '할 일 이름(예: 별 그리기)'; title.value = this.data.title;
     head.append(sel);
@@ -97,43 +116,40 @@ export class Tool {
       } catch (e) { paintSb('올리지 못했습니다: ' + e.message); }
     });
     paintSb();
-    // 게시판: 반마다 ohdlet 게시판(classes)을 고르거나 비운다. 비운 반 학생에게는 이 블록이 안 보인다.
+    // 게시판·AI 실험실: 반마다 하나를 고르거나 비운다. 비운 반 학생에게는 이 블록이 안 보인다(서버가 뺀다).
+    //   게시판 = ohdlet 게시판(classes) → data.boards, AI 실험실 = 수업(ai_assignments) → data.labs  { 반: 고른 것 }
     const bd = el('div', 'kb-tool__boards');
     bd.style.cssText = 'display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;align-items:center';
-    let boardList = null;
     const nv = v => String(v ?? '').replace(/학년|반/g, '').trim();
-    const paintBoards = async () => {
-      const c = this.course, classes = (c?.classes || []).map(nv);
-      if (!classes.length) { bd.innerHTML = '<span class="k-hint" style="grid-column:1/-1;margin:0">과목에 반이 없습니다. 과목 설정에서 반을 넣으세요.</span>'; return; }
-      if (!boardList) {
-        bd.innerHTML = '<span class="k-hint" style="grid-column:1/-1;margin:0">게시판 목록을 불러오는 중…</span>';
-        const { db, collection, getDocs } = await import('./k.js?v=1128');
-        boardList = (await getDocs(collection(db, 'classes'))).docs.map(d => d.data())
-          .filter(x => x.status === 'ON' && (x.schoolName || '관산중학교') === (c.schoolName || '관산중학교') && (!x.grade || nv(x.grade) === nv(c.grade)))
-          .map(x => ({ name: x.name || '', school: x.schoolName || '', grade: x.grade || '', group: x.group || '' }))
-          .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
-      }
-      const key = x => JSON.stringify([x.name, x.school, x.grade, x.group]);
+    const lists = {};
+    const paintPick = async kind => {
+      const P = PICK[kind], c = this.course, classes = (c?.classes || []).map(nv);
+      const msg = t => { bd.innerHTML = `<span class="k-hint" style="grid-column:1/-1;margin:0">${t}</span>`; };
+      if (!classes.length) return msg('과목에 반이 없습니다. 과목 설정에서 반을 넣으세요.');
+      if (!lists[kind]) { msg(`${P.what} 목록을 불러오는 중…`); lists[kind] = await P.load(c, nv); }
+      if (this.sel.value !== kind) return;
+      const store = this.data[P.field] ||= {};
       bd.replaceChildren();
       for (const cls of classes) {
-        const fit = boardList.filter(x => !x.group || nv(x.group) === cls);
-        const cur = this.data.boards[cls];
+        const fit = lists[kind].filter(x => !x.cls || nv(x.cls) === cls);
+        const cur = store[cls] ? JSON.stringify(store[cls]) : '';
         const lab = el('label', 'k-label', `${cls}반`); lab.style.margin = '0';
-        const s2 = el('select', 'k-input'); s2.dataset.cls = cls; lab.htmlFor = s2.id = `kb-board-${this.block?.id || ''}-${cls}`;
-        s2.innerHTML = '<option value="">비움(이 반에는 안 보임)</option>' + fit.map(x => `<option value="${encodeURIComponent(key(x))}" ${cur && key(cur) === key(x) ? 'selected' : ''}>${x.name.replace(/[<&]/g, '')}${x.group ? '' : x.grade ? ' · 학년 전체' : ' · 학교 전체'}</option>`).join('');
-        s2.addEventListener('change', () => { const x = fit.find(y => encodeURIComponent(key(y)) === s2.value); if (x) this.data.boards[cls] = x; else delete this.data.boards[cls]; });
+        const s2 = el('select', 'k-input'); s2.dataset.cls = cls; lab.htmlFor = s2.id = `kb-pick-${this.block?.id || ''}-${cls}`;
+        s2.innerHTML = '<option value="">비움(이 반에는 안 보임)</option>' + fit.map((x, i) => `<option value="${i}" ${cur === JSON.stringify(x.v) ? 'selected' : ''}>${x.label.replace(/[<&]/g, '')}</option>`).join('');
+        s2.addEventListener('change', () => { const x = fit[s2.value]; if (x) store[cls] = x.v; else delete store[cls]; });
         bd.append(lab, s2);
       }
     };
     const hint = el('p', 'k-hint'); hint.style.margin = '0';
     const sync = () => {
-      const py = sel.value === 'python', sc = sel.value === 'scratch', bo = sel.value === 'board';
+      const py = sel.value === 'python', sc = sel.value === 'scratch', bo = sel.value === 'board', pk = !!PICK[sel.value];
       // .row·grid 의 display 가 hidden 속성을 이기므로 style 로 숨긴다
-      starter.hidden = !py; sb.style.display = sc ? '' : 'none'; bd.style.display = bo ? 'grid' : 'none';
-      if (bo) paintBoards().catch(e => { bd.textContent = '게시판 목록을 불러오지 못했습니다: ' + e.message; });
+      starter.hidden = !py; sb.style.display = sc ? '' : 'none'; bd.style.display = pk ? 'grid' : 'none';
+      if (pk) paintPick(sel.value).catch(e => { bd.textContent = `${PICK[sel.value].what} 목록을 불러오지 못했습니다: ${e.message}`; });
       hint.innerHTML = py ? '학생은 차시 화면에서 [열기] → 코드를 쓰고 실행합니다. 학생 계정에 자동 저장됩니다.'
         : sc ? '학생은 [열기] → 사이트 안 스크래치에서 만들고, 학생 계정에 자동 저장됩니다.'
         : bo ? '학생은 [열기] → 우리 반 게시판(ohdlet)으로 바로 갑니다.'
+        : sel.value === 'ailab' ? '학생은 [열기] → AI 실험실의 우리 반 수업으로 바로 갑니다. 수업·모둠은 관리자 화면 AI 실험실에서 만듭니다.'
         : '이 도구 연결은 다음 단계에서 붙입니다.';
     };
     sel.addEventListener('change', sync); sync();
@@ -144,7 +160,7 @@ export class Tool {
   save() {
     const py = this.sel.value === 'python', sc = this.sel.value === 'scratch', bo = this.sel.value === 'board';
     return { tool: this.sel.value, title: this.title.value.trim(), desc: this.desc.innerHTML, ...(py ? { starter: this.starter.value } : {}),
-      ...(bo ? { boards: { ...this.data.boards } } : {}),
+      ...(PICK[this.sel.value] ? { [PICK[this.sel.value].field]: { ...(this.data[PICK[this.sel.value].field] || {}) } } : {}),
       ...(sc && this.data.starterId ? { starterId: this.data.starterId, starterName: this.data.starterName } : {}) };
   }
 }

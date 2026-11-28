@@ -1,5 +1,6 @@
 // 도구 블록 연결 e2e(파이썬·스크래치 말고 나머지) — 하나씩 늘어난다.
 //   게시판: 선생님이 반마다 ohdlet 게시판을 고름 → 학생은 우리 반 게시판으로 바로, 비운 반에는 블록이 안 보임.
+//   AI 실험실: 반마다 수업(ai_assignments)을 고름 → 학생은 그 수업으로 바로(다른 수업 모둠에 있어도).
 import { chromium } from 'playwright-core';
 import { readFileSync } from 'node:fs';
 import http from 'node:http';
@@ -36,6 +37,15 @@ await env.withSecurityRulesDisabled(async c => {
   await setDoc(doc(db, 'classes/KX'), { ...B('남의 학교', '1', '2'), schoolName: 'T중' });
   await setDoc(doc(db, 'classes/KO'), B('꺼진 게시판', '1', '2', { status: 'OFF' }));
   await setDoc(doc(db, 'classes/K9'), B('2학년 것', '2', '2'));
+  await setDoc(doc(db, 'course_lessons/L2'), { courseId: 'C1', unitId: 'u1', order: 2, name: 'AI 만들기', docId: 'D2', openTo: ['2', '3'], updatedAt: '2027-03-01' });
+  await setDoc(doc(db, 'docs/D2'), { kind: 'lesson', blocks: [{ id: 'al1', type: 'tool', data: { tool: 'ailab', title: '가위바위보 AI', desc: '' } }], tr: {} });
+  const A = (title, cls, extra = {}) => ({ title, schoolName: 'S중', grade: '1', class: cls, status: 'ON', ...extra });
+  await setDoc(doc(db, 'ai_assignments/A2'), A('가위바위보 2반', '2'));
+  await setDoc(doc(db, 'ai_assignments/A3'), A('가위바위보 3반', '3'));
+  await setDoc(doc(db, 'ai_assignments/AG'), A('1학년 연습', ''));
+  await setDoc(doc(db, 'ai_assignments/AX'), A('남의 학교', '2', { schoolName: 'T중' }));
+  await setDoc(doc(db, 'ai_assignments/AO'), A('끝난 수업', '2', { status: 'OFF' }));
+  await setDoc(doc(db, 'ai_pairs/P1'), { asId: 'AG', members: ['StuA'], name: '연습 모둠' }); // 다른 수업 모둠에 들어 있어도 [열기]한 수업으로
 });
 const signUp = async (email, password) => {
   const r = await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password, returnSecureToken: true }) });
@@ -125,6 +135,24 @@ try {
   await sp.evaluate(() => { if (document.getElementById('step2')?.classList.contains('hidden')) window.onload(); });
   await sp.waitForFunction(() => !document.getElementById('step2')?.classList.contains('hidden'), null, { timeout: 20000 });
   ok('ohdlet: 그 게시판으로 바로 들어감', (await sp.evaluate(() => document.getElementById('f_class')?.value)) === '1-2 정보');
+
+  // ── AI 실험실 ──
+  await tp.goto('http://localhost:8098/k/lesson.html?id=L2');
+  await tp.waitForSelector('.kb-tool__boards select', { timeout: 20000 });
+  const aopts = await tp.$$eval('.kb-tool__boards select', ss => ss.map(s => [s.dataset.cls, [...s.options].map(o => o.textContent)]));
+  ok('편집기: AI 실험실도 반마다 그 반 수업만(학년 전체 포함, 다른 학교·끝난 수업 빼고)',
+    JSON.stringify(aopts) === JSON.stringify([['2', ['비움(이 반에는 안 보임)', '1학년 연습 · 학년 전체', '가위바위보 2반']], ['3', ['비움(이 반에는 안 보임)', '1학년 연습 · 학년 전체', '가위바위보 3반']]]), JSON.stringify(aopts));
+  await tp.selectOption('.kb-tool__boards select[data-cls="2"]', { label: '가위바위보 2반' });
+  const d2 = await until(async () => { const x = await read('docs/D2'); return x?.blocks?.[0]?.data?.labs?.['2'] && x; }, 15000);
+  ok('편집기: 2반에 가위바위보 2반 → labs 로 저장', d2?.blocks[0].data.labs['2'].id === 'A2' && !d2.blocks[0].data.boards, JSON.stringify(d2?.blocks?.[0]?.data));
+  const a2 = await call('StuA', { action: 'doc', lessonId: 'L2' });
+  ok('서버: 2반 학생은 lab 하나만(labs 없음), 3반은 블록 없음', a2.doc?.blocks?.[0]?.data?.lab?.id === 'A2' && !a2.doc.blocks[0].data.labs && !(await call('StuB', { action: 'doc', lessonId: 'L2' })).doc.blocks.length);
+  await sp.goto('http://localhost:8099/k/#lesson=L2');
+  await sp.waitForSelector('.kd-tool__slot a', { timeout: 15000 });
+  ok('학생: [열기] → ailab.html?as=A2', (await sp.getAttribute('.kd-tool__slot a', 'href')) === '/ailab.html?as=A2');
+  await sp.click('.kd-tool__slot a');
+  const chosen = await until(() => sp.evaluate(() => sessionStorage.getItem('ailab_as')), 20000);
+  ok('AI 실험실: 모둠이 있는 다른 수업(1학년 연습)이 아니라 [열기]한 수업으로 들어감', chosen === 'A2', String(chosen));
 
   ok('화면 오류 없음', errors.length === 0, errors.join(' | '));
 } catch (e) { fails++; console.log('❌ 진행 중 오류 — ' + e.message.split('\n')[0]); }
