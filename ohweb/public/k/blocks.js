@@ -347,7 +347,7 @@ export class Tool {
         bd.append(lab, s2);
       }
     };
-    // 확인 문제(연습): 객관식(보기 + 정답 하나)·단답형(정답 여러 개는 | 로). 해설은 학생이 [확인]한 뒤에 보인다.
+    // 확인 문제(연습): 객관식(보기 + 정답 하나)·단답형(정답 여러 개는 | 로)·코드(처음 코드 + 테스트: 입력 → 예상 출력). 해설은 학생이 [확인]한 뒤에 보인다.
     //   글은 HTML 로 저장(번역이 HTML 로 오므로) — 칸에는 글자로 보이게 풀어 둔다.
     const qz = el('div', 'kb-quiz'); qz.style.cssText = 'display:grid;gap:var(--space-4)';
     ['keydown', 'paste', 'keyup'].forEach(ev => qz.addEventListener(ev, e => e.stopPropagation())); // Editor.js 가 Enter·붙여넣기를 가로채지 않게
@@ -361,8 +361,8 @@ export class Tool {
         const box = el('div', 'kb-q'); box.style.cssText = 'display:grid;gap:6px;padding-top:var(--space-3);border-top:1px solid var(--line)';
         const top = el('div'); top.style.cssText = 'display:flex;flex-wrap:nowrap;gap:6px;align-items:center';
         const ty = el('select', 'k-input'); ty.style.width = 'auto';
-        ty.innerHTML = `<option value="mc"${q.type === 'mc' ? ' selected' : ''}>객관식</option><option value="sa"${q.type === 'sa' ? ' selected' : ''}>단답형</option>`;
-        ty.addEventListener('change', () => { q.type = ty.value; if (q.type === 'mc' && !q.options.length) q.options = ['', '']; q.answer = q.type === 'mc' ? 0 : ''; paintQz(); });
+        ty.innerHTML = `<option value="mc"${q.type === 'mc' ? ' selected' : ''}>객관식</option><option value="sa"${q.type === 'sa' ? ' selected' : ''}>단답형</option><option value="code"${q.type === 'code' ? ' selected' : ''}>코드</option>`;
+        ty.addEventListener('change', () => { q.type = ty.value; q.options ||= []; if (q.type === 'mc' && !q.options.length) q.options = ['', '']; if (q.type === 'code') { q.starter ??= ''; if (!q.cases?.length) q.cases = [{ input: '', expected: '' }]; } q.answer = q.type === 'mc' ? 0 : ''; paintQz(); });
         top.append(el('strong', '', `${i + 1}번`), ty, small('빼기', () => qs.splice(i, 1)), ...(i ? [small('위로', () => qs.splice(i - 1, 0, ...qs.splice(i, 1)))] : []));
         box.append(top, inp(unesc(q.q), '문제', v => { q.q = escT(v); }));
         if (q.type === 'mc') {
@@ -375,6 +375,17 @@ export class Tool {
             box.append(r);
           });
           if (q.options.length < 6) box.append(small('+ 보기', () => q.options.push('')));
+        } else if (q.type === 'code') {
+          const area = (v, ph, fn, rows) => { const a = el('textarea', 'k-input'); a.value = v ?? ''; a.placeholder = ph; a.rows = rows; a.spellcheck = false; a.style.cssText = 'font-family:var(--font-mono);font-size:14px;resize:vertical;min-width:0'; a.addEventListener('input', () => fn(a.value)); return a; };
+          box.append(area(q.starter, '처음 코드(선택) — 학생 칸에 미리 들어감', v => { q.starter = v; }, 3));
+          const lab = el('span', 'k-label', '테스트 — 이 입력을 넣고 실행한 출력이 예상 출력과 모두 같으면 맞음(끝 공백·빈 줄은 무시)'); box.append(lab);
+          q.cases.forEach((c, ci) => {
+            const r = el('div'); r.style.cssText = 'display:grid;grid-template-columns:1fr 1fr auto;gap:6px;align-items:start';
+            r.append(area(c.input, `입력 ${ci + 1} (없으면 비움)`, v => { c.input = v; }, 2), area(c.expected, `예상 출력 ${ci + 1}`, v => { c.expected = v; }, 2),
+              ...(q.cases.length > 1 ? [small('×', () => q.cases.splice(ci, 1), '테스트 빼기')] : [el('span')]));
+            box.append(r);
+          });
+          if (q.cases.length < 10) box.append(small('+ 테스트', () => q.cases.push({ input: '', expected: '' })));
         } else box.append(inp(q.answer, '정답 (여러 개 받으려면 | 로: 서울|서울시)', v => { q.answer = v; }));
         box.append(inp(unesc(q.explain), '해설(선택) — 학생이 확인한 뒤에 보임', v => { q.explain = escT(v); }));
         qz.append(box);
@@ -392,7 +403,7 @@ export class Tool {
         : sc ? '학생은 [열기] → 사이트 안 스크래치에서 만들고, 학생 계정에 자동 저장됩니다.'
         : bo ? '학생은 [열기] → 우리 반 게시판(ohdlet)으로 바로 갑니다.'
         : sel.value === 'ailab' ? '학생은 [열기] → AI 실험실의 우리 반 수업으로 바로 갑니다. 수업·모둠은 관리자 화면 AI 실험실에서 만듭니다.'
-        : sel.value === 'quiz' ? '학생은 차시 화면에서 바로 풀고 [확인]하면 맞았는지·정답·해설이 나옵니다(연습, 다시 풀기 됨). 정답은 학생 화면에 미리 가지 않습니다. 결과는 학생 작업에서 봅니다.'
+        : sel.value === 'quiz' ? '학생은 차시 화면에서 바로 풀고 [확인]하면 맞았는지·정답·해설이 나옵니다(연습, 다시 풀기 됨). 정답은 학생 화면에 미리 가지 않습니다. 코드 문제는 학생이 [실행]으로 돌려 보고, [확인]하면 서버가 테스트를 모두 돌려 몇 개 통과했는지 알려 줍니다. 결과는 학생 작업에서 봅니다.'
         : sel.value === 'appinventor' ? '학생은 [열기] → MIT 앱 인벤터에서 만든 앱을 .aia 로 내보내 올리면, 사이트 안 실행기에서 바로 실행해 보고 제출합니다. 핸드폰 테스트를 대신합니다.'
         : sel.value === 'colab' ? '학생은 [열기] → 새 노트북 열기로 자기 구글 계정에 노트북을 만들고, 공유 링크를 붙여 넣어 제출합니다. 선생님 노트북은 필요 없습니다.'
         : '이 도구 연결은 다음 단계에서 붙입니다.';
@@ -409,6 +420,7 @@ export class Tool {
       ...(sc && this.data.starterId ? { starterId: this.data.starterId, starterName: this.data.starterName } : {}),
       ...(this.sel.value === 'quiz' ? { questions: this.data.questions.filter(q => q.q.trim()).map(q => q.type === 'mc'
         ? { id: q.id, type: 'mc', q: q.q, options: q.options.map(o => o.trim()).filter(Boolean), answer: Number(q.answer) || 0, explain: q.explain || '' }
+        : q.type === 'code' ? { id: q.id, type: 'code', q: q.q, starter: q.starter || '', cases: (q.cases || []).filter(c => c.input.trim() || c.expected.trim()).slice(0, 10).map(c => ({ input: c.input, expected: c.expected })), explain: q.explain || '' }
         : { id: q.id, type: 'sa', q: q.q, answer: String(q.answer || '').trim(), explain: q.explain || '' }) } : {}) };
   }
 }

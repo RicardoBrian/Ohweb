@@ -132,7 +132,7 @@ const listTexts = items => items.flatMap(it => [it.content ?? '', ...listTexts(i
 const listPut = (items, q) => items.map(it => ({ ...it, content: q.shift() ?? '', items: listPut(it.items || [], q) }));
 // 확인 문제: 문제·보기·해설(모두 HTML 글)만 번역한다. 정답은 번역본에 넣지 않는다.
 const quizTexts = qs => qs.flatMap(x => [x.q ?? '', ...(x.type === 'mc' ? (x.options || []) : []), x.explain ?? '']);
-const quizPut = (qs, q) => qs.map(x => ({ id: x.id, type: x.type, q: q.shift() ?? '', ...(x.type === 'mc' ? { options: (x.options || []).map(() => q.shift() ?? '') } : {}), explain: q.shift() ?? '' }));
+const quizPut = (qs, q) => qs.map(x => ({ id: x.id, type: x.type, ...(x.type === 'code' ? { starter: x.starter || '' } : {}), q: q.shift() ?? '', ...(x.type === 'mc' ? { options: (x.options || []).map(() => q.shift() ?? '') } : {}), explain: q.shift() ?? '' }));
 export function textsOf(b) {
   const d = b.data || {};
   switch (b.type) {
@@ -186,11 +186,12 @@ export function localized(doc, lang) {
 function quizHtml(b, mode) {
   const qs = b.data.questions || [];
   if (!qs.length) return '';
-  return `<ol class="kd-quiz" data-block="${esc(b.id)}">${qs.map((x, i) => `<li class="kd-q" data-q="${esc(x.id)}" data-type="${x.type === 'mc' ? 'mc' : 'sa'}">
+  return `<ol class="kd-quiz" data-block="${esc(b.id)}">${qs.map((x, i) => `<li class="kd-q" data-q="${esc(x.id)}" data-type="${x.type === 'mc' ? 'mc' : x.type === 'code' ? 'code' : 'sa'}">
     <div class="kd-q__text">${clean(x.q || '')}</div>
     ${x.type === 'mc' ? `<div class="kd-q__opts" role="radiogroup">${(x.options || []).map((o, oi) => `<label class="kd-q__opt"><input type="radio" name="q-${esc(b.id)}-${esc(x.id)}" value="${oi}"${mode === 'read' ? '' : ' disabled'}><span>${clean(o)}</span></label>`).join('')}</div>`
+      : x.type === 'code' ? (mode === 'read' ? `<div class="kd-q__code"><textarea class="kd-q__src" spellcheck="false" aria-label="${i + 1}">${esc(x.starter || '')}</textarea></div><details class="kd-q__stdin"><summary>입력</summary><textarea class="k-input" rows="3" spellcheck="false"></textarea></details><pre class="kd-q__out" hidden></pre>` : `<pre class="kd-code"><code>${esc(x.starter || '')}</code></pre>`)
       : `<input class="k-input kd-q__in" maxlength="200" autocomplete="off" spellcheck="false" aria-label="${i + 1}"${mode === 'read' ? '' : ' disabled'}>`}
-    ${mode === 'read' ? `<div class="kd-q__foot"><button class="k-btn k-btn--sm" type="button" data-check>확인</button><span class="kd-q__res" aria-live="polite"></span></div><div class="kd-q__explain" hidden></div>` : ''}</li>`).join('')}</ol>`;
+    ${mode === 'read' ? `<div class="kd-q__foot">${x.type === 'code' ? '<button class="k-btn k-btn--sm" type="button" data-run>실행</button>' : ''}<button class="k-btn k-btn--sm" type="button" data-check>확인</button><span class="kd-q__res" aria-live="polite"></span></div><div class="kd-q__explain" hidden></div>` : ''}</li>`).join('')}</ol>`;
 }
 
 const listHtml = (d, items) => {

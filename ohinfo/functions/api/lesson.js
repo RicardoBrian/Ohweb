@@ -17,6 +17,7 @@
  * 마스터 계정(isMaster)은 선생님 확인용이라 학교·반과 공개 여부를 따지지 않는다.
  * 설계: PLATFORM-DESIGN.md §8.3, §8.8
  */
+import { runPython } from '../../lib/python-runner.js';
 import { withCors, json, isSafeId, normGC, openDb, verifyStudent } from '../../lib/student-api.js';
 import { workState, lessonState, TRACKED } from '../../public/kaka/progress.js';
 import { inspect, missingAssets, putAsset, loadProject, getAssets, b64ToBytes, ASSET_RE, MAX_JSON, MAX_ASSET } from '../../lib/scratch-store.js';
@@ -85,12 +86,12 @@ function pickForClass(b, student) {
   return { ...b, data: { ...data, [out]: mine } };
 }
 // 확인 문제: 학생에게는 정답·해설을 빼고 보낸다(번역본도). 이미 푼 문제는 결과·정답·해설을 같이.
-const quizPublic = data => data?.questions ? { ...data, questions: data.questions.map(({ answer, explain, ...x }) => x) } : data;
+const quizPublic = data => data?.questions ? { ...data, questions: data.questions.map(({ answer, explain, cases, ...x }) => ({ ...x, ...(cases ? { ncases: cases.length } : {}) })) } : data;
 const qzNorm = s => String(s ?? '').normalize('NFC').toLowerCase().replace(/<[^>]+>/g, '').replace(/[\s.,!?'"`~·]/g, '');
 function quizShow(block, tr, lang, qid) {
   const q = (block.data.questions || []).find(x => x.id === qid); if (!q) return null;
   const t = (lang !== 'ko' && tr?.[lang]?.questions?.find(x => x.id === qid)) || {};
-  const answer = q.type === 'mc' ? Number(q.answer) : String(q.answer || '').split('|')[0].trim();
+  const answer = q.type === 'mc' ? Number(q.answer) : q.type === 'code' ? '' : String(q.answer || '').split('|')[0].trim();
   return { answer, explain: t.explain || q.explain || '' };
 }
 async function actionDoc(db, student, lessonId, studentId = '') {
@@ -123,7 +124,7 @@ async function actionDoc(db, student, lessonId, studentId = '') {
   if (quizBlocks.length && studentId) {
     for (const b of quizBlocks) {
       const a = ws[`work/${studentId}_${lessonId}_${b.id}`]?.answers || {}, bt = Object.fromEntries(Object.entries(d.tr || {}).map(([l, m]) => [l, m?.[b.id]?.data]));
-      quiz[b.id] = Object.fromEntries(Object.entries(a).map(([qid, x]) => [qid, { value: x.value, correct: !!x.correct, tries: x.tries || 1, show: Object.fromEntries(['ko', 'zh', 'ru', 'en'].map(l => [l, quizShow(b, bt, l, qid)])) }]));
+      quiz[b.id] = Object.fromEntries(Object.entries(a).map(([qid, x]) => [qid, { value: x.value, correct: !!x.correct, tries: x.tries || 1, ...(x.total ? { passed: x.passed || 0, cases: x.total } : {}), show: Object.fromEntries(['ko', 'zh', 'ru', 'en'].map(l => [l, quizShow(b, bt, l, qid)])) }]));
     }
   }
   for (const b of quizBlocks) b.data = quizPublic(b.data);
@@ -330,25 +331,38 @@ async function actionAia(db, student, studentId, body) {
 }
 
 // ── 확인 문제(연습): 한 문제씩 [확인] → 맞았는지·정답·해설. 몇 번이든 다시. 결과는 work(tool:'quiz', answers{문제: 답·맞음·시도}) ──
-async function actionQuiz(db, student, studentId, body) {
+// 코드 문제: 테스트마다 입력을 넣어 서버(python-runner)에서 실행 → 출력 비교(끝 공백·줄바꿈 무시, 시험 exam.js 와 같음). 실행 서버가 바쁘면 기록하지 않고 다시 하라고.
+const outNorm = s => String(s ?? '').replace(/\r\n/g, '\n').trimEnd();
+async function runCases(env, code, cases) {
+  const rs = await Promise.all(cases.map(async c => { const r = await runPython(env, code, String(c.input || ''), { timeoutMs: 15000 }); return { ok: outNorm(r.stdout) === outNorm(c.expected), got: (r.stdout || r.stderr || '').slice(0, 500), timedOut: r.timedOut }; }));
+  const i = rs.findIndex(r => !r.ok);
+  return { passed: rs.filter(r => r.ok).length, fail: i < 0 ? null : { input: String(cases[i].input || ''), expected: String(cases[i].expected || ''), got: rs[i].got, timedOut: !!rs[i].timedOut } };
+}
+async function actionQuiz(db, student, studentId, body, env = {}) {
   const { lessonId, blockId } = body;
   const t = await openTool(db, student, lessonId, blockId, 'quiz');
   if (!t) return json(CLOSED);
   const qs = t.block.data.questions || [], qid = String(body.qid || ''), q = qs.find(x => x.id === qid);
   if (!q) return json({ error: '문제를 찾을 수 없습니다.' }, 404);
-  const value = q.type === 'mc' ? Number(body.value) : String(body.value ?? '').slice(0, 200);
+  const value = q.type === 'mc' ? Number(body.value) : String(body.value ?? '').slice(0, q.type === 'code' ? 20000 : 200);
   if (q.type === 'mc' ? !Number.isInteger(value) || value < 0 || value >= (q.options || []).length : !String(value).trim()) return json({ error: '답을 고르거나 쓰세요.' }, 400);
-  const correct = q.type === 'mc' ? value === Number(q.answer) : String(q.answer || '').split('|').map(qzNorm).filter(Boolean).includes(qzNorm(value));
+  let run = null;
+  if (q.type === 'code') {
+    const cases = (q.cases || []).slice(0, 10);
+    if (!cases.length) return json({ error: '이 문제에는 테스트가 없습니다. 선생님께 알려 주세요.' }, 400);
+    try { run = await runCases(env, value, cases); run.total = cases.length; } catch (e) { return json({ error: '실행 서버가 잠시 바쁩니다. 조금 뒤 다시 확인해 주세요.', busy: true }, 503); }
+  }
+  const correct = q.type === 'code' ? run.passed === run.total : q.type === 'mc' ? value === Number(q.answer) : String(q.answer || '').split('|').map(qzNorm).filter(Boolean).includes(qzNorm(value));
   const workId = `${studentId}_${lessonId}_${blockId}`, w = await db.get(`work/${workId}`), at = new Date().toISOString();
   const answers = { ...(w?.answers || {}) }, before = answers[qid];
-  answers[qid] = { value, correct, tries: (Number(before?.tries) || 0) + 1, at, ...(before?.firstCorrect !== undefined ? { firstCorrect: before.firstCorrect } : { firstCorrect: correct }) };
+  answers[qid] = { value, correct, tries: (Number(before?.tries) || 0) + 1, at, ...(run ? { passed: run.passed, total: run.total } : {}), ...(before?.firstCorrect !== undefined ? { firstCorrect: before.firstCorrect } : { firstCorrect: correct }) };
   for (const k of Object.keys(answers)) if (!qs.some(x => x.id === k)) delete answers[k]; // 지운 문제
   const right = qs.filter(x => answers[x.id]?.correct).length;
   await db.set(`work/${workId}`, { studentId, schoolName: student.schoolName || '', grade: normGC(student.grade), class: normGC(student.class),
     number: Number(student.number) || 0, courseId: t.course.id, lessonId, blockId, tool: 'quiz', answers, right, total: qs.length,
     done: Object.keys(answers).length, updatedAt: at, createdAt: w?.createdAt || at, saves: (Number(w?.saves) || 0) + 1 });
   const tr = Object.fromEntries(Object.entries(t.block.tr || {}));
-  return json({ correct, tries: answers[qid].tries, right, total: qs.length, state: workState({ tool: 'quiz', right, total: qs.length }), ...quizShow(t.block, tr, ['zh', 'ru', 'en'].includes(body.lang) ? body.lang : 'ko', qid) });
+  return json({ correct, tries: answers[qid].tries, right, total: qs.length, ...(run ? { passed: run.passed, cases: run.total, fail: run.fail } : {}), state: workState({ tool: 'quiz', right, total: qs.length }), ...quizShow(t.block, tr, ['zh', 'ru', 'en'].includes(body.lang) ? body.lang : 'ko', qid) });
 }
 
 // ── 도움 요청: 학생이 차시 화면에서 [도움 요청] → 선생님 현황판(live.html)에 손 표시, 선생님이 누르면 해결(open:false) ──
@@ -388,7 +402,7 @@ async function handle(request, env) {
     if (action === 'doc') return await actionDoc(db, student, lessonId, studentDocId);
     if (action.startsWith('scratch-')) return await actionScratch(db, student, studentDocId, body);
     if (action === 'help') return await actionHelp(db, student, studentDocId, body);
-    if (action === 'quiz-check') return await actionQuiz(db, student, studentDocId, body);
+    if (action === 'quiz-check') return await actionQuiz(db, student, studentDocId, body, env);
     if (action.startsWith('colab-')) return await actionColab(db, student, studentDocId, body);
     if (action.startsWith('aia-') || action === 'aicode-set') return await actionAia(db, student, studentDocId, body);
     return await actionWork(db, student, studentDocId, body);

@@ -414,9 +414,10 @@ setuk/{과목ID}_{학생ID}   (선생님만)
   - 실행기 = `appinventorcheck` 레포의 학생용 빌드(`index.html`)를 `ohinfo/public/kaka/aia/run.html`로 복사한 것. `?embed=1`이면 위 막대·파일 고르기를 숨기고 postMessage(`kaka-aia-ready`, `kaka-aia-open {id, b64, name}` → `kaka-aia-opened {ok, stats}`)로 kakainfo.com·admin.kakainfo.com·localhost 하고만 주고받는다. 실행기를 고치면 그 레포에서 `npm run build` 뒤 다시 복사.
   - **앱 인벤터 코드**: 학생은 구글 로그인 대신 재방문 코드(영어 단어 네 개, 예 `LOSS-EAT-NON-FOIL`)로 `code.appinventor.mit.edu`에 들어간다. 로그인 화면은 주소로 미리 채우거나 다른 사이트에서 대신 보낼 수 없어서(CSRF·칸 네 개), `k/aia.html`이 내 코드를 조각 버튼 네 개로 보여 주고 누르면 복사 → 칸마다 붙여 넣기. 코드는 `ai2_codes/{학생 문서 ID}`(관리자만, 학생은 서버로 자기 것만). 없으면 학생이 한 번 등록(`aicode-set`), 선생님은 학생 작업 화면에서 보고 고친다. 처음 값은 구글 시트에서 91명 넣음.
   - 같이 고친 것: 서버 Firestore 쓰기(`student-api.js` toV)가 배열·맵을 null로 쓰던 것 → 그대로 쓴다.
-- **확인 문제(연습)**: 시험(ohexam)은 학기 중이라 건드리지 않고, 같은 문항 종류 중 객관식·단답형을 차시 문서 안 도구 블록으로. 코드 문항은 다음에.
+- **확인 문제(연습)**: 시험(ohexam)은 학기 중이라 건드리지 않고, 같은 문항 종류 중 객관식·단답형·코드를 차시 문서 안 도구 블록으로.
   - 편집기: 도구 '확인 문제' → 문제마다 객관식(보기 2~6, 정답 하나 라디오)·단답형(정답 여러 개는 `|`), 해설(선택). 블록에 `questions: [{id, type:'mc'|'sa', q, options, answer, explain}]`, 글(q·보기·해설)은 HTML로 저장. 번역은 같은 '세 언어 번역'(문제·보기·해설만, 정답은 번역본에 안 들어감).
   - 학생: 차시 화면에서 바로 풀고 [확인](단답은 Enter) → 서버 `quiz-check`가 채점해 맞음·정답·해설(학생 언어)을 돌려준다. 몇 번이든 다시. `doc`에는 정답·해설을 빼고(번역본도) 이 학생의 결과(`quiz`)를 붙여, 다시 열어도 고른 답·결과·해설이 남는다. 단답 비교는 소문자·띄어쓰기·문장부호 무시.
+  - **코드 문항**(2026-11-29): 편집기에서 종류 '코드' → 처음 코드(선택) + 테스트(입력 → 예상 출력, 1~10개) + 해설. 블록에 `{type:'code', q, starter, cases:[{input, expected}], explain}`. 학생 문서에는 `cases`·해설을 빼고 `ncases`(테스트 수)만. 학생: 문제 아래 CodeMirror 칸(파이썬 도구와 같은 `kaka/vendor/cm-python.js`, 코드 문제가 있을 때만 불러옴) + 입력 칸 + [실행](`/api/run-python`) + [확인] → 서버 `quiz-check`가 테스트마다 `runPython`(시험과 같은 실행 서버)으로 돌려 출력 비교(끝 공백·줄바꿈 무시, exam.js와 같음). 모두 통과면 맞음. 틀리면 처음 틀린 테스트의 입력·예상·내 출력을 보여 준다(연습이라 공개). 실행 서버가 바쁘면 기록하지 않고 다시 하라고. work 답에 `passed, total`. 선생님 학생 작업: "테스트 n/m 통과" + 학생 코드. 테스트(kaka-tools)는 python3로 돌리는 가짜 Piston(`PISTON_URL`).
   - 결과 `work/{학생_차시_블록}` `{tool:'quiz', answers:{문제ID:{value, correct, tries, firstCorrect, at}}, right, total, done}`. 선생님 학생 작업: "n/m 맞음", 문제마다 학생 답·맞음·시도·처음엔 틀림·정답.
 
 ### 8.12 진행 표시·현황판 (2026-11-28)

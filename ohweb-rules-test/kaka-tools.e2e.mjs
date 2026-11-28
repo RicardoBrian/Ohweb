@@ -9,6 +9,7 @@
 import { chromium } from 'playwright-core';
 import { readFileSync } from 'node:fs';
 import http from 'node:http';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import { doc, setDoc, getDoc } from 'firebase/firestore';
@@ -70,7 +71,16 @@ const tok = { StuA: (await signUp('stua@ohinfo.local', 'pass99')).idToken, StuB:
 const adminUid = (await signUp(ADMIN_EMAIL, 'adminpw1')).localId;
 await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/ohweb-93062/accounts:update', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer owner' }, body: JSON.stringify({ localId: adminUid, emailVerified: true }) });
 
-const apiEnv = { FIRESTORE_EMULATOR_HOST: '127.0.0.1:8181', FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099', FIREBASE_PROJECT_ID: 'ohweb-93062' };
+// 코드 실행 서버 대신: 이 컴퓨터의 python3 로 돌리는 가짜 Piston(서버 채점용)과 /api/run-python(학생 [실행]용)
+const pyRun = (code, stdin) => { const r = spawnSync('python3', ['-c', code], { input: stdin || '', timeout: 5000, encoding: 'utf8' }); return { stdout: r.stdout || '', stderr: r.stderr || '', timedOut: r.signal === 'SIGTERM' }; };
+const piston = http.createServer((req, res) => {
+  let b = ''; req.on('data', c => b += c); req.on('end', () => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    if (req.url.endsWith('/runtimes')) return res.end(JSON.stringify([{ language: 'python', version: '3' }]));
+    const j = JSON.parse(b || '{}'), r = pyRun(j.files?.[0]?.content || '', j.stdin); res.end(JSON.stringify({ run: { stdout: r.stdout, stderr: r.stderr, code: 0 } }));
+  });
+}).listen(8097);
+const apiEnv = { FIRESTORE_EMULATOR_HOST: '127.0.0.1:8181', FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099', FIREBASE_PROJECT_ID: 'ohweb-93062', PISTON_URL: 'http://127.0.0.1:8097' };
 const call = async (who, body) => { const res = await lessonApi({ request: new Request('http://x/api/lesson', { method: 'POST', body: JSON.stringify({ idToken: tok[who], studentDocId: who, ...body }) }), env: apiEnv }); return res.json(); };
 const read = async p => { let v; await env.withSecurityRulesDisabled(async c => { v = (await getDoc(doc(c.firestore(), p))).data(); }); return v; };
 let fails = 0;
@@ -107,9 +117,11 @@ await ctx.route('**/*', async route => {
     const res = await lessonApi({ request: new Request(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: route.request().postData() }), env: apiEnv });
     return route.fulfill({ status: res.status, contentType: 'application/json', body: await res.text() });
   }
+  if (u.endsWith('/api/run-python')) { const b = JSON.parse(route.request().postData()); runs.push(b); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(pyRun(b.code, b.stdin)) }); }
   if (u.startsWith('https://cdn.jsdelivr.net/npm/@editorjs/') || u.startsWith('http://localhost:') || u.startsWith('http://127.0.0.1')) return route.continue();
   return route.abort();
 });
+const runs = [];
 await ctx.addInitScript(() => {
   if (location.port === '8099' && !localStorage.getItem('ohinfo_student')) localStorage.setItem('ohinfo_student', JSON.stringify({ id: 'StuA', name: '김학생', schoolName: 'S중', grade: '1', class: '2', number: 3, _loginAt: Date.now(), _exp: Date.now() + 3600000 }));
 });
@@ -421,8 +433,56 @@ try {
   await sp.waitForSelector('.help__seen', { timeout: 25000 });
   ok('학생 차시: 선생님이 해결하면 "선생님이 확인했습니다" + 다시 요청 버튼', /선생님이 확인했습니다/.test(await sp.textContent('#help')) && !!(await sp.$('[data-help="ask"]')));
 
+  // ── 확인 문제: 코드 문항 ──
+  await env.withSecurityRulesDisabled(async c => {
+    await setDoc(doc(c.firestore(), 'course_lessons/L6'), { courseId: 'C1', unitId: 'u1', order: 6, name: '코드 연습', docId: 'D6', openTo: ['2', '3'], updatedAt: '2027-01-01' });
+    await setDoc(doc(c.firestore(), 'docs/D6'), { kind: 'lesson', blocks: [{ id: 'qc1', type: 'tool', data: { tool: 'quiz', title: '코드 문제', desc: '' } }], tr: {} });
+  });
+  await tp.goto('http://localhost:8098/k/lesson.html?id=L6');
+  await tp.waitForSelector('.kb-quiz', { timeout: 20000 });
+  await tp.click('.kb-quiz button:has-text("+ 문제")');
+  const cq = tp.locator('.kb-q').nth(0);
+  await cq.locator('select').selectOption('code');
+  await cq.locator('input[placeholder="문제"]').fill('두 수를 입력받아 합을 출력하세요.');
+  await cq.locator('textarea[placeholder^="처음 코드"]').fill('a = int(input())\nb = int(input())\n');
+  await cq.locator('textarea[placeholder="입력 1 (없으면 비움)"]').fill('2\n3'); await cq.locator('textarea[placeholder="예상 출력 1"]').fill('5');
+  await cq.locator('button:has-text("+ 테스트")').click();
+  await cq.locator('textarea[placeholder="입력 2 (없으면 비움)"]').fill('10\n-4'); await cq.locator('textarea[placeholder="예상 출력 2"]').fill('6\n');
+  await cq.locator('input[placeholder^="해설"]').fill('print(a + b)');
+  const d6 = await until(async () => { const x = await read('docs/D6'); const q = x?.blocks?.[0]?.data?.questions?.[0]; return q?.type === 'code' && q.cases?.length === 2 && q.explain && x; }, 15000);
+  const cq6 = d6?.blocks?.[0]?.data?.questions?.[0] || {};
+  ok('편집기: 코드 문항(처음 코드·테스트 2개·해설) 저장', cq6.starter === 'a = int(input())\nb = int(input())\n' && cq6.cases?.[1]?.input === '10\n-4' && cq6.cases[1].expected === '6\n', JSON.stringify(cq6));
+  const cd = await call('StuA', { action: 'doc', lessonId: 'L6' });
+  const pubQ = cd.doc?.blocks?.[0]?.data?.questions?.[0] || {};
+  ok('서버: 학생 문서에는 테스트(입력·예상 출력)·해설 없이 처음 코드와 테스트 수만', !pubQ.cases && !pubQ.explain && pubQ.ncases === 2 && pubQ.starter?.startsWith('a = int'), JSON.stringify(pubQ));
+  await sp.goto('http://localhost:8099/k/#lesson=L6');
+  await sp.waitForSelector('.kd-q[data-type="code"] .kd-q__code .cm-editor', { timeout: 20000 });
+  const cli = sp.locator('.kd-q').nth(0);
+  ok('학생: 코드 칸(CodeMirror)에 처음 코드', /a = int\(input\(\)\)/.test(await cli.locator('.cm-content').textContent()));
+  await cli.locator('.cm-content').click(); await sp.keyboard.press('ControlOrMeta+End'); await sp.keyboard.type('print(a - b)');
+  await cli.locator('.kd-q__stdin summary').click(); await cli.locator('.kd-q__stdin textarea').fill('7\n2');
+  await cli.locator('[data-run]').click();
+  await until(async () => /^5/.test((await cli.locator('.kd-q__out').textContent()).trim()), 10000);
+  ok('학생: [실행] → 입력을 넣고 돌린 출력', (await cli.locator('.kd-q__out').textContent()).trim() === '5' && runs.at(-1)?.stdin === '7\n2', await cli.locator('.kd-q__out').textContent());
+  await cli.locator('[data-check]').click();
+  await until(async () => /틀렸습니다/.test(await cli.locator('.kd-q__res').textContent()), 15000);
+  ok('학생: 틀리면 통과 수 + 처음 틀린 테스트(입력·예상·내 출력)', /테스트 0\/2 통과/.test(await cli.locator('.kd-q__res').textContent()) && /예상 출력: 5/.test(await cli.locator('.kd-q__out').textContent()) && /내 출력: -1/.test(await cli.locator('.kd-q__out').textContent()), (await cli.locator('.kd-q__res').textContent()) + ' | ' + await cli.locator('.kd-q__out').textContent());
+  await sp.evaluate(() => { const b = document.querySelector('.kd-q__code'); b._cm.setValue('a = int(input())\nb = int(input())\nprint(a + b)\n'); });
+  await cli.locator('[data-check]').click();
+  await until(async () => /맞았습니다/.test(await cli.locator('.kd-q__res').textContent()), 15000);
+  ok('학생: 맞으면 맞았습니다 · 테스트 2/2 통과 · 2번째 · 해설', /맞았습니다 · 테스트 2\/2 통과 · 2번째/.test(await cli.locator('.kd-q__res').textContent()) && /print\(a \+ b\)/.test(await cli.locator('.kd-q__explain').textContent()) && await cli.locator('.kd-q__out').isHidden(), await cli.locator('.kd-q__res').textContent());
+  if (SHOT) await sp.locator('.kd-tool').screenshot({ path: SHOT + '/quiz-code-student.png' });
+  const cwk = await read('work/StuA_L6_qc1');
+  ok('서버: work 에 코드·통과 수·시도', cwk?.right === 1 && cwk.answers[cq6.id].passed === 2 && cwk.answers[cq6.id].total === 2 && cwk.answers[cq6.id].tries === 2 && /print\(a \+ b\)/.test(cwk.answers[cq6.id].value), JSON.stringify(cwk));
+  await sp.reload(); await sp.waitForSelector('.kd-q__res.is-right', { timeout: 20000 }); await sp.waitForSelector('.kd-q__code .cm-editor', { timeout: 10000 });
+  ok('학생: 다시 열어도 내 코드·결과가 남음', /print\(a \+ b\)/.test(await sp.locator('.kd-q__code .cm-content').textContent()) && /테스트 2\/2 통과/.test(await sp.locator('.kd-q__res').textContent()));
+  await tp.goto('http://localhost:8098/k/work.html?lesson=L6');
+  await tp.waitForSelector('[data-stu="StuA"]', { timeout: 20000 }); await tp.click('[data-stu="StuA"]'); await tp.waitForSelector('.qz-view', { timeout: 10000 });
+  const cv = await tp.textContent('#view');
+  ok('선생님 학생 작업: 코드 문항은 통과 수·학생 코드', /맞음 · 테스트 2\/2 통과 · 2번 시도 \(처음엔 틀림\)/.test(cv) && /print\(a \+ b\)/.test(cv), cv);
+
   ok('화면 오류 없음', errors.length === 0, errors.join(' | '));
 } catch (e) { fails++; console.log('❌ 진행 중 오류 — ' + e.message.split('\n')[0]); }
 
-await browser.close(); sv1.close(); sv2.close(); await env.cleanup();
+await browser.close(); sv1.close(); sv2.close(); piston.close(); await env.cleanup();
 console.log(fails ? `\n실패 ${fails}건` : '\n전부 통과'); process.exit(fails ? 1 : 0);
