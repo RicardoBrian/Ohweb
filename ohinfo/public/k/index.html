@@ -129,7 +129,9 @@ async function showLesson(id) {
     const stepName = L.kind === 'table' && L.step === 2 ? t().labTs2 : t().labSteps[L.step - 1] || '';
     s.insertAdjacentHTML('beforebegin', `<p class="kd-lab">${L.group ? `<b>${esc(t().labGroup)}</b> · ${esc(L.names.join(' · '))} · ${esc(t().labStep(L.step, stepName))}<span class="kd-lab__bar" aria-hidden="true"><span style="width:${L.step * 20}%"></span></span>` : esc(t().labNone)}</p>`);
   });
-  document.querySelectorAll('.kd-tool__slot:not([data-tool="board"])').forEach(s => { s.innerHTML = `<a class="k-btn k-btn--primary" href="${esc(s.dataset.href || `/k/${{ scratch: 'scratch', colab: 'colab', appinventor: 'aia' }[s.dataset.tool] || 'py'}.html?lesson=${encodeURIComponent(id)}&block=${encodeURIComponent(s.dataset.block)}`)}">${esc(t().open)}</a>`; });
+  // MakeCode 는 아직 자리만 — 공식 사이트를 학생 언어로 새 탭에(저장·제출 연결은 나중, PLATFORM-DESIGN §8.7)
+  document.querySelectorAll('.kd-tool__slot[data-tool="makecode"]').forEach(s => { s.innerHTML = `<a class="k-btn k-btn--primary" href="https://makecode.microbit.org/?lang=${{ ko: 'ko', zh: 'zh-CN', ru: 'ru', en: 'en' }[lang] || 'ko'}" target="_blank" rel="noopener">${esc(t().open)} ↗</a>`; });
+  document.querySelectorAll('.kd-tool__slot:not([data-tool="board"]):not([data-tool="makecode"])').forEach(s => { s.innerHTML = `<a class="k-btn k-btn--primary" href="${esc(s.dataset.href || `/k/${{ scratch: 'scratch', colab: 'colab', appinventor: 'aia' }[s.dataset.tool] || 'py'}.html?lesson=${encodeURIComponent(id)}&block=${encodeURIComponent(s.dataset.block)}`)}">${esc(t().open)}</a>`; });
 }
 
 // ── 도움 요청: [도움 요청] → 선생님 현황판에 손 표시. 요청 중에는 15초마다 상태를 보고, 선생님이 해결하면 알려 준다 ──

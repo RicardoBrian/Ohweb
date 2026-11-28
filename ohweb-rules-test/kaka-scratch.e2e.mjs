@@ -164,6 +164,14 @@ try {
   await sp.evaluate(() => kStu.save('save'));
   w = await read('work/StuA_L1_sc1');
   ok('새로 그린 모양: 그 그림 하나만 올라가고 저장됨', (await all('scratch_assets')).length === before + 1 && JSON.parse((await read('scratch_projects/' + w.projectId)).json).targets.some(t => (t.costumes || []).some(c => c.name === '빨간네모')) && (await sp.textContent('#save')).startsWith('저장됨'));
+  // 스크래치 라이브러리 그림·소리는 우리 서버(/scratch/lib/)에서 — 목록에 없는 것만 스크래치 서버
+  const libGot = await sp.frames().find(f => f.url().includes('/scratch/editor.html')).evaluate(async () => {
+    const st = kScratch.vm.runtime.storage, T = st.AssetType;
+    const pic = await st.load(T.ImageVector, '001a2186db228fdd9bfbf3f15800bb63', 'svg');
+    const snd = await st.load(T.Sound, '0039635b1d6853face36581784558454', 'wav');
+    return { pic: pic && new TextDecoder().decode(pic.data).includes('<svg'), snd: snd && snd.data.length > 1000, icon: kLibIcon('001a2186db228fdd9bfbf3f15800bb63.svg'), other: kLibAsset({ assetId: 'ffffffffffffffffffffffffffffffff', dataFormat: 'svg' }) };
+  });
+  ok('라이브러리 그림·소리: 우리 서버에서 받음(목록에 없는 것만 스크래치 서버)', libGot.pic && libGot.snd && libGot.icon === '/scratch/lib/001a2186db228fdd9bfbf3f15800bb63.svg' && libGot.other.startsWith('https://cdn.assets.scratch.mit.edu/'), JSON.stringify(libGot));
   const histN = (await all('work_history')).length;
 
   // 자동 저장 두 번: 저장 기록은 안 늘고(10분 안), 기록에 없는 지난 자동 저장 파일은 휴지통
