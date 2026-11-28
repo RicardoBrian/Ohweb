@@ -45,16 +45,16 @@
 <script type="module">
 import { session, api, getLang, setLang, esc, nameIn, stuNo, logout } from '/k/stu.js?v=1128';
 import { LOGO_SVG } from '/kaka/logo.js?v=1128';
-import { LANGS, fsDecode, localized, renderBlocks, DOC_CSS } from '/kaka/render.js?v=1128';
+import { LANGS, fsDecode, localized, renderBlocks, clean, DOC_CSS } from '/kaka/render.js?v=1128';
 
 document.head.insertAdjacentHTML('beforeend', `<style>${DOC_CSS}</style>`);
 
 // 화면 글(네 언어). 짧고 번역하기 쉽게.
 const T = {
-  ko: { today: '오늘 차시', list: '내 과목', no: n => `${n}차시`, none: '아직 열린 차시가 없습니다.', noneSub: '선생님이 차시를 열면 여기에 보입니다.', empty: '선생님이 아직 내용을 넣지 않았습니다.', closed: '열 수 없는 차시입니다.', fail: '불러오지 못했습니다. 새로고침하세요.', prev: '이전 차시', next: '다음 차시', lang: '언어', logout: '로그아웃', now: '지금', open: '열기' },
-  zh: { today: '今天的课', list: '我的科目', no: n => `第${n}课时`, none: '还没有开放的课时。', noneSub: '老师开放课时后会显示在这里。', empty: '老师还没有添加内容。', closed: '无法打开这个课时。', fail: '加载失败。请刷新页面。', prev: '上一课时', next: '下一课时', lang: '语言', logout: '退出', now: '现在', open: '打开' },
-  ru: { today: 'Урок сегодня', list: 'Мои предметы', no: n => `Урок ${n}`, none: 'Открытых уроков пока нет.', noneSub: 'Когда учитель откроет урок, он появится здесь.', empty: 'Учитель ещё не добавил материал.', closed: 'Этот урок нельзя открыть.', fail: 'Не удалось загрузить. Обновите страницу.', prev: 'Предыдущий урок', next: 'Следующий урок', lang: 'Язык', logout: 'Выйти', now: 'Сейчас', open: 'Открыть' },
-  en: { today: "Today's lesson", list: 'My subjects', no: n => `Lesson ${n}`, none: 'No lessons are open yet.', noneSub: 'When your teacher opens a lesson, it appears here.', empty: 'Your teacher has not added content yet.', closed: 'This lesson cannot be opened.', fail: 'Could not load. Please refresh.', prev: 'Previous lesson', next: 'Next lesson', lang: 'Language', logout: 'Log out', now: 'Now', open: 'Open' },
+  ko: { check: '확인', right: '맞았습니다', wrong: '틀렸습니다', answerIs: '정답', tries: n => `${n}번째`, pick: '답을 고르거나 쓰세요.', today: '오늘 차시', list: '내 과목', no: n => `${n}차시`, none: '아직 열린 차시가 없습니다.', noneSub: '선생님이 차시를 열면 여기에 보입니다.', empty: '선생님이 아직 내용을 넣지 않았습니다.', closed: '열 수 없는 차시입니다.', fail: '불러오지 못했습니다. 새로고침하세요.', prev: '이전 차시', next: '다음 차시', lang: '언어', logout: '로그아웃', now: '지금', open: '열기' },
+  zh: { check: '检查', right: '答对了', wrong: '答错了', answerIs: '正确答案', tries: n => `第${n}次`, pick: '请选择或填写答案。', today: '今天的课', list: '我的科目', no: n => `第${n}课时`, none: '还没有开放的课时。', noneSub: '老师开放课时后会显示在这里。', empty: '老师还没有添加内容。', closed: '无法打开这个课时。', fail: '加载失败。请刷新页面。', prev: '上一课时', next: '下一课时', lang: '语言', logout: '退出', now: '现在', open: '打开' },
+  ru: { check: 'Проверить', right: 'Верно', wrong: 'Неверно', answerIs: 'Ответ', tries: n => `попытка ${n}`, pick: 'Выберите или напишите ответ.', today: 'Урок сегодня', list: 'Мои предметы', no: n => `Урок ${n}`, none: 'Открытых уроков пока нет.', noneSub: 'Когда учитель откроет урок, он появится здесь.', empty: 'Учитель ещё не добавил материал.', closed: 'Этот урок нельзя открыть.', fail: 'Не удалось загрузить. Обновите страницу.', prev: 'Предыдущий урок', next: 'Следующий урок', lang: 'Язык', logout: 'Выйти', now: 'Сейчас', open: 'Открыть' },
+  en: { check: 'Check', right: 'Correct', wrong: 'Not quite', answerIs: 'Answer', tries: n => `try ${n}`, pick: 'Choose or type an answer.', today: "Today's lesson", list: 'My subjects', no: n => `Lesson ${n}`, none: 'No lessons are open yet.', noneSub: 'When your teacher opens a lesson, it appears here.', empty: 'Your teacher has not added content yet.', closed: 'This lesson cannot be opened.', fail: 'Could not load. Please refresh.', prev: 'Previous lesson', next: 'Next lesson', lang: 'Language', logout: 'Log out', now: 'Now', open: 'Open' },
 };
 let lang = getLang(T);
 const t = () => T[lang];
@@ -85,7 +85,7 @@ async function showLesson(id) {
   if (!docCache[id]) {
     const d = await api('doc', { lessonId: id });
     if (d.error) return paint(msg(d.closed ? t().closed : t().fail));
-    d.doc = fsDecode(d.doc); docCache[id] = d;
+    d.doc = fsDecode(d.doc); d.quiz ||= {}; docCache[id] = d;
   }
   const { course, lesson, doc } = docCache[id];
   const unit = course.units.find(u => u.id === lesson.unitId);
@@ -95,9 +95,50 @@ async function showLesson(id) {
     <h1 class="t-display" style="margin:0">${esc(t().no(lesson.no))} ${esc(nm(lesson))}</h1></div>
     <article class="kd" lang="${lang}">${body || `<div class="k-callout"><span>${esc(t().empty)}</span></div>`}</article>
     ${prev || next ? `<nav class="pn">${prev ? `<a class="k-btn k-btn--lg" href="#lesson=${prev.id}">${esc(t().prev)}</a>` : ''}${next ? `<a class="k-btn k-btn--lg" href="#lesson=${next.id}">${esc(t().next)}</a>` : ''}</nav>` : ''}</main></div>`);
+  paintQuiz(id);
   // 도구 블록: [열기] → 그 도구 화면(게시판은 우리 반 게시판 주소를 블록이 갖고 온다)
   document.querySelectorAll('.kd-tool__slot').forEach(s => { s.innerHTML = `<a class="k-btn k-btn--primary" href="${esc(s.dataset.href || `/k/${{ scratch: 'scratch', colab: 'colab', appinventor: 'aia' }[s.dataset.tool] || 'py'}.html?lesson=${encodeURIComponent(id)}&block=${encodeURIComponent(s.dataset.block)}`)}">${esc(t().open)}</a>`; });
 }
+
+// ── 확인 문제: 푼 결과 보이기, [확인] → 서버 채점 ──
+function showResult(li, r) {
+  const mc = li.dataset.type === 'mc', res = li.querySelector('.kd-q__res'), ex = li.querySelector('.kd-q__explain');
+  const show = r.show?.[lang] || r.show || {};
+  li.querySelectorAll('.kd-q__opt').forEach((o, oi) => { o.classList.toggle('is-right', !!r.correct && oi === Number(r.value)); o.classList.toggle('is-wrong', !r.correct && oi === Number(r.value)); });
+  const ans = mc ? li.querySelectorAll('.kd-q__opt span')[show.answer]?.innerHTML || '' : esc(show.answer ?? '');
+  res.className = 'kd-q__res ' + (r.correct ? 'is-right' : 'is-wrong');
+  res.innerHTML = `${esc(r.correct ? t().right : t().wrong)} · ${esc(t().tries(r.tries || 1))}${r.correct ? '' : ` · ${esc(t().answerIs)}: ${ans}`}`;
+  ex.hidden = !show.explain; ex.innerHTML = show.explain ? clean(show.explain) : '';
+}
+function paintQuiz(id) {
+  const st = docCache[id]?.quiz || {};
+  document.querySelectorAll('.kd-quiz').forEach(ol => {
+    const bid = ol.dataset.block;
+    ol.querySelectorAll('.kd-q').forEach(li => {
+      li.querySelector('[data-check]').textContent = t().check;
+      const r = st[bid]?.[li.dataset.q];
+      if (!r) return;
+      if (li.dataset.type === 'mc') { const inp = li.querySelector(`input[value="${Number(r.value)}"]`); if (inp) inp.checked = true; }
+      else li.querySelector('.kd-q__in').value = r.value ?? '';
+      showResult(li, r);
+    });
+  });
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-check]'); if (!b) return;
+  const li = b.closest('.kd-q'), ol = b.closest('.kd-quiz'), lessonId = location.hash.match(/lesson=([^&]+)/)?.[1];
+  const value = li.dataset.type === 'mc' ? li.querySelector('input:checked')?.value : li.querySelector('.kd-q__in').value;
+  const res = li.querySelector('.kd-q__res');
+  if (value == null || !String(value).trim()) { res.className = 'kd-q__res is-wrong'; res.textContent = t().pick; return; }
+  b.disabled = true;
+  const r = await api('quiz-check', { lessonId: decodeURIComponent(lessonId || ''), blockId: ol.dataset.block, qid: li.dataset.q, value, lang }).catch(() => ({ error: 1 }));
+  b.disabled = false;
+  if (r.error) { res.className = 'kd-q__res is-wrong'; res.textContent = t().fail; return; }
+  const v = li.dataset.type === 'mc' ? Number(value) : value;
+  const c = docCache[decodeURIComponent(lessonId)]; if (c) ((c.quiz[ol.dataset.block] ||= {})[li.dataset.q] = { value: v, correct: r.correct, tries: r.tries, show: { [lang]: { answer: r.answer, explain: r.explain } } });
+  showResult(li, { value: v, correct: r.correct, tries: r.tries, show: { answer: r.answer, explain: r.explain } });
+});
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches?.('.kd-q__in')) e.target.closest('.kd-q').querySelector('[data-check]').click(); });
 
 function showList() {
   const cs = today?.courses || [];

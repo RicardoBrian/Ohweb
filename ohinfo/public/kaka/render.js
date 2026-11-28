@@ -45,6 +45,9 @@ export function clean(html) {
 // ── 번역할 글 꺼내기 / 번역 글 넣기 (블록 구조는 그대로) ──
 const listTexts = items => items.flatMap(it => [it.content ?? '', ...listTexts(it.items || [])]);
 const listPut = (items, q) => items.map(it => ({ ...it, content: q.shift() ?? '', items: listPut(it.items || [], q) }));
+// 확인 문제: 문제·보기·해설(모두 HTML 글)만 번역한다. 정답은 번역본에 넣지 않는다.
+const quizTexts = qs => qs.flatMap(x => [x.q ?? '', ...(x.type === 'mc' ? (x.options || []) : []), x.explain ?? '']);
+const quizPut = (qs, q) => qs.map(x => ({ id: x.id, type: x.type, q: q.shift() ?? '', ...(x.type === 'mc' ? { options: (x.options || []).map(() => q.shift() ?? '') } : {}), explain: q.shift() ?? '' }));
 export function textsOf(b) {
   const d = b.data || {};
   switch (b.type) {
@@ -53,7 +56,7 @@ export function textsOf(b) {
     case 'callout': return [d.text ?? ''];
     case 'image': return [d.caption ?? ''];
     case 'table': return (d.content || []).flat();
-    case 'tool': return [d.title ?? '', d.desc ?? ''];
+    case 'tool': return [d.title ?? '', d.desc ?? '', ...(d.tool === 'quiz' ? quizTexts(d.questions || []) : [])];
     case 'timer': return [d.label ?? ''];
     default: return [];
   }
@@ -65,7 +68,7 @@ export function withTexts(b, texts) {
     case 'list': return { ...d, items: listPut(d.items || [], q) };
     case 'image': return { ...d, caption: q[0] ?? '' };
     case 'table': return { ...d, content: (d.content || []).map(r => r.map(() => q.shift() ?? '')) };
-    case 'tool': return { ...d, title: q[0] ?? '', desc: q[1] ?? '' };
+    case 'tool': { const out = { ...d, title: q[0] ?? '', desc: q[1] ?? '' }; q.splice(0, 2); if (d.tool === 'quiz') out.questions = quizPut(d.questions || [], q); return out; }
     case 'timer': return { ...d, label: q[0] ?? '' };
     default: return d;
   }
@@ -86,6 +89,17 @@ export function localized(doc, lang) {
 }
 
 // ── 그리기 ──
+// 확인 문제(연습): 문제마다 고르기·쓰기 → [확인](학생 화면 index.html 이 서버 quiz-check 로). 정답·해설은 서버만 갖고 있다.
+function quizHtml(b, mode) {
+  const qs = b.data.questions || [];
+  if (!qs.length) return '';
+  return `<ol class="kd-quiz" data-block="${esc(b.id)}">${qs.map((x, i) => `<li class="kd-q" data-q="${esc(x.id)}" data-type="${x.type === 'mc' ? 'mc' : 'sa'}">
+    <div class="kd-q__text">${clean(x.q || '')}</div>
+    ${x.type === 'mc' ? `<div class="kd-q__opts" role="radiogroup">${(x.options || []).map((o, oi) => `<label class="kd-q__opt"><input type="radio" name="q-${esc(b.id)}-${esc(x.id)}" value="${oi}"${mode === 'read' ? '' : ' disabled'}><span>${clean(o)}</span></label>`).join('')}</div>`
+      : `<input class="k-input kd-q__in" maxlength="200" autocomplete="off" spellcheck="false" aria-label="${i + 1}"${mode === 'read' ? '' : ' disabled'}>`}
+    ${mode === 'read' ? `<div class="kd-q__foot"><button class="k-btn k-btn--sm" type="button" data-check>확인</button><span class="kd-q__res" aria-live="polite"></span></div><div class="kd-q__explain" hidden></div>` : ''}</li>`).join('')}</ol>`;
+}
+
 const listHtml = (d, items) => {
   const tag = d.style === 'ordered' ? 'ol' : 'ul';
   return `<${tag} class="kd-list">${items.map(it => `<li>${d.style === 'checklist' ? `<span class="kd-check ${it.meta?.checked ? 'is-on' : ''}"></span>` : ''}${clean(it.content)}${it.items?.length ? listHtml(d, it.items) : ''}</li>`).join('')}</${tag}>`;
@@ -100,7 +114,7 @@ export function blockHtml(b, { mode = 'read' } = {}) {
     case 'image': return d.url ? `<figure class="kd-fig"><img src="${esc(driveImg(d.url))}" alt="${esc(String(d.caption || '').replace(/<[^>]+>/g, ''))}" loading="lazy">${d.caption ? `<figcaption>${clean(d.caption)}</figcaption>` : ''}</figure>` : '';
     case 'code': return `<div class="k-code kd-code"><pre>${esc(d.code)}</pre></div>`;
     case 'table': return `<div class="kd-table"><table class="k-table">${(d.content || []).map((r, i) => `<tr>${r.map(c => (i === 0 && d.withHeadings) ? `<th>${clean(c)}</th>` : `<td>${clean(c)}</td>`).join('')}</tr>`).join('')}</table></div>`;
-    case 'tool': return `<div class="k-tool kd-tool"><div class="k-tool__head"><span class="k-tag">${esc(TOOLS[d.tool] || d.tool)}</span><span class="k-tool__name">${esc(d.title)}</span></div>${d.desc ? `<p class="k-tool__desc">${clean(d.desc)}</p>` : ''}${mode === 'read' && (['python', 'scratch', 'colab', 'appinventor'].includes(d.tool)) ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="${d.tool}"></div>` : ''}${mode === 'read' && d.tool === 'board' && d.board?.name ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="board" data-href="${esc(boardHref(d.board))}"></div>` : ''}${mode === 'read' && d.tool === 'ailab' && d.lab?.id ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="ailab" data-href="/ailab.html?as=${encodeURIComponent(d.lab.id)}"></div>` : ''}</div>`;
+    case 'tool': return `<div class="k-tool kd-tool"><div class="k-tool__head"><span class="k-tag">${esc(TOOLS[d.tool] || d.tool)}</span><span class="k-tool__name">${esc(d.title)}</span></div>${d.desc ? `<p class="k-tool__desc">${clean(d.desc)}</p>` : ''}${d.tool === 'quiz' ? quizHtml(b, mode) : ''}${mode === 'read' && (['python', 'scratch', 'colab', 'appinventor'].includes(d.tool)) ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="${d.tool}"></div>` : ''}${mode === 'read' && d.tool === 'board' && d.board?.name ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="board" data-href="${esc(boardHref(d.board))}"></div>` : ''}${mode === 'read' && d.tool === 'ailab' && d.lab?.id ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="ailab" data-href="/ailab.html?as=${encodeURIComponent(d.lab.id)}"></div>` : ''}</div>`;
     case 'timer': return mode === 'slide' ? `<div class="kd-timer" data-min="${Number(d.minutes) || 5}"><button class="k-btn kd-timer__btn">${Number(d.minutes) || 5}분 타이머 시작</button><span class="kd-timer__label">${esc(d.label)}</span></div>` : '';
     case 'note': case 'slide': return '';
     default: return '';
