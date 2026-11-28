@@ -232,6 +232,23 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 400 15px/24px 
 .k-tool__name { font: 600 16px/22px var(--font-sans); }
 .k-tool__desc { font: 400 14px/22px var(--font-sans); color: var(--ink-2); margin: 0; }
 .k-tool__foot { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-1); }
+/* 확인 문제(도구 블록 안): 번호 목록, 상자 안 상자 없이 줄로 */
+.k-tool:has(.kd-quiz) { max-width: 560px; }
+.kd-quiz { margin: 0; padding-left: 1.4em; display: grid; gap: var(--space-5); }
+.kd-q { display: grid; gap: var(--space-2); }
+.kd-q__text { font: 500 15px/24px var(--font-sans); color: var(--ink); }
+.kd-q__text p { margin: 0; }
+.kd-q__opts { display: grid; gap: 2px; }
+.kd-q__opt { display: flex; gap: var(--space-2); align-items: baseline; padding: 6px 8px; border-radius: var(--radius-sm); font: 400 15px/22px var(--font-sans); color: var(--ink-2); cursor: pointer; }
+.kd-q__opt:hover { background: var(--surface-2); }
+.kd-q__opt.is-right { color: var(--accent-ink); font-weight: 600; }
+.kd-q__opt.is-wrong { color: var(--danger); text-decoration: line-through; }
+.kd-q__in { max-width: 320px; }
+.kd-q__foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.kd-q__res { font: 500 14px/20px var(--font-sans); color: var(--ink-3); }
+.kd-q__res.is-right { color: var(--accent-ink); }
+.kd-q__res.is-wrong { color: var(--danger); }
+.kd-q__explain { font: 400 14px/22px var(--font-sans); color: var(--ink-2); padding-left: var(--space-3); border-left: 2px solid var(--line-strong); }
 .k-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font: 400 14px/20px var(--font-sans); }
 .k-checks li { display: flex; gap: 10px; align-items: baseline; }
 .k-checks li { align-items: center; }

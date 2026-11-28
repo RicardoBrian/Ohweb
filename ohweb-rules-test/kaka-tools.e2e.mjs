@@ -2,6 +2,7 @@
 //   게시판: 선생님이 반마다 ohdlet 게시판을 고름 → 학생은 우리 반 게시판으로 바로, 비운 반에는 블록이 안 보임.
 //   AI 실험실: 반마다 수업(ai_assignments)을 고름 → 학생은 그 수업으로 바로(다른 수업 모둠에 있어도).
 //   앱 인벤터: .aia 를 올리면 사이트 안 실행기(kaka/aia/run.html)에서 바로 실행·통계 → 제출(scratch_assets 에 MD5.aia), 선생님도 실행해 봄.
+//   확인 문제: 편집기에서 문제·정답·해설 → 학생 차시 화면에서 바로 풀고 [확인](서버 채점, 정답·해설은 미리 안 감) → 다시 열어도 결과, 선생님 학생 작업.
 //   코랩: 학생이 [새 노트북 열기]로 자기 노트북을 만들고 공유 링크를 제출 → work·work_history, 선생님 학생 작업에서 봄.
 import { chromium } from 'playwright-core';
 import { readFileSync } from 'node:fs';
@@ -51,6 +52,8 @@ await env.withSecurityRulesDisabled(async c => {
   await setDoc(doc(db, 'docs/D3'), { kind: 'lesson', blocks: [{ id: 'cb1', type: 'tool', data: { tool: 'colab', title: '첫 노트북', desc: 'print 로 이름을 출력하세요.' } }], tr: {} });
   await setDoc(doc(db, 'course_lessons/L4'), { courseId: 'C1', unitId: 'u1', order: 4, name: '앱 만들기', docId: 'D4', openTo: ['2', '3'], updatedAt: '2027-03-01' });
   await setDoc(doc(db, 'docs/D4'), { kind: 'lesson', blocks: [{ id: 'ai1', type: 'tool', data: { tool: 'appinventor', title: '가위바위보 앱', desc: '버튼 세 개로 만드세요.' } }], tr: {} });
+  await setDoc(doc(db, 'course_lessons/L5'), { courseId: 'C1', unitId: 'u1', order: 5, name: '복습', docId: 'D5', openTo: ['2', '3'], updatedAt: '2027-03-01' });
+  await setDoc(doc(db, 'docs/D5'), { kind: 'lesson', blocks: [{ id: 'qb1', type: 'tool', data: { tool: 'quiz', title: '복습 문제', desc: '' } }], tr: {} });
   await setDoc(doc(db, 'ai_pairs/P1'), { asId: 'AG', members: ['StuA'], name: '연습 모둠' }); // 다른 수업 모둠에 들어 있어도 [열기]한 수업으로
 });
 const signUp = async (email, password) => {
@@ -246,6 +249,60 @@ try {
   ok('선생님 학생 작업: 코드 고쳐 저장(by teacher)', tc?.by === 'teacher', JSON.stringify(tc));
   ok('선생님 학생 작업: 학생 앱을 실행기에서 바로 실행', (await tp.frameLocator('#aed').locator('#phone-screen button').count()) > 0);
   if (SHOT) await tp.locator('#view').screenshot({ path: SHOT + '/aia-teacher.png' });
+
+  // ── 확인 문제 ──
+  await tp.goto('http://localhost:8098/k/lesson.html?id=L5');
+  await tp.waitForSelector('.kb-quiz', { timeout: 20000 });
+  await tp.click('.kb-quiz button:has-text("+ 문제")');
+  const q1 = tp.locator('.kb-q').nth(0);
+  await q1.locator('input[placeholder="문제"]').fill('2 + 3 < 6 은 참일까?');
+  await q1.locator('input[placeholder="보기 1"]').fill('참'); await q1.locator('input[placeholder="보기 2"]').fill('거짓'); await q1.locator('input[placeholder="보기 3"]').fill('모름');
+  await q1.locator('input[type=radio]').nth(0).check();
+  await q1.locator('input[placeholder^="해설"]').fill('5 < 6 이므로 참');
+  await tp.click('.kb-quiz button:has-text("+ 문제")');
+  const q2 = tp.locator('.kb-q').nth(1);
+  await q2.locator('select').selectOption('sa');
+  await q2.locator('input[placeholder="문제"]').fill('우리나라 수도는?');
+  await q2.locator('input[placeholder^="정답"]').fill('서울|서울시');
+  await q2.locator('input[placeholder="문제"]').press('Enter'); // Editor.js 가 새 블록을 만들지 않아야
+  const d5 = await until(async () => { const x = await read('docs/D5'); const qs = x?.blocks?.[0]?.data?.questions; return qs?.length === 2 && qs[1].answer === '서울|서울시' && x; }, 15000);
+  const qs5 = d5?.blocks?.[0]?.data?.questions || [];
+  ok('편집기: 객관식(보기 3·정답 1번·해설)·단답형(정답 둘) 저장, 글은 HTML로, 빈 보기 빠짐', qs5[0]?.q === '2 + 3 &lt; 6 은 참일까?' && JSON.stringify(qs5[0].options) === '["참","거짓","모름"]' && qs5[0].answer === 0 && qs5[1].type === 'sa' && d5.blocks.length === 1, JSON.stringify(d5?.blocks));
+  if (SHOT) await tp.locator('.kb-tool').screenshot({ path: SHOT + '/quiz-editor.png' });
+  const [Q1, Q2] = qs5.map(x => x.id);
+  await env.withSecurityRulesDisabled(async c => { const { updateDoc } = await import('firebase/firestore'); await updateDoc(doc(c.firestore(), 'docs/D5'), { 'tr.en.qb1': { src: 'x', data: { tool: 'quiz', title: 'Review', desc: '', questions: [{ id: Q1, type: 'mc', q: 'Is 2 + 3 &lt; 6 true?', options: ['True', 'False', 'Not sure'], explain: 'Because 5 &lt; 6' }, { id: Q2, type: 'sa', q: 'Capital?', explain: '' }] } } }); });
+  const qd = await call('StuA', { action: 'doc', lessonId: 'L5' });
+  ok('서버: 학생 문서에는 정답·해설 없음(번역본도)', !JSON.stringify(qd.doc).includes('서울시') && !JSON.stringify(qd.doc).includes('answer') && !JSON.stringify(qd.doc).includes('5 &lt; 6 이므로') && !JSON.stringify(qd.doc.tr).includes('Because') && qd.doc.blocks[0].data.questions.length === 2, JSON.stringify(qd.doc));
+  await sp.goto('http://localhost:8099/k/#lesson=L5');
+  await sp.waitForSelector('.kd-q [data-check]', { timeout: 15000 });
+  const li1 = sp.locator('.kd-q').nth(0), li2 = sp.locator('.kd-q').nth(1);
+  await li1.locator('[data-check]').click();
+  ok('학생: 고르지 않고 확인 → 고르라는 말', /답을 고르거나/.test(await li1.locator('.kd-q__res').textContent()));
+  await li1.locator('input[value="1"]').check(); await li1.locator('[data-check]').click();
+  await until(async () => /틀렸습니다/.test(await li1.locator('.kd-q__res').textContent()), 10000);
+  ok('학생: 틀리면 틀렸습니다 · 정답 보기 · 해설', /틀렸습니다 · 1번째 · 정답: 참/.test(await li1.locator('.kd-q__res').textContent()) && /이므로 참/.test(await li1.locator('.kd-q__explain').textContent()), await li1.locator('.kd-q__res').textContent());
+  await li1.locator('input[value="0"]').check(); await li1.locator('[data-check]').click();
+  await until(async () => /맞았습니다/.test(await li1.locator('.kd-q__res').textContent()), 10000);
+  ok('학생: 다시 풀어 맞으면 맞았습니다 · 2번째', /맞았습니다 · 2번째/.test(await li1.locator('.kd-q__res').textContent()));
+  await li2.locator('input').fill(' 서울 시 '); await li2.locator('input').press('Enter');
+  await until(async () => /맞았습니다/.test(await li2.locator('.kd-q__res').textContent()), 10000);
+  ok('학생: 단답형은 띄어쓰기 무시하고 정답 여러 개 중 하나면 맞음(Enter 로 확인)', /맞았습니다/.test(await li2.locator('.kd-q__res').textContent()));
+  if (SHOT) await sp.locator('.kd-tool').screenshot({ path: SHOT + '/quiz-student.png' });
+  const qw = await read('work/StuA_L5_qb1');
+  ok('서버: work 에 문제별 답·맞음·시도·처음 맞음, 2/2', qw?.tool === 'quiz' && qw.right === 2 && qw.total === 2 && qw.answers[Q1].tries === 2 && qw.answers[Q1].firstCorrect === false && qw.answers[Q2].correct === true, JSON.stringify(qw));
+  await sp.reload(); await sp.waitForSelector('.kd-q__res.is-right', { timeout: 15000 });
+  ok('학생: 다시 열어도 고른 답·결과·해설이 남음', (await sp.locator('.kd-q').nth(0).locator('input[value="0"]').isChecked()) && /맞았습니다 · 2번째/.test(await sp.locator('.kd-q__res').nth(0).textContent()) && /이므로 참/.test(await sp.locator('.kd-q__explain').nth(0).textContent()));
+  const en = await call('StuB', { action: 'quiz-check', lessonId: 'L5', blockId: 'qb1', qid: Q1, value: 0, lang: 'en' });
+  const badq = await call('StuB', { action: 'quiz-check', lessonId: 'L5', blockId: 'qb1', qid: Q1, value: 7 });
+  ok('서버: 영어로 풀면 영어 해설, 없는 보기는 400', en.correct === true && en.explain === 'Because 5 &lt; 6' && en.answer === 0 && badq.error, JSON.stringify(en));
+  await tp.goto('http://localhost:8098/k/work.html?lesson=L5');
+  await tp.waitForSelector('[data-stu="StuA"]', { timeout: 20000 });
+  ok('선생님 학생 작업: 2/2 맞음', /2\/2 맞음/.test(await tp.textContent('[data-stu="StuA"]')));
+  await tp.click('[data-stu="StuA"]');
+  await tp.waitForSelector('.qz-view', { timeout: 10000 });
+  const qv = await tp.textContent('#view');
+  ok('선생님 학생 작업: 문제마다 학생 답·맞음·시도·정답, 처음엔 틀림 표시', /처음에 맞힌 것 1개/.test(qv) && /맞음 · 1\. 참 · 2번 시도 \(처음엔 틀림\)/.test(qv) && /정답: 서울\|서울시/.test(qv), qv);
+  if (SHOT) await tp.locator('#view').screenshot({ path: SHOT + '/quiz-teacher.png' });
 
   ok('화면 오류 없음', errors.length === 0, errors.join(' | '));
 } catch (e) { fails++; console.log('❌ 진행 중 오류 — ' + e.message.split('\n')[0]); }
