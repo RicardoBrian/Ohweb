@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <script src="/vibe/shared/demo.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>현황판 · kaká</title>
+<link rel="icon" href="https://kakainfo.com/kaka/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://kakainfo.com/kaka/kaka.css?v=1128">
+<link rel="stylesheet" href="k.css?v=1128">
+<style>
+  .k-page { max-width: 1240px; }
+  .bar { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-bottom: var(--space-5); }
+  .bar .k-btn[aria-pressed="true"] { background: var(--surface-2); border-color: var(--line-strong); }
+  .sum { font: 400 14px/20px var(--font-sans); color: var(--ink-2); margin: 0 0 var(--space-4); }
+  .grid { border-collapse: collapse; font: 400 15px/20px var(--font-sans); }
+  .grid th, .grid td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .grid thead th { font: 500 13px/18px var(--font-sans); color: var(--ink-2); vertical-align: bottom; }
+  .grid thead th .tally { display: block; font-weight: 400; color: var(--ink-3); margin-top: 2px; }
+  .grid td.no { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .grid td.st { text-align: center; }
+  .grid th.tool { text-align: center; max-width: 160px; white-space: normal; }
+  .grid td.st a { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; border-radius: var(--radius-sm); text-decoration: none; color: var(--ink-3); }
+  .grid td.st a:hover { background: var(--surface-2); }
+  .grid td.st a:focus-visible { outline: 2px solid var(--focus); }
+  .doing-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--warn); box-sizing: border-box; }
+  .doing-dot.is-live { background: var(--warn); }
+  .grid tr.all-done td:not(.st) { color: var(--ink-2); }
+  .legend { display: flex; flex-wrap: wrap; gap: var(--space-4); margin: var(--space-4) 0 0; font: 400 13px/20px var(--font-sans); color: var(--ink-3); align-items: center; }
+  .legend span { display: inline-flex; gap: 6px; align-items: center; }
+  .grid-wrap { overflow-x: auto; }
+</style>
+</head>
+<body>
+<div class="sk-head" aria-hidden="true"><span class="sk" style="width:92px;height:22px"></span><span class="sk" style="width:96px;height:16px"></span></div>
+<main class="k-page" aria-busy="true"><div class="k-page__head"><span class="sk" style="width:150px;height:14px"></span><span class="sk" style="width:240px;height:30px;margin-top:6px"></span></div><div class="sk-list"><div class="sk-item"><span class="sk" style="height:16px"></span></div><div class="sk-item"><span class="sk" style="height:16px"></span></div><div class="sk-item"><span class="sk" style="height:16px"></span></div></div></main>
+<script type="module">
+// 현황판: 이 차시를 공개한 반 학생이 도구 블록마다 어디까지 했는지(끝 · 하는 중 · 안 들어옴). 학생 작업(work)을 실시간으로 듣는다.
+// 판정은 학생 화면·서버와 같은 kaka/progress.js. 게시판·AI 실험실은 kaká 에 결과가 없어 세지 않는다.
+import { $, esc, nv, header, requireAdmin, loadLessons, orderLessons, courseLabel, classLabel, db, doc, getDoc, getDocs, collection, query, where } from './k.js?v=1128';
+import { onSnapshot } from '/vibe/shared/fake-firebase/firebase-firestore.js';
+import { fsDecode } from 'https://kakainfo.com/kaka/render.js?v=1128';
+import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1128';
+import { TRACKED, workState } from 'https://kakainfo.com/kaka/progress.js?v=1128';
+
+await requireAdmin();
+const q = new URLSearchParams(location.search), lessonId = q.get('lesson');
+const lSnap = lessonId && await getDoc(doc(db, 'course_lessons', lessonId));
+const stop = m => { document.body.innerHTML = header('course') + `<main class="k-page"><div class="k-callout k-callout--warn"><span class="k-callout__label">${m}</span></div></main>`; return new Promise(() => {}); };
+if (!lSnap?.exists()) await stop('차시를 찾지 못했습니다');
+const lesson = { id: lessonId, ...lSnap.data() };
+const course = { id: lesson.courseId, ...(await getDoc(doc(db, 'courses', lesson.courseId))).data() };
+const no = orderLessons(course, await loadLessons(course.id)).find(l => l.id === lessonId)?.no;
+const d = lesson.docId ? fsDecode((await getDoc(doc(db, 'docs', lesson.docId))).data() || {}) : {};
+const TOOL_KO = { python: '파이썬', scratch: '스크래치', colab: '코랩', appinventor: '앱 인벤터', quiz: '확인 문제' };
+const tools = (d.blocks || []).filter(b => b.type === 'tool' && TRACKED.includes(b.data?.tool));
+
+const opened = (lesson.openTo || []).map(nv);
+const classes = (course.classes || []).map(nv).filter(c => !opened.length || opened.includes(c));
+const stu = (await getDocs(query(collection(db, 'students'), where('schoolName', '==', course.schoolName || ''))))
+  .docs.map(s => ({ id: s.id, ...s.data() }))
+  .filter(s => !s.isMaster && nv(s.grade) === nv(course.grade) && classes.includes(nv(s.class)))
+  .sort((a, b) => (Number(nv(a.class)) - Number(nv(b.class))) || (Number(a.number) - Number(b.number)));
+const stuNo = s => `${nv(s.class)}${String(s.number || '').padStart(2, '0')}`;
+let cls = classes.includes(nv(q.get('cls'))) ? nv(q.get('cls')) : classes[0] || 'all', works = {};
+
+document.body.innerHTML = header('course') + `<main class="k-page">
+  <div class="k-page__head"><span class="k-page__eyebrow"><a href="course.html?id=${course.id}" style="color:inherit">${esc(courseLabel(course))}</a> · <a href="lesson.html?id=${lessonId}" style="color:inherit">${no}차시 ${esc(lesson.name)}</a></span>
+    <h1 class="t-display">현황판</h1></div>
+  <div id="body"></div></main>`;
+if (!tools.length) {
+  $('#body').innerHTML = `<div class="k-callout" style="max-width:560px"><span class="k-callout__label">이 차시에는 셀 수 있는 도구 블록이 없습니다</span><span>파이썬·스크래치·확인 문제·코랩·앱 인벤터 블록이 있으면 학생마다 어디까지 했는지 보입니다. 게시판·AI 실험실은 세지 않습니다.</span></div>`;
+  await new Promise(() => {});
+}
+
+const LIVE_MS = 2 * 60000; // 2분 안에 저장한 학생은 '지금 하는 중'
+const when = iso => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? '방금' : m < 60 ? `${m}분 전` : new Date(iso).toLocaleTimeString('ko', { hour: '2-digit', minute: '2-digit' }); };
+const mark = (st, w) => st === 'done' ? '<span class="k-done" aria-hidden="true"></span>'
+  : st === 'doing' ? `<span class="doing-dot${Date.now() - Date.parse(w.updatedAt) < LIVE_MS ? ' is-live' : ''}" aria-hidden="true"></span>` : '<span aria-hidden="true">·</span>';
+const LABEL = { done: '끝', doing: '하는 중', none: '안 들어옴' };
+const detail = (t, w) => !w ? '' : t.data.tool === 'quiz' ? ` · ${w.right || 0}/${w.total || 0} 맞음` : t.data.tool === 'python' ? ` · 실행 ${w.runs || 0}번` : t.data.tool === 'scratch' ? ` · 블록 ${w.blocks || 0}개` : '';
+
+function paint() {
+  // 마스터(확인용) 계정은 명단에 없지만 작업이 있으면 맨 아래에
+  const extra = [...new Map(Object.values(works).filter(w => !stu.some(s => s.id === w.studentId) && (cls === 'all' || nv(w.class) === cls)).map(w => [w.studentId, { id: w.studentId, class: w.class, number: w.number, name: '확인용 계정', extra: true }])).values()];
+  const shown = [...stu.filter(s => cls === 'all' || nv(s.class) === cls), ...extra];
+  const st = (s, t) => workState(works[`${s.id}_${t.id}`]);
+  const tally = t => { const c = { done: 0, doing: 0, none: 0 }; shown.filter(s => !s.extra).forEach(s => c[st(s, t)]++); return c; };
+  const allDone = shown.filter(s => tools.every(t => st(s, t) === 'done')).length;
+  $('#body').innerHTML = `<div class="bar">${classes.length > 1 ? ['all', ...classes].map(c => `<button class="k-btn k-btn--sm" data-cls="${c}" aria-pressed="${c === cls}">${c === 'all' ? '모든 반' : classLabel(c)}</button>`).join('') : `<span class="k-tag">${classLabel(classes[0] || '')}</span>`}
+      <a class="k-ibtn" href="work.html?lesson=${lessonId}" aria-label="학생 작업" data-tip="학생 작업">${icon('users')}</a></div>
+    <p class="sum">${shown.length - extra.length}명 중 ${allDone - extra.filter(s => tools.every(t => st(s, t) === 'done')).length}명이 다 끝냄 · 학생이 저장하면 바로 바뀝니다</p>
+    <div class="grid-wrap"><table class="grid"><thead><tr><th>번호</th><th>이름</th>${tools.map(t => { const c = tally(t); return `<th class="tool">${esc(t.data.title || TOOL_KO[t.data.tool])}<span class="tally">끝 ${c.done} · 하는 중 ${c.doing} · 안 들어옴 ${c.none}</span></th>`; }).join('')}</tr></thead>
+      <tbody>${shown.map(s => `<tr class="${tools.every(t => st(s, t) === 'done') ? 'all-done' : ''}" data-stu="${esc(s.id)}"><td class="no">${esc(stuNo(s))}</td><td>${esc(s.name || '')}</td>${tools.map(t => { const w = works[`${s.id}_${t.id}`], x = st(s, t);
+        const tip = `${LABEL[x]}${detail(t, w)}${w ? ' · ' + when(w.updatedAt) : ''}`;
+        return `<td class="st" data-state="${x}"><a href="work.html?lesson=${lessonId}&block=${encodeURIComponent(t.id)}&stu=${encodeURIComponent(s.id)}" aria-label="${esc(`${s.name || ''} ${t.data.title || TOOL_KO[t.data.tool]}: ${tip}`)}" data-tip="${esc(tip)}">${mark(x, w)}</a></td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
+    ${!shown.length ? '<p class="k-hint">이 반 학생이 없습니다.</p>' : ''}
+    <p class="legend"><span><span class="k-done"></span>끝</span><span><span class="doing-dot is-live"></span>지금 하는 중(2분 안)</span><span><span class="doing-dot"></span>하는 중</span><span>· 안 들어옴</span>
+      <span>끝 = 파이썬 한 번 이상 실행 · 스크래치 블록 저장 · 확인 문제 다 맞힘 · 코랩·앱 인벤터 제출</span></p>`;
+}
+// 차시의 학생 작업 전부(블록 여러 개) 한 번에 듣기
+onSnapshot(query(collection(db, 'work'), where('lessonId', '==', lessonId)), snap => {
+  works = {}; snap.docs.forEach(x => { const w = x.data(); works[`${w.studentId}_${w.blockId}`] = w; });
+  paint();
+}, e => { $('#body').innerHTML = `<p class="k-hint">학생 작업을 불러오지 못했습니다: ${esc(e.code || e.message)}</p>`; });
+setInterval(paint, 60000); // '지금 하는 중' 표시가 시간이 지나면 꺼지게
+document.addEventListener('click', e => { const b = e.target.closest('[data-cls]'); if (b) { cls = b.dataset.cls; paint(); } });
+</script>
+</body>
+</html>
