@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>코랩 · kaká</title>
+<link rel="icon" href="/kaka/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/kaka/kaka.css?v=1128">
+<style>
+  .k-header { position: sticky; top: 0; z-index: 10; }
+  .back { font: 500 15px/20px var(--font-sans); color: var(--ink-2); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .back:hover { color: var(--ink); }
+  .page { max-width: 640px; padding: var(--space-6) var(--space-5) var(--space-7); box-sizing: border-box; }
+  .page h1 { margin: 4px 0 var(--space-3); }
+  .page .k-tool__desc { margin: 0 0 var(--space-5); }
+  .steps { margin: 0 0 var(--space-5); padding-left: 1.4em; display: grid; gap: var(--space-2); font: 400 15px/24px var(--font-sans); color: var(--ink-2); }
+  .steps strong { color: var(--ink); font-weight: 600; }
+  .open { margin: 0 0 var(--space-6); }
+  .submit { display: flex; gap: var(--space-2); max-width: 560px; }
+  .submit .k-input { flex: 1; min-width: 0; }
+  .msg { margin: var(--space-2) 0 0; font: 400 14px/20px var(--font-sans); color: var(--ink-3); }
+  .msg.is-err { color: var(--danger); }
+  .mine { margin: var(--space-5) 0 0; font: 400 15px/24px var(--font-sans); }
+  .mine a { word-break: break-all; }
+  .hist { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: 2px; font: 400 14px/20px var(--font-sans); color: var(--ink-2); }
+  .hist a { word-break: break-all; color: var(--ink-3); }
+  @media (max-width: 860px) { .page { padding: var(--space-5) var(--space-4) var(--space-7); } .k-header { gap: var(--space-3); padding: 0 var(--space-4); } }
+</style>
+</head>
+<body>
+<div class="sk-head" aria-hidden="true"><span class="sk" style="width:92px;height:22px"></span><span class="sk" style="width:160px;height:16px"></span></div>
+<main class="page" aria-busy="true"><span class="sk" style="width:120px;height:14px"></span><span class="sk" style="display:block;width:220px;height:28px;margin:10px 0 18px"></span><span class="sk sk-line" style="width:90%"></span><span class="sk sk-line" style="width:70%"></span></main>
+<script type="module">
+import { LOGO_SVG } from '/kaka/logo.js?v=1128';
+import { clean } from '/kaka/render.js?v=1128';
+import { session, api, getLang, esc, nameIn, stuNo } from '/k/stu.js?v=1128';
+
+const T = {
+  ko: { open: '새 노트북 열기', steps: ['<strong>새 노트북 열기</strong>를 누르면 내 구글 계정에 새 코랩 노트북이 생깁니다.', '노트북 이름을 바꾸고 과제를 합니다.', '오른쪽 위 <strong>공유</strong> → 일반 액세스를 <strong>링크가 있는 모든 사용자</strong>로 바꾸고 <strong>링크 복사</strong>.', '복사한 링크를 아래에 붙여 넣고 <strong>제출</strong>.'], ph: '코랩 공유 링크 붙여 넣기', submit: '제출', resubmit: '다시 제출', sending: '제출 중…', done: '제출했습니다.', bad: '코랩 노트북 공유 링크가 아닙니다. 공유 → 링크 복사로 받은 주소를 붙여 넣으세요.', fail: '제출하지 못했습니다 — 인터넷을 확인하세요', mine: '내가 낸 노트북', none: '아직 제출하지 않았습니다.', hist: '제출 기록', closed: '열 수 없는 활동입니다.', loadFail: '불러오지 못했습니다. 새로고침하세요.' },
+  zh: { open: '新建笔记本', steps: ['点击<strong>新建笔记本</strong>，会在你的谷歌账号里创建一个新的 Colab 笔记本。', '修改笔记本名称并完成作业。', '右上角<strong>共享</strong> → 常规访问权限改为<strong>知道链接的任何人</strong>，然后<strong>复制链接</strong>。', '把复制的链接粘贴到下面并点击<strong>提交</strong>。'], ph: '粘贴 Colab 共享链接', submit: '提交', resubmit: '重新提交', sending: '提交中…', done: '已提交。', bad: '这不是 Colab 笔记本的共享链接。请粘贴通过 共享 → 复制链接 得到的地址。', fail: '提交失败 — 请检查网络', mine: '我提交的笔记本', none: '还没有提交。', hist: '提交记录', closed: '无法打开这个活动。', loadFail: '加载失败。请刷新页面。' },
+  ru: { open: 'Новый блокнот', steps: ['Нажмите <strong>Новый блокнот</strong> — в вашем Google-аккаунте появится новый блокнот Colab.', 'Переименуйте блокнот и выполните задание.', 'Справа вверху <strong>Поделиться</strong> → общий доступ: <strong>все, у кого есть ссылка</strong> → <strong>Копировать ссылку</strong>.', 'Вставьте ссылку ниже и нажмите <strong>Отправить</strong>.'], ph: 'Вставьте ссылку на Colab', submit: 'Отправить', resubmit: 'Отправить снова', sending: 'Отправка…', done: 'Отправлено.', bad: 'Это не ссылка на блокнот Colab. Вставьте адрес из «Поделиться → Копировать ссылку».', fail: 'Не удалось отправить — проверьте интернет', mine: 'Мой блокнот', none: 'Пока не отправлено.', hist: 'История', closed: 'Это задание нельзя открыть.', loadFail: 'Не удалось загрузить. Обновите страницу.' },
+  en: { open: 'Open a new notebook', steps: ['Press <strong>Open a new notebook</strong> to create a new Colab notebook in your Google account.', 'Rename the notebook and do the task.', 'Top right <strong>Share</strong> → set General access to <strong>Anyone with the link</strong> → <strong>Copy link</strong>.', 'Paste the link below and press <strong>Submit</strong>.'], ph: 'Paste the Colab share link', submit: 'Submit', resubmit: 'Submit again', sending: 'Submitting…', done: 'Submitted.', bad: 'That is not a Colab notebook share link. Paste the address from Share → Copy link.', fail: 'Could not submit — check the internet', mine: 'My notebook', none: 'Not submitted yet.', hist: 'Submissions', closed: 'This activity cannot be opened.', loadFail: 'Could not load. Please refresh.' },
+};
+const lang = getLang(T), t = T[lang];
+const q = new URLSearchParams(location.search), lessonId = q.get('lesson'), blockId = q.get('block');
+const $ = s => document.querySelector(s);
+const when = iso => { const d = new Date(iso); const same = d.toDateString() === new Date().toDateString(); return d.toLocaleString(lang === 'zh' ? 'zh-CN' : lang, same ? { hour: '2-digit', minute: '2-digit' } : { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+const back = `/k/#lesson=${encodeURIComponent(lessonId || '')}`;
+const fail = m => { document.body.innerHTML = `<main class="page"><div class="k-callout" style="max-width:560px"><span class="k-callout__label">${esc(m)}</span><a href="${back}">←</a></div></main>`; };
+// 서버와 같은 규칙: 코랩 노트북(colab…/drive/…) 또는 드라이브 파일(drive…/file/d/…) 공유 링크만
+const COLAB_RE = /^https:\/\/(colab\.research\.google\.com\/drive\/[\w-]{10,}|drive\.google\.com\/file\/d\/[\w-]{10,})[^\s<>"']{0,300}$/;
+
+const d = await api('colab-open', { lessonId, blockId }).catch(() => ({ error: 1 }));
+if (d.error) { fail(d.closed ? t.closed : t.loadFail); await new Promise(() => {}); }
+const bd = { ...d.block.data, ...(lang !== 'ko' ? d.block.tr?.[lang] || {} : {}) };
+const lessonName = `${nameIn(d.lesson, lang)}`;
+document.title = `${bd.title || lessonName} · kaká`;
+document.documentElement.lang = lang;
+
+document.body.innerHTML = `<header class="k-header"><a class="k-logo" href="/k/" aria-label="kaká">${LOGO_SVG}</a>
+  <a class="back" href="${back}">← ${esc(lessonName)}</a>
+  <div class="k-header__end"><span class="k-avatar" style="width:auto;min-width:32px;padding:0 10px;border-radius:999px">${esc(stuNo(session))}</span></div></header>
+<main class="page"><span class="k-page__eyebrow">${esc(nameIn(d.course, lang))}</span>
+  <h1 class="t-title">${esc(bd.title || lessonName)}</h1>
+  ${bd.desc ? `<div class="k-tool__desc">${clean(bd.desc)}</div>` : ''}
+  <ol class="steps">${t.steps.map(s => `<li>${s}</li>`).join('')}</ol>
+  <p class="open"><a class="k-btn k-btn--primary" style="text-decoration:none" id="open" href="https://colab.research.google.com/#create=true" target="_blank" rel="noopener">${esc(t.open)} ↗</a></p>
+  <form class="submit" id="form"><input class="k-input" id="url" type="url" inputmode="url" autocomplete="off" spellcheck="false" maxlength="500" placeholder="${esc(t.ph)}" aria-label="${esc(t.ph)}"><button class="k-btn" id="send" type="submit"></button></form>
+  <p class="msg" id="msg" aria-live="polite"></p>
+  <div class="mine" id="mine"></div></main>`;
+
+let work = d.work, history = d.history || [];
+function paint() {
+  $('#send').textContent = work ? t.resubmit : t.submit;
+  $('#mine').innerHTML = work
+    ? `<span class="k-label">${esc(t.mine)}</span><p style="margin:4px 0 0"><a href="${esc(work.url)}" target="_blank" rel="noopener">${esc(work.url)}</a> <span class="k-muted">· ${esc(when(work.submittedAt))}</span></p>
+       ${history.length > 1 ? `<span class="k-label" style="display:block;margin-top:var(--space-5)">${esc(t.hist)}</span><ul class="hist">${history.map(h => `<li>${esc(when(h.at))} · <a href="${esc(h.url)}" target="_blank" rel="noopener">${esc(h.url)}</a></li>`).join('')}</ul>` : ''}`
+    : `<p class="k-hint" style="margin:0">${esc(t.none)}</p>`;
+}
+paint();
+const msg = (s, err) => { $('#msg').textContent = s; $('#msg').classList.toggle('is-err', !!err); };
+$('#form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const url = $('#url').value.trim();
+  if (!COLAB_RE.test(url)) return msg(t.bad, true);
+  $('#send').disabled = true; msg(t.sending);
+  try {
+    const r = await api('colab-submit', { lessonId, blockId, url });
+    if (r.error) throw Object.assign(new Error(r.error), { bad: r.badUrl });
+    work = { url, submittedAt: r.submittedAt }; history = r.history; $('#url').value = ''; paint(); msg(t.done);
+  } catch (err) { if (!/logout|relogin/.test(err.message)) msg(err.bad ? t.bad : t.fail, true); }
+  $('#send').disabled = false;
+});
+</script>
+</body>
+</html>

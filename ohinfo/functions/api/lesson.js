@@ -8,6 +8,7 @@
  *   doc   — 차시 하나의 문서. 발표자 메모 블록은 빼고 보낸다.
  *   work-open / work-save / work-version — 차시 안 도구 블록(지금은 파이썬)의 학생 작업.
  *     work/{학생ID_차시ID_블록ID} 에 마지막 코드, work_history 에 저장 이력(선생님이 본다).
+ *   colab-open / colab-submit — 코랩 도구 블록. 학생이 만든 노트북 공유 링크를 제출(work·work_history 에 url).
  *   scratch-open / scratch-load / scratch-save / scratch-asset — 스크래치 도구 블록. 작품은 Firestore
  *     scratch_projects(project.json) + scratch_assets(그림·소리, MD5 이름으로 한 벌만) — lib/scratch-store.js
  * 마스터 계정(isMaster)은 선생님 확인용이라 학교·반과 공개 여부를 따지지 않는다.
@@ -207,6 +208,28 @@ async function actionScratch(db, student, studentId, body) {
   return json({ updatedAt: at, history });
 }
 
+// ── 학생 작업(코랩): 학생이 자기 구글 계정에서 만든 노트북의 공유 링크를 제출한다 ──
+const COLAB_RE = /^https:\/\/(colab\.research\.google\.com\/drive\/[\w-]{10,}|drive\.google\.com\/file\/d\/[\w-]{10,})[^\s<>"']{0,300}$/;
+async function actionColab(db, student, studentId, body) {
+  const { action, lessonId, blockId } = body;
+  const t = await openTool(db, student, lessonId, blockId, 'colab');
+  if (!t) return json(CLOSED);
+  const workId = `${studentId}_${lessonId}_${blockId}`;
+  const hist = async () => (await db.queryEq('work_history', { workId })).sort((a, b) => String(b.at).localeCompare(String(a.at))).map(x => ({ id: x.id, at: x.at, url: x.url }));
+  if (action === 'colab-open') {
+    const w = await db.get(`work/${workId}`);
+    return json({ course: pickCourse(t.course), lesson: pickLesson({ ...t.lesson, no: t.no }), block: t.block,
+      work: w ? { url: w.url, submittedAt: w.updatedAt } : null, history: w ? await hist() : [] });
+  }
+  const url = String(body.url || '').trim();
+  if (!COLAB_RE.test(url)) return json({ error: '코랩 노트북 공유 링크가 아닙니다.', badUrl: true }, 400);
+  const at = new Date().toISOString(), w = await db.get(`work/${workId}`);
+  await db.add('work_history', { workId, studentId, lessonId, blockId, tool: 'colab', url, at, reason: 'submit' });
+  await db.set(`work/${workId}`, { studentId, schoolName: student.schoolName || '', grade: normGC(student.grade), class: normGC(student.class),
+    number: Number(student.number) || 0, courseId: t.course.id, lessonId, blockId, tool: 'colab', url, updatedAt: at, createdAt: w?.createdAt || at, saves: (Number(w?.saves) || 0) + 1 });
+  return json({ submittedAt: at, history: await hist() });
+}
+
 async function handle(request, env) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204 });
   if (request.method !== 'POST') return json({ error: 'Method Not Allowed' }, 405);
@@ -214,7 +237,7 @@ async function handle(request, env) {
   try { body = await request.json(); } catch { return json({ error: 'invalid JSON body' }, 400); }
   const { action, idToken, studentDocId, lessonId } = body || {};
   if (!idToken || !isSafeId(studentDocId)) return json({ error: '요청 정보가 부족합니다.' }, 400);
-  if (!['today', 'doc', 'work-open', 'work-save', 'work-version', 'scratch-open', 'scratch-load', 'scratch-save', 'scratch-asset'].includes(action)) return json({ error: '알 수 없는 요청입니다.' }, 400);
+  if (!['today', 'doc', 'work-open', 'work-save', 'work-version', 'scratch-open', 'scratch-load', 'scratch-save', 'scratch-asset', 'colab-open', 'colab-submit'].includes(action)) return json({ error: '알 수 없는 요청입니다.' }, 400);
   try { await verifyStudent(idToken, studentDocId, env); } catch (e) { return json({ error: e.message, relogin: true }, 403); }
   try {
     const db = await openDb(env, 'lesson');
@@ -224,6 +247,7 @@ async function handle(request, env) {
     if (action === 'today') return await actionToday(db, student);
     if (action === 'doc') return await actionDoc(db, student, lessonId);
     if (action.startsWith('scratch-')) return await actionScratch(db, student, studentDocId, body);
+    if (action.startsWith('colab-')) return await actionColab(db, student, studentDocId, body);
     return await actionWork(db, student, studentDocId, body);
   } catch (e) {
     console.error('lesson:', action, e);
