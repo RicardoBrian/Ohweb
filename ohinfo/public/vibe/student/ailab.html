@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="student-sky.css">
   <link rel="stylesheet" href="ai-themes.css?v=202611110001">
+  <link rel="stylesheet" href="/kaka/kaka.css?v=1128">
   <style>
     *, *::before, *::after { box-sizing: border-box; }
     body { margin: 0; background: var(--bg); background-attachment: fixed; line-height: 1.55; color: var(--text); font-family: var(--font); }
@@ -398,14 +399,17 @@
     .stars.nudge { border-radius: 12px; }
     @media (prefers-reduced-motion: reduce) { .nudge { animation: none; outline: 3px solid rgba(255, 140, 0, .8); outline-offset: 2px; } }
   </style>
+  <link rel="stylesheet" href="ailab-kaka.css?v=1129">
 </head>
-<body class="ui-sky">
-<nav class="nav">
-  <a class="nav-brand" href="home.html"><img src="logo.png" alt="kakainfo"><span class="nav-brand-title" id="navTitle">AI 실험실</span></a>
+<body class="ui-sky kaka">
+<header class="k-header">
+  <a class="k-logo" id="kLogo" href="home.html" aria-label="kakainfo"></a>
+  <a class="back" id="backLesson" href="/k/" hidden>← <span id="backName">차시</span></a><span class="sep" id="backSep" hidden>·</span>
+  <span class="lab-title" id="navTitle">AI 실험실</span>
   <div class="nav-right">
     <span class="nav-name" id="navName"></span>
     <div class="lang">
-      <button class="icon-round" id="langBtn" title="Language" aria-label="Language"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><ellipse cx="12" cy="12" rx="3.6" ry="8.5" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="3.5" y1="12" x2="20.5" y2="12" stroke="currentColor" stroke-width="1.5"/></svg></button>
+      <button class="icon-round" id="langBtn" title="Language" aria-label="Language"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/></svg></button>
       <div class="lang-dd hidden" id="langDD">
         <button class="lang-item" data-lang="ko">한국어</button>
         <button class="lang-item" data-lang="zh">中文</button>
@@ -413,13 +417,31 @@
         <button class="lang-item" data-lang="en">English</button>
       </div>
     </div>
-    <button class="dark-toggle" id="darkBtn" title="Dark mode" aria-label="Dark mode"></button>
-    <button class="icon-round" id="logoutBtn" title="Logout" aria-label="Logout">⎋</button>
+    <button class="icon-round" id="darkBtn" title="Dark mode" aria-label="Dark mode"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
+    <button class="icon-round" id="logoutBtn" title="Logout" aria-label="Logout"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg></button>
   </div>
-</nav>
+</header>
 <main class="wrap" id="main"></main>
 <div id="toasts" aria-live="polite"></div>
 <input type="file" id="filePick" accept="image/*" multiple hidden>
+<script type="module">
+// kaká 머리글: 로고, 차시에서 들어왔으면(?from=차시ID) "← 차시 이름", 어두운 모드 단추를 kaká 색(html data-theme)과 맞춤
+import { LOGO_SVG } from '/kaka/logo.js?v=1128';
+document.getElementById('kLogo').innerHTML = LOGO_SVG;
+const html = document.documentElement;
+const syncDark = () => { if (document.body.classList.contains('dark')) html.dataset.theme = 'dark'; else if (localStorage.getItem('dark') === '0') html.dataset.theme = 'light'; else delete html.dataset.theme; };
+new MutationObserver(syncDark).observe(document.body, { attributes: true, attributeFilter: ['class'] }); syncDark();
+const from = new URLSearchParams(location.search).get('from');
+if (from && /^[A-Za-z0-9_-]{1,128}$/.test(from)) {
+  const back = document.getElementById('backLesson');
+  back.href = '/k/#lesson=' + encodeURIComponent(from); back.hidden = false; document.getElementById('kLogo').href = '/k/'; document.getElementById('backSep').hidden = false;
+  import('/k/stu.js?v=1128').then(async ({ api, nameIn, getLang }) => {
+    const d = await api('doc', { lessonId: from });
+    const lang = getLang({ ko: 1, zh: 1, ru: 1, en: 1 });
+    if (d?.lesson) document.getElementById('backName').textContent = nameIn(d.lesson, lang);
+  }).catch(() => {});
+}
+</script>
 <script type="module" src="ailab.js?v=202611110001"></script>
 </body>
 </html>
