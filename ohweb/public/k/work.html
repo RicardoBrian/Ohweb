@@ -32,6 +32,8 @@
   .hist .k-btn[aria-pressed="true"] { background: var(--surface-2); border-color: var(--line-strong); }
   /* 스크래치 편집기는 폭 1024px 이상이어야 무대가 안 잘린다 — 학생 목록을 좁히고, 그래도 모자라면 목록 아래로 */
   .k-page:has(.is-scratch) { max-width: 1600px; }
+  .abox { height: 700px; border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; }
+  .abox iframe { width: 100%; height: 100%; border: 0; display: block; }
   .split.is-scratch { grid-template-columns: minmax(0, 280px) minmax(1024px, 1fr); }
   @media (max-width: 1400px) { .split.is-scratch { grid-template-columns: 1fr; } .split.is-scratch .view { position: static; } }
   @media (max-width: 900px) { .split { grid-template-columns: 1fr; } .view { position: static; } }
@@ -55,8 +57,8 @@ const lesson = { id: lessonId, ...lSnap.data() };
 const course = { id: lesson.courseId, ...(await getDoc(doc(db, 'courses', lesson.courseId))).data() };
 const no = orderLessons(course, await loadLessons(course.id)).find(l => l.id === lessonId)?.no;
 const d = lesson.docId ? fsDecode((await getDoc(doc(db, 'docs', lesson.docId))).data() || {}) : {};
-const tools = (d.blocks || []).filter(b => b.type === 'tool' && ['python', 'scratch', 'colab'].includes(b.data?.tool));
-const TOOL_KO = { python: '파이썬', scratch: '스크래치', colab: '코랩' };
+const tools = (d.blocks || []).filter(b => b.type === 'tool' && ['python', 'scratch', 'colab', 'appinventor'].includes(b.data?.tool));
+const TOOL_KO = { python: '파이썬', scratch: '스크래치', colab: '코랩', appinventor: '앱 인벤터' };
 const kind = () => tools.find(t => t.id === blockId)?.data.tool;
 
 // 듣는 반 학생(번호순)
@@ -85,7 +87,7 @@ if (!tools.length) {
 }
 
 function paint() {
-  const keep = kind() === 'scratch' && sel && $('#view')?.dataset.key === viewKey() ? $('#view') : null;
+  const keep = ['scratch', 'appinventor'].includes(kind()) && sel && $('#view')?.dataset.key === viewKey() ? $('#view') : null;
   const shown = stu.filter(s => cls === 'all' || nv(s.class) === cls);
   const extra = Object.values(works).filter(w => !stu.some(s => s.id === w.studentId)); // 마스터 계정 등
   const done = shown.filter(s => works[s.id]).length;
@@ -98,19 +100,25 @@ function paint() {
       <ul class="who">${shown.map(s => row(s.id, stuNo(s), s.name)).join('')}${extra.map(w => row(w.studentId, w.grade ? `${w.class}${String(w.number || '').padStart(2, '0')}` : 'T', '확인용 계정')).join('')}</ul>
       ${!shown.length ? '<p class="k-hint">이 반 학생이 없습니다.</p>' : ''}
     </div><div class="view" id="view" data-key="${esc(viewKey())}">${keep ? '' : viewHtml()}</div></div>`;
-  if (keep) { $('#view').replaceWith(keep); paintScratchSum(); } else if (kind() === 'scratch' && sel && works[sel]) showScratch();
+  if (keep) { $('#view').replaceWith(keep); if (kind() === 'scratch') paintScratchSum(); else paintAiaSum(); }
+  else if (kind() === 'scratch' && sel && works[sel]) showScratch();
+  else if (kind() === 'appinventor' && sel && works[sel]) showAia();
 }
 const viewKey = () => `${blockId}|${sel}`;
 function row(id, no, name) {
   const w = works[id], fresh = w && Date.now() - Date.parse(w.updatedAt) < 5 * 60000;
   return `<li><button data-stu="${esc(id)}" aria-current="${sel === id}"><span class="no">${esc(no)}</span><span>${esc(name || '')}</span>
-    <span class="meta ${w ? (fresh ? 'fresh' : '') : 'none'}">${w ? `${w.tool === 'scratch' ? `블록 ${w.blocks || 0}개` : w.tool === 'colab' ? '제출함' : `${lines(w.code)}줄`} · ${when(w.updatedAt)}` : '아직 없음'}</span></button></li>`;
+    <span class="meta ${w ? (fresh ? 'fresh' : '') : 'none'}">${w ? `${w.tool === 'scratch' ? `블록 ${w.blocks || 0}개` : w.tool === 'colab' ? '제출함' : w.tool === 'appinventor' ? `컴포넌트 ${w.stats?.components || 0} · 센서 ${w.stats?.sensors?.length || 0}` : `${lines(w.code)}줄`} · ${when(w.updatedAt)}` : '아직 없음'}</span></button></li>`;
 }
 function viewHtml() {
   if (!sel) return `<p class="k-hint">왼쪽에서 학생을 고르면 코드가 보입니다. 학생이 저장하면 바로 바뀝니다.</p>`;
   const w = works[sel], s = stu.find(x => x.id === sel);
   const title = s ? `${stuNo(s)} ${s.name || ''}` : '확인용 계정';
-  if (!w) return `<h2 class="t-title">${esc(title)}</h2><p class="k-hint">아직 ${kind() === 'colab' ? '제출한 노트북이' : kind() === 'scratch' ? '저장한 작품이' : '저장한 코드가'} 없습니다.</p>`;
+  if (!w) return `<h2 class="t-title">${esc(title)}</h2><p class="k-hint">아직 ${kind() === 'colab' ? '제출한 노트북이' : kind() === 'appinventor' ? '제출한 앱이' : kind() === 'scratch' ? '저장한 작품이' : '저장한 코드가'} 없습니다.</p>`;
+  if (w.tool === 'appinventor') return `<h2 class="t-title">${esc(title)}</h2><p class="sum" style="margin:0" id="vsum"></p>
+    <div><span class="k-label">제출 기록</span><div class="hist" id="hist"><span class="k-hint">불러오는 중…</span></div></div>
+    <p class="k-hint" id="astate" style="margin:0">불러오는 중…</p>
+    <div class="abox"><iframe id="aed" title="학생 앱 실행" src="https://kakainfo.com/kaka/aia/run.html?embed=1"></iframe></div>`;
   if (w.tool === 'colab') return `<h2 class="t-title">${esc(title)}</h2>
     <p class="sum" style="margin:0">마지막 제출 ${esc(when(w.updatedAt))} · 제출 ${w.saves || 0}번</p>
     <p style="margin:0"><a class="k-btn k-btn--primary" href="${esc(safeUrl(w.url))}" target="_blank" rel="noopener">노트북 열기 ↗</a></p>
@@ -135,6 +143,39 @@ async function loadHist() {
   paintHist();
 }
 const REASON = { auto: '자동', save: '저장', run: '실행', leave: '나갈 때' };
+
+// ── 앱 인벤터: scratch_assets 의 {MD5}.aia 를 읽어 실행기(kakainfo.com/kaka/aia/run.html?embed=1)에 보낸다 ──
+let aedReady = null, aedOk = null, aedN = 0;
+addEventListener('message', e => {
+  if (e.origin !== 'https://kakainfo.com' || e.source !== $('#aed')?.contentWindow) return;
+  if (e.data?.type === 'kaka-aia-ready') aedOk?.();
+  if (e.data?.type === 'kaka-aia-opened' && e.data.id === aedN) aedDone?.(e.data);
+});
+let aedDone = null;
+const aiaLine = s => s ? `컴포넌트 ${s.components || 0}개 · 센서 ${s.sensors?.length || 0}개${s.sensors?.length ? ` (${s.sensors.join(', ')})` : ''} · 블록 ${s.blocks || 0}개 · 화면 ${s.screens || 0}개` : '';
+function paintAiaSum() {
+  const w = works[sel]; if (!w || !$('#vsum')) return;
+  $('#vsum').textContent = `마지막 제출 ${when(w.updatedAt)} · 제출 ${w.saves || 0}번 · ${aiaLine(w.stats)}`;
+}
+function showAia() {
+  paintAiaSum();
+  aedReady = new Promise(ok => { aedOk = ok; });
+  loadAia();
+}
+async function loadAia() {
+  const w = works[sel], v = selVer || w;
+  if (!v?.file || !$('#astate')) return;
+  $('#astate').textContent = '불러오는 중…';
+  try {
+    const { loadAsset } = await import('./scratch-fs.js?v=1128');
+    const [b64] = await Promise.all([loadAsset(v.file), aedReady]);
+    if (!b64) throw new Error('파일이 없습니다');
+    const id = ++aedN;
+    const r = await new Promise(ok => { aedDone = ok; $('#aed').contentWindow.postMessage({ type: 'kaka-aia-open', id, b64, name: v.name }, 'https://kakainfo.com'); });
+    if (!r.ok) throw new Error(r.error);
+    $('#astate').textContent = `${selVer ? `제출 기록 ${when(selVer.at)}` : '마지막 제출'} · ${v.name || ''} 실행 중 (앱을 눌러 볼 수 있습니다)`;
+  } catch (e) { $('#astate').textContent = '불러오지 못했습니다: ' + e.message; }
+}
 
 // ── 스크래치: Firestore 에서 작품을 읽어 iframe 편집기(kakainfo.com/scratch/editor.html)에 postMessage 로 띄운다 ──
 let sedReady = null;
@@ -162,6 +203,7 @@ async function loadScratch() {
 const safeUrl = u => /^https:\/\/(colab\.research|drive)\.google\.com\//.test(u || '') ? u : '#';
 function paintHist() {
   if (!$('#hist')) return;
+  if (kind() === 'appinventor') { $('#hist').innerHTML = `<button class="k-btn k-btn--sm" data-ver="" aria-pressed="${!selVer}">마지막 제출</button>` + hist.map(h => `<button class="k-btn k-btn--sm" data-ver="${h.id}" aria-pressed="${selVer?.id === h.id}">${esc(when(h.at))} · 컴포넌트 ${h.stats?.components || 0}</button>`).join(''); return; }
   if (kind() === 'colab') { $('#hist').innerHTML = hist.map(h => `<a class="k-btn k-btn--sm" href="${esc(safeUrl(h.url))}" target="_blank" rel="noopener">${esc(when(h.at))} ↗</a>`).join('') || '<span class="k-hint">기록 없음</span>'; return; }
   $('#hist').innerHTML = `<button class="k-btn k-btn--sm" data-ver="" aria-pressed="${!selVer}">${kind() === 'scratch' ? '지금 작품' : '지금 코드'}</button>` + hist.map(h => `<button class="k-btn k-btn--sm" data-ver="${h.id}" aria-pressed="${selVer?.id === h.id}">${esc(when(h.at))} · ${REASON[h.reason] || ''}${kind() === 'scratch' ? ` · 블록 ${h.blocks || 0}` : ''}</button>`).join('');
 }
@@ -183,6 +225,7 @@ document.addEventListener('click', async e => {
   if ('ver' in t.dataset) {
     selVer = t.dataset.ver ? hist.find(h => h.id === t.dataset.ver) : null;
     if (kind() === 'scratch') { paintHist(); return loadScratch(); }
+    if (kind() === 'appinventor') { paintHist(); return loadAia(); }
     $('#view').innerHTML = viewHtml(); return paintHist();
   }
   if (t.id === 'run') {

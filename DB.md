@@ -24,7 +24,7 @@
 | `courses`, `course_lessons` | ohweb `k/`(새 선생님 화면: 오늘·과목) | 과목(학년도·학기·학교·학년·듣는 반·단원 `units`)과 차시(과목·단원·순서·문서 `docId`·공개한 반 `openTo`·성취기준). 관리자만. 학생은 ohinfo `/api/lesson`(kakainfo.com/k/)으로 본인 반에 공개된 것만. 구조: `PLATFORM-DESIGN.md` §8 |
 | `docs` | ohweb `k/lesson.html`(편집)·`k/present.html`(발표) | 차시 문서: Editor.js 블록(`blocks`)과 블록별 번역(`tr.{zh,ru,en}.{블록id}`). 관리자만(학생은 `/api/lesson`으로, 발표자 메모 뺀 것만). 표 칸은 `{_a:[...]}`로 감싸 저장. 구조: `PLATFORM-DESIGN.md` §8.5 |
 | `work`, `work_history` | ohinfo `/api/lesson`(학생 k/py.html·k/scratch.html이 저장) · ohweb `k/work.html`(선생님이 봄) | 차시 도구 블록의 학생 작업. `work/{학생ID_차시ID_블록ID}` = 마지막 코드·반·번호·저장/실행 횟수, `work_history` = 저장 기록(workId·code·at·reason). 스크래치는 code 대신 projectId(→ scratch_projects)·bytes·blocks·sprites. 관리자만, 학생은 서버 함수로만. 구조: `PLATFORM-DESIGN.md` §8.9·§8.10 |
-| `scratch_projects`, `scratch_assets` | ohinfo `/api/lesson`(학생 저장) · ohweb `k/blocks.js`(시작 파일)·`k/work.html`(선생님이 봄) | 스크래치 작품. `scratch_projects` = project.json 글자·그림/소리 이름 목록·블록 수, `scratch_assets/{md5.확장자}` = 그림·소리 base64(600KB 조각 `_1`, `_2`…), 같은 파일은 한 벌을 같이 씀. 관리자만. 구조: `PLATFORM-DESIGN.md` §8.10 |
+| `scratch_projects`, `scratch_assets` | ohinfo `/api/lesson`(학생 저장) · ohweb `k/blocks.js`(시작 파일)·`k/work.html`(선생님이 봄) | 스크래치 작품. `scratch_projects` = project.json 글자·그림/소리 이름 목록·블록 수, `scratch_assets/{md5.확장자}` = 그림·소리 base64(600KB 조각 `_1`, `_2`…), 같은 파일은 한 벌을 같이 씀. 앱 인벤터 제출 `.aia`도 여기 `{md5}.aia`. 관리자만. 구조: `PLATFORM-DESIGN.md` §8.10 |
 | `classlog_users`, `classlog_feedback` | ohlog(수업일지) | 수업일지 사용자·의견 |
 | `notion_pages`, `notion_stats`, `notion_secrets` | ohnotion | 노션 공개 페이지 |
 | `short_links` | ohshrt | 단축 URL |

@@ -1,6 +1,7 @@
 // 도구 블록 연결 e2e(파이썬·스크래치 말고 나머지) — 하나씩 늘어난다.
 //   게시판: 선생님이 반마다 ohdlet 게시판을 고름 → 학생은 우리 반 게시판으로 바로, 비운 반에는 블록이 안 보임.
 //   AI 실험실: 반마다 수업(ai_assignments)을 고름 → 학생은 그 수업으로 바로(다른 수업 모둠에 있어도).
+//   앱 인벤터: .aia 를 올리면 사이트 안 실행기(kaka/aia/run.html)에서 바로 실행·통계 → 제출(scratch_assets 에 MD5.aia), 선생님도 실행해 봄.
 //   코랩: 학생이 [새 노트북 열기]로 자기 노트북을 만들고 공유 링크를 제출 → work·work_history, 선생님 학생 작업에서 봄.
 import { chromium } from 'playwright-core';
 import { readFileSync } from 'node:fs';
@@ -48,6 +49,8 @@ await env.withSecurityRulesDisabled(async c => {
   await setDoc(doc(db, 'ai_assignments/AO'), A('끝난 수업', '2', { status: 'OFF' }));
   await setDoc(doc(db, 'course_lessons/L3'), { courseId: 'C1', unitId: 'u1', order: 3, name: '코랩 써 보기', docId: 'D3', openTo: ['2', '3'], updatedAt: '2027-03-01' });
   await setDoc(doc(db, 'docs/D3'), { kind: 'lesson', blocks: [{ id: 'cb1', type: 'tool', data: { tool: 'colab', title: '첫 노트북', desc: 'print 로 이름을 출력하세요.' } }], tr: {} });
+  await setDoc(doc(db, 'course_lessons/L4'), { courseId: 'C1', unitId: 'u1', order: 4, name: '앱 만들기', docId: 'D4', openTo: ['2', '3'], updatedAt: '2027-03-01' });
+  await setDoc(doc(db, 'docs/D4'), { kind: 'lesson', blocks: [{ id: 'ai1', type: 'tool', data: { tool: 'appinventor', title: '가위바위보 앱', desc: '버튼 세 개로 만드세요.' } }], tr: {} });
   await setDoc(doc(db, 'ai_pairs/P1'), { asId: 'AG', members: ['StuA'], name: '연습 모둠' }); // 다른 수업 모둠에 들어 있어도 [열기]한 수업으로
 });
 const signUp = async (email, password) => {
@@ -190,6 +193,47 @@ try {
   await until(async () => (await tp.$$('#hist a')).length === 2, 10000);
   ok('선생님 학생 작업: 노트북 열기 링크 + 제출 기록 2개', (await tp.getAttribute('#view a.k-btn--primary', 'href')) === U2 && (await tp.$$('#hist a')).length === 2);
   if (SHOT) await tp.locator('#view').screenshot({ path: SHOT + '/colab-teacher.png' });
+
+  // ── 앱 인벤터 ──
+  const AIA = new URL('../ohinfo/public/vibe/aia/samples/rock-paper-scissors.aia', import.meta.url).pathname;
+  await tp.goto('http://localhost:8098/k/lesson.html?id=L4');
+  await tp.waitForSelector('.kb-tool', { timeout: 20000 });
+  ok('편집기: 앱 인벤터 블록 안내(.aia 올려 실행·제출)', /\.aia 로 내보내 올리면/.test(await tp.textContent('.kb-tool')));
+  await sp.goto('http://localhost:8099/k/#lesson=L4');
+  await sp.waitForSelector('.kd-tool__slot a', { timeout: 15000 });
+  ok('학생: [열기] → /k/aia.html', (await sp.getAttribute('.kd-tool__slot a', 'href')) === '/k/aia.html?lesson=L4&block=ai1');
+  await sp.click('.kd-tool__slot a');
+  await sp.waitForSelector('#pick', { timeout: 15000 });
+  ok('앱 인벤터: 처음엔 제출 버튼이 꺼져 있음', await sp.isDisabled('#send'));
+  await sp.setInputFiles('#file', { name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('nope') });
+  ok('앱 인벤터: .aia 가 아니면 안 받음', /\.aia 파일만/.test(await sp.textContent('#msg')));
+  await sp.setInputFiles('#file', AIA);
+  await sp.waitForFunction(() => /컴포넌트/.test(document.getElementById('stat').textContent), null, { timeout: 20000 });
+  const stat1 = await sp.textContent('#stat');
+  const phone = await sp.frameLocator('#run').locator('#phone-screen button').count();
+  ok('앱 인벤터: 올리면 실행기 안에서 바로 실행(버튼이 보임) + 화면·컴포넌트·블록 수', phone > 0 && /블록 [1-9]/.test(stat1), `${phone} ${stat1}`);
+  if (SHOT) await sp.locator('main').screenshot({ path: SHOT + '/aia-student.png' });
+  await sp.click('#send');
+  await sp.waitForFunction(() => /제출했습니다/.test(document.getElementById('msg').textContent), null, { timeout: 20000 });
+  const aw = await read('work/StuA_L4_ai1');
+  const asset = aw && await read('scratch_assets/' + aw.file);
+  ok('앱 인벤터: 제출 → work(file=MD5.aia, 통계) + 파일은 scratch_assets 에', /^[a-f0-9]{32}\.aia$/.test(aw?.file || '') && aw.tool === 'appinventor' && aw.stats.components > 0 && asset?.bytes === readFileSync(AIA).length, JSON.stringify(aw));
+  const again = await call('StuA', { action: 'aia-submit', lessonId: 'L4', blockId: 'ai1', file: aw.file, name: 'again.aia', stats: { components: 'x', sensors: ['<b>', 'Clock'], types: { '<x>': 3 } } });
+  const aw2 = await read('work/StuA_L4_ai1');
+  ok('서버: 같은 파일은 다시 안 올려도 제출됨(중복 저장 없음), 통계는 정리됨', !again.missing && aw2.saves === 2 && aw2.stats.components === 0 && JSON.stringify(aw2.stats.sensors) === '["b","Clock"]', JSON.stringify(again) + JSON.stringify(aw2.stats));
+  ok('서버: 새 파일인데 내용이 없으면 {missing}, 남의 파일은 못 받음',
+    (await call('StuA', { action: 'aia-submit', lessonId: 'L4', blockId: 'ai1', file: '0'.repeat(32) + '.aia' })).missing === true
+    && (await call('StuB', { action: 'aia-file', lessonId: 'L4', blockId: 'ai1', file: aw.file })).error);
+  await sp.reload();
+  await sp.waitForFunction(() => /실행하는 중/.test(document.getElementById('msg')?.textContent || ''), null, { timeout: 20000 });
+  ok('앱 인벤터: 다시 열면 마지막 제출을 실행, 기록 2개, 버튼은 다시 제출', (await sp.$$('.hist li button')).length === 2 && (await sp.textContent('#send')) === '다시 제출' && (await sp.frameLocator('#run').locator('#phone-screen button').count()) > 0);
+  await tp.goto('http://localhost:8098/k/work.html?lesson=L4');
+  await tp.waitForSelector('[data-stu="StuA"]', { timeout: 20000 });
+  ok('선생님 학생 작업: 컴포넌트·센서 수', /컴포넌트 0 · 센서 2/.test(await tp.textContent('[data-stu="StuA"]')), await tp.textContent('[data-stu="StuA"]'));
+  await tp.click('[data-stu="StuA"]');
+  await tp.waitForFunction(() => /실행 중/.test(document.getElementById('astate')?.textContent || ''), null, { timeout: 20000 });
+  ok('선생님 학생 작업: 학생 앱을 실행기에서 바로 실행', (await tp.frameLocator('#aed').locator('#phone-screen button').count()) > 0);
+  if (SHOT) await tp.locator('#view').screenshot({ path: SHOT + '/aia-teacher.png' });
 
   ok('화면 오류 없음', errors.length === 0, errors.join(' | '));
 } catch (e) { fails++; console.log('❌ 진행 중 오류 — ' + e.message.split('\n')[0]); }

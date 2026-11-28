@@ -11,6 +11,16 @@ const PART = 600 * 1024;
 const b64ToBytes = b64 => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
 const bytesToB64 = u => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
 
+// 파일 하나(조각을 이어 붙여) → base64. 앱 인벤터 .aia 도 여기({MD5}.aia)에 있다.
+export async function loadAsset(a) {
+  const h = (await getDoc(doc(db, 'scratch_assets', a))).data(); if (!h) return null;
+  if ((h.parts || 1) === 1) return h.d;
+  const segs = [b64ToBytes(h.d)];
+  for (let i = 1; i < h.parts; i++) segs.push(b64ToBytes((await getDoc(doc(db, 'scratch_assets', `${a}_${i}`))).data()?.d || ''));
+  const all = new Uint8Array(segs.reduce((n, s) => n + s.length, 0)); let o = 0; for (const s of segs) { all.set(s, o); o += s.length; }
+  return bytesToB64(all);
+}
+
 // 작품 읽기 → { json, assets: { id: base64 } }
 export async function loadProject(id) {
   const p = (await getDoc(doc(db, 'scratch_projects', id))).data();
