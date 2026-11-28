@@ -201,6 +201,8 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 400 15px/24px 
 .k-chip--warn { background: var(--warn-soft); color: var(--warn); }
 .k-chip--danger { background: var(--danger-soft); color: var(--danger); }
 .k-chip--live { background: var(--accent); color: var(--on-accent); }
+.k-done { display: inline-block; flex: none; width: 14px; height: 14px; border-radius: var(--radius-full); vertical-align: -2px;
+  background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M4 7.2l2 2L10 5' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat; }
 
 /* 꼬리표: 파일 확장자·도구 */
 .k-tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: transparent;

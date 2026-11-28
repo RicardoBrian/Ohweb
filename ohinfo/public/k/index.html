@@ -51,10 +51,10 @@ document.head.insertAdjacentHTML('beforeend', `<style>${DOC_CSS}</style>`);
 
 // 화면 글(네 언어). 짧고 번역하기 쉽게.
 const T = {
-  ko: { check: '확인', right: '맞았습니다', wrong: '틀렸습니다', answerIs: '정답', tries: n => `${n}번째`, pick: '답을 고르거나 쓰세요.', today: '오늘 차시', list: '내 과목', no: n => `${n}차시`, none: '아직 열린 차시가 없습니다.', noneSub: '선생님이 차시를 열면 여기에 보입니다.', empty: '선생님이 아직 내용을 넣지 않았습니다.', closed: '열 수 없는 차시입니다.', fail: '불러오지 못했습니다. 새로고침하세요.', prev: '이전 차시', next: '다음 차시', lang: '언어', logout: '로그아웃', now: '지금', open: '열기' },
-  zh: { check: '检查', right: '答对了', wrong: '答错了', answerIs: '正确答案', tries: n => `第${n}次`, pick: '请选择或填写答案。', today: '今天的课', list: '我的科目', no: n => `第${n}课时`, none: '还没有开放的课时。', noneSub: '老师开放课时后会显示在这里。', empty: '老师还没有添加内容。', closed: '无法打开这个课时。', fail: '加载失败。请刷新页面。', prev: '上一课时', next: '下一课时', lang: '语言', logout: '退出', now: '现在', open: '打开' },
-  ru: { check: 'Проверить', right: 'Верно', wrong: 'Неверно', answerIs: 'Ответ', tries: n => `попытка ${n}`, pick: 'Выберите или напишите ответ.', today: 'Урок сегодня', list: 'Мои предметы', no: n => `Урок ${n}`, none: 'Открытых уроков пока нет.', noneSub: 'Когда учитель откроет урок, он появится здесь.', empty: 'Учитель ещё не добавил материал.', closed: 'Этот урок нельзя открыть.', fail: 'Не удалось загрузить. Обновите страницу.', prev: 'Предыдущий урок', next: 'Следующий урок', lang: 'Язык', logout: 'Выйти', now: 'Сейчас', open: 'Открыть' },
-  en: { check: 'Check', right: 'Correct', wrong: 'Not quite', answerIs: 'Answer', tries: n => `try ${n}`, pick: 'Choose or type an answer.', today: "Today's lesson", list: 'My subjects', no: n => `Lesson ${n}`, none: 'No lessons are open yet.', noneSub: 'When your teacher opens a lesson, it appears here.', empty: 'Your teacher has not added content yet.', closed: 'This lesson cannot be opened.', fail: 'Could not load. Please refresh.', prev: 'Previous lesson', next: 'Next lesson', lang: 'Language', logout: 'Log out', now: 'Now', open: 'Open' },
+  ko: { done: '끝', doing: '하는 중', check: '확인', right: '맞았습니다', wrong: '틀렸습니다', answerIs: '정답', tries: n => `${n}번째`, pick: '답을 고르거나 쓰세요.', today: '오늘 차시', list: '내 과목', no: n => `${n}차시`, none: '아직 열린 차시가 없습니다.', noneSub: '선생님이 차시를 열면 여기에 보입니다.', empty: '선생님이 아직 내용을 넣지 않았습니다.', closed: '열 수 없는 차시입니다.', fail: '불러오지 못했습니다. 새로고침하세요.', prev: '이전 차시', next: '다음 차시', lang: '언어', logout: '로그아웃', now: '지금', open: '열기' },
+  zh: { done: '完成', doing: '进行中', check: '检查', right: '答对了', wrong: '答错了', answerIs: '正确答案', tries: n => `第${n}次`, pick: '请选择或填写答案。', today: '今天的课', list: '我的科目', no: n => `第${n}课时`, none: '还没有开放的课时。', noneSub: '老师开放课时后会显示在这里。', empty: '老师还没有添加内容。', closed: '无法打开这个课时。', fail: '加载失败。请刷新页面。', prev: '上一课时', next: '下一课时', lang: '语言', logout: '退出', now: '现在', open: '打开' },
+  ru: { done: 'Готово', doing: 'В процессе', check: 'Проверить', right: 'Верно', wrong: 'Неверно', answerIs: 'Ответ', tries: n => `попытка ${n}`, pick: 'Выберите или напишите ответ.', today: 'Урок сегодня', list: 'Мои предметы', no: n => `Урок ${n}`, none: 'Открытых уроков пока нет.', noneSub: 'Когда учитель откроет урок, он появится здесь.', empty: 'Учитель ещё не добавил материал.', closed: 'Этот урок нельзя открыть.', fail: 'Не удалось загрузить. Обновите страницу.', prev: 'Предыдущий урок', next: 'Следующий урок', lang: 'Язык', logout: 'Выйти', now: 'Сейчас', open: 'Открыть' },
+  en: { done: 'Done', doing: 'In progress', check: 'Check', right: 'Correct', wrong: 'Not quite', answerIs: 'Answer', tries: n => `try ${n}`, pick: 'Choose or type an answer.', today: "Today's lesson", list: 'My subjects', no: n => `Lesson ${n}`, none: 'No lessons are open yet.', noneSub: 'When your teacher opens a lesson, it appears here.', empty: 'Your teacher has not added content yet.', closed: 'This lesson cannot be opened.', fail: 'Could not load. Please refresh.', prev: 'Previous lesson', next: 'Next lesson', lang: 'Language', logout: 'Log out', now: 'Now', open: 'Open' },
 };
 let lang = getLang(T);
 const t = () => T[lang];
@@ -77,15 +77,17 @@ const msg = (title, sub = '') => `<main class="page"><div class="k-callout"><spa
 // 공개된 차시를 과목 순서대로 한 줄로
 // 넓은 화면 왼쪽 목록(좁은 화면에서는 숨김 — [내 과목]이 같은 일을 한다)
 const side = cur => `<aside class="side" aria-label="${esc(t().list)}">${(today?.courses || []).filter(c => c.lessons.length).map(c => `<p class="side__course">${esc(nm(c))}</p>
-  ${c.units.filter(u => c.lessons.some(l => l.unitId === u.id)).map(u => `<p class="side__unit">${esc(nm(u))}</p><ol>${c.lessons.filter(l => l.unitId === u.id).map(l => `<li><a href="#lesson=${l.id}"${l.id === cur ? ' aria-current="page"' : ''}><span class="no">${l.no}</span><span>${esc(nm(l))}</span></a></li>`).join('')}</ol>`).join('')}`).join('<div style="height:var(--space-5)"></div>')}</aside>`;
+  ${c.units.filter(u => c.lessons.some(l => l.unitId === u.id)).map(u => `<p class="side__unit">${esc(nm(u))}</p><ol>${c.lessons.filter(l => l.unitId === u.id).map(l => `<li><a href="#lesson=${l.id}"${l.id === cur ? ' aria-current="page"' : ''}><span class="no">${l.progress === 'done' ? `<span class="k-done" role="img" aria-label="${esc(t().done)}"></span>` : l.no}</span><span>${esc(nm(l))}</span></a></li>`).join('')}</ol>`).join('')}`).join('<div style="height:var(--space-5)"></div>')}</aside>`;
 const flat = () => (today?.courses || []).flatMap(c => c.lessons.map(l => ({ ...l, course: c })));
 
+// 다른 도구 화면에서 [뒤로]로 돌아왔을 때(페이지 캐시) 진행 표시가 옛것이면 안 되므로 새로 읽는다
+addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 async function showLesson(id) {
   if (!id) return paint(msg(t().none, t().noneSub));
   if (!docCache[id]) {
     const d = await api('doc', { lessonId: id });
     if (d.error) return paint(msg(d.closed ? t().closed : t().fail));
-    d.doc = fsDecode(d.doc); d.quiz ||= {}; docCache[id] = d;
+    d.doc = fsDecode(d.doc); d.quiz ||= {}; d.progress ||= {}; docCache[id] = d;
   }
   const { course, lesson, doc } = docCache[id];
   const unit = course.units.find(u => u.id === lesson.unitId);
@@ -95,7 +97,7 @@ async function showLesson(id) {
     <h1 class="t-display" style="margin:0">${esc(t().no(lesson.no))} ${esc(nm(lesson))}</h1></div>
     <article class="kd" lang="${lang}">${body || `<div class="k-callout"><span>${esc(t().empty)}</span></div>`}</article>
     ${prev || next ? `<nav class="pn">${prev ? `<a class="k-btn k-btn--lg" href="#lesson=${prev.id}">${esc(t().prev)}</a>` : ''}${next ? `<a class="k-btn k-btn--lg" href="#lesson=${next.id}">${esc(t().next)}</a>` : ''}</nav>` : ''}</main></div>`);
-  paintQuiz(id);
+  paintQuiz(id); paintProgress(id);
   // 도구 블록: [열기] → 그 도구 화면(게시판은 우리 반 게시판 주소를 블록이 갖고 온다)
   document.querySelectorAll('.kd-tool__slot').forEach(s => { s.innerHTML = `<a class="k-btn k-btn--primary" href="${esc(s.dataset.href || `/k/${{ scratch: 'scratch', colab: 'colab', appinventor: 'aia' }[s.dataset.tool] || 'py'}.html?lesson=${encodeURIComponent(id)}&block=${encodeURIComponent(s.dataset.block)}`)}">${esc(t().open)}</a>`; });
 }
@@ -109,6 +111,20 @@ function showResult(li, r) {
   res.className = 'kd-q__res ' + (r.correct ? 'is-right' : 'is-wrong');
   res.innerHTML = `${esc(r.correct ? t().right : t().wrong)} · ${esc(t().tries(r.tries || 1))}${r.correct ? '' : ` · ${esc(t().answerIs)}: ${ans}`}`;
   ex.hidden = !show.explain; ex.innerHTML = show.explain ? clean(show.explain) : '';
+}
+// 진행 표시: 도구 카드 머리에 끝 / 하는 중, 차시가 다 끝나면 목록에도(오늘 정보를 고쳐서)
+function paintProgress(id) {
+  const pr = docCache[id]?.progress || {};
+  document.querySelectorAll('.kd-tool[data-block]').forEach(card => {
+    const st = pr[card.dataset.block], head = card.querySelector('.k-tool__head');
+    head.querySelector('.kd-state')?.remove();
+    if (st === 'done' || st === 'doing') head.insertAdjacentHTML('beforeend', `<span class="k-chip ${st === 'done' ? 'k-chip--done' : ''} kd-state">${st === 'done' ? '<span class="k-done" aria-hidden="true"></span>' : ''}${esc(st === 'done' ? t().done : t().doing)}</span>`);
+  });
+  const states = Object.values(pr), l = flat().find(x => x.id === id);
+  if (l && states.length) {
+    const ls = states.every(s => s === 'done') ? 'done' : states.some(s => s !== 'none') ? 'doing' : 'none';
+    if (l.progress !== ls) { for (const c of today?.courses || []) for (const x of c.lessons) if (x.id === id) x.progress = ls; const a = document.querySelector(`.side a[href="#lesson=${id}"] .no`); if (a) a.innerHTML = ls === 'done' ? `<span class="k-done" role="img" aria-label="${esc(t().done)}"></span>` : l.no; }
+  }
 }
 function paintQuiz(id) {
   const st = docCache[id]?.quiz || {};
@@ -137,6 +153,7 @@ document.addEventListener('click', async e => {
   const v = li.dataset.type === 'mc' ? Number(value) : value;
   const c = docCache[decodeURIComponent(lessonId)]; if (c) ((c.quiz[ol.dataset.block] ||= {})[li.dataset.q] = { value: v, correct: r.correct, tries: r.tries, show: { [lang]: { answer: r.answer, explain: r.explain } } });
   showResult(li, { value: v, correct: r.correct, tries: r.tries, show: { answer: r.answer, explain: r.explain } });
+  if (c && r.state) { c.progress[ol.dataset.block] = r.state; paintProgress(decodeURIComponent(lessonId)); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches?.('.kd-q__in')) e.target.closest('.kd-q').querySelector('[data-check]').click(); });
 
@@ -146,7 +163,7 @@ function showList() {
   paint(`<main class="page page--wide"><div class="page__head"><h1 class="t-display" style="margin:0">${esc(t().list)}</h1></div>
     <div class="k-columns">${cs.filter(c => c.lessons.length).map(c => `<section class="course"><h2 class="t-title" style="margin:0">${esc(nm(c))}</h2>
       ${c.units.filter(u => c.lessons.some(l => l.unitId === u.id)).map(u => `<p class="unit-name">${esc(nm(u))}</p>
-        <ol class="k-lessons">${c.lessons.filter(l => l.unitId === u.id).map(l => `<li><a class="k-lesson ${l.id === today.current ? 'k-lesson--today' : ''}" href="#lesson=${l.id}"><span class="k-lesson__no">${esc(t().no(l.no))}</span><span><span class="k-lesson__head"><span class="k-lesson__title">${esc(nm(l))}</span>${l.id === today.current ? `<span class="k-chip k-chip--live">${esc(t().now)}</span>` : ''}</span></span></a></li>`).join('')}</ol>`).join('')}
+        <ol class="k-lessons">${c.lessons.filter(l => l.unitId === u.id).map(l => `<li><a class="k-lesson ${l.id === today.current ? 'k-lesson--today' : ''} ${l.progress === 'done' ? 'k-lesson--done' : ''}" href="#lesson=${l.id}"><span class="k-lesson__no">${esc(t().no(l.no))}</span><span><span class="k-lesson__head"><span class="k-lesson__title">${esc(nm(l))}</span>${l.id === today.current ? `<span class="k-chip k-chip--live">${esc(t().now)}</span>` : ''}${l.progress === 'done' ? `<span class="k-chip k-chip--done"><span class="k-done" aria-hidden="true"></span>${esc(t().done)}</span>` : ''}</span></span></a></li>`).join('')}</ol>`).join('')}
     </section>`).join('')}</div></main>`);
 }
 

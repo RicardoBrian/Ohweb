@@ -17,6 +17,7 @@
  * 설계: PLATFORM-DESIGN.md §8.3, §8.8
  */
 import { withCors, json, isSafeId, normGC, openDb, verifyStudent } from '../../lib/student-api.js';
+import { workState, lessonState, TRACKED } from '../../public/kaka/progress.js';
 import { inspect, missingAssets, putAsset, loadProject, getAssets, b64ToBytes, ASSET_RE, MAX_JSON, MAX_ASSET } from '../../lib/scratch-store.js';
 
 const SETUP_ERROR = { error: '수업 화면이 아직 준비되지 않았습니다. 선생님께 알려 주세요.' };
@@ -44,14 +45,17 @@ async function myCourses(db, student) {
   return courses.filter(c => inCourse(c, student));
 }
 
-async function actionToday(db, student) {
+async function actionToday(db, student, studentId = '') {
   const courses = await myCourses(db, student);
+  // 진행 표시: 이 학생 작업 전부(한 번 읽기) × 차시마다 세는 도구 블록(course_lessons.tools — 편집기가 저장할 때 적음)
+  const works = studentId ? Object.fromEntries((await db.queryEq('work', { studentId })).map(w => [`${w.lessonId}_${w.blockId}`, w])) : {};
+  const progress = l => Array.isArray(l.tools) && l.tools.length ? lessonState(l.tools.map(b => workState(works[`${l.id}_${b}`]))) : null;
   let current = null, currentAt = '';
   const out = [];
   for (const c of courses) {
     const lessons = ordered(c, await db.queryEq('course_lessons', { courseId: c.id })).filter(l => isOpen(l, student));
     for (const l of lessons) if (String(l.updatedAt || '') >= currentAt) { currentAt = String(l.updatedAt || ''); current = l.id; }
-    out.push({ ...pickCourse(c), lessons: lessons.map(pickLesson) });
+    out.push({ ...pickCourse(c), lessons: lessons.map(l => ({ ...pickLesson(l), progress: progress(l) })) });
   }
   return json({ courses: out, current });
 }
@@ -101,9 +105,11 @@ async function actionDoc(db, student, lessonId, studentId = '') {
   const tr = Object.fromEntries(Object.entries(d?.tr || {}).map(([lang, m]) => [lang, Object.fromEntries(Object.entries(m || {}).filter(([id]) => keep.has(id)).map(([id, x]) => [id, strip(x)]))]));
   // 확인 문제: 이 학생이 푼 결과(work/{학생_차시_블록}.answers)
   const quizBlocks = blocks.filter(b => b.type === 'tool' && b.data?.tool === 'quiz');
-  const quiz = {};
+  const quiz = {}, progress = {};
+  const tracked = blocks.filter(b => b.type === 'tool' && TRACKED.includes(b.data?.tool));
+  const ws = tracked.length && studentId ? await db.getMany(tracked.map(b => `work/${studentId}_${lessonId}_${b.id}`)) : {};
+  for (const b of tracked) progress[b.id] = workState(ws[`work/${studentId}_${lessonId}_${b.id}`]);
   if (quizBlocks.length && studentId) {
-    const ws = await db.getMany(quizBlocks.map(b => `work/${studentId}_${lessonId}_${b.id}`));
     for (const b of quizBlocks) {
       const a = ws[`work/${studentId}_${lessonId}_${b.id}`]?.answers || {}, bt = Object.fromEntries(Object.entries(d.tr || {}).map(([l, m]) => [l, m?.[b.id]?.data]));
       quiz[b.id] = Object.fromEntries(Object.entries(a).map(([qid, x]) => [qid, { value: x.value, correct: !!x.correct, tries: x.tries || 1, show: Object.fromEntries(['ko', 'zh', 'ru', 'en'].map(l => [l, quizShow(b, bt, l, qid)])) }]));
@@ -111,7 +117,7 @@ async function actionDoc(db, student, lessonId, studentId = '') {
   }
   for (const b of quizBlocks) b.data = quizPublic(b.data);
   for (const m of Object.values(tr)) for (const b of quizBlocks) if (m[b.id]) m[b.id] = { ...m[b.id], data: quizPublic(m[b.id].data) };
-  return json({ course: pickCourse(course), lesson: pickLesson({ ...lesson, id: lessonId, no: me?.no }), doc: { blocks, tr }, quiz });
+  return json({ course: pickCourse(course), lesson: pickLesson({ ...lesson, id: lessonId, no: me?.no }), doc: { blocks, tr }, quiz, progress });
 }
 
 // ── 학생 작업(파이썬) ──
@@ -331,7 +337,7 @@ async function actionQuiz(db, student, studentId, body) {
     number: Number(student.number) || 0, courseId: t.course.id, lessonId, blockId, tool: 'quiz', answers, right, total: qs.length,
     done: Object.keys(answers).length, updatedAt: at, createdAt: w?.createdAt || at, saves: (Number(w?.saves) || 0) + 1 });
   const tr = Object.fromEntries(Object.entries(t.block.tr || {}));
-  return json({ correct, tries: answers[qid].tries, right, total: qs.length, ...quizShow(t.block, tr, ['zh', 'ru', 'en'].includes(body.lang) ? body.lang : 'ko', qid) });
+  return json({ correct, tries: answers[qid].tries, right, total: qs.length, state: workState({ tool: 'quiz', right, total: qs.length }), ...quizShow(t.block, tr, ['zh', 'ru', 'en'].includes(body.lang) ? body.lang : 'ko', qid) });
 }
 
 async function handle(request, env) {
@@ -348,7 +354,7 @@ async function handle(request, env) {
     if (!db) return json(SETUP_ERROR, 200);
     const student = await db.get(`students/${studentDocId}`);
     if (!student) return json({ error: '학생 정보를 찾을 수 없습니다.' }, 404);
-    if (action === 'today') return await actionToday(db, student);
+    if (action === 'today') return await actionToday(db, student, studentDocId);
     if (action === 'doc') return await actionDoc(db, student, lessonId, studentDocId);
     if (action.startsWith('scratch-')) return await actionScratch(db, student, studentDocId, body);
     if (action === 'quiz-check') return await actionQuiz(db, student, studentDocId, body);
