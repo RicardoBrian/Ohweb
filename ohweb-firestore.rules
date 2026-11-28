@@ -469,6 +469,7 @@ service cloud.firestore {
     match /work_history/{id}   { allow read, write: if isAdmin(); }
     match /scratch_projects/{id} { allow read, write: if isAdmin(); } // 스크래치 작품(project.json) — 학생은 서버 함수로만
     match /scratch_assets/{id}   { allow read, write: if isAdmin(); } // 스크래치 그림·소리(MD5 이름, 같이 씀)
+    match /ai2_codes/{id}        { allow read, write: if isAdmin(); } // 학생 앱 인벤터 재방문 코드(문서 ID = 학생 문서 ID) — 학생은 서버 함수로 자기 것만
 
     // ── 수업일지(ohlog) ──
     // 교사는 Google 로그인으로 프로필을 만들고(status 'pending'), 관리자가 승인('approved')해야

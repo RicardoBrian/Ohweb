@@ -205,6 +205,13 @@ try {
   await sp.click('.kd-tool__slot a');
   await sp.waitForSelector('#pick', { timeout: 15000 });
   ok('앱 인벤터: 처음엔 제출 버튼이 꺼져 있음', await sp.isDisabled('#send'));
+  ok('앱 인벤터 코드: 열기는 코드 로그인 화면, 코드가 없으면 등록 칸', (await sp.getAttribute('.acts a', 'href')) === 'https://code.appinventor.mit.edu/' && await sp.isVisible('#code-in'));
+  await sp.fill('#code-in', 'loss eat - non-foil'); await sp.click('#code-form button');
+  ok('앱 인벤터 코드: 대충 써도 LOSS-EAT-NON-FOIL 로 등록 → 네 조각 버튼', await until(async () => JSON.stringify(await sp.$$eval('.code__part', b => b.map(x => x.textContent))) === '["LOSS","EAT","NON","FOIL"]', 8000) && (await read('ai2_codes/StuA'))?.code === 'LOSS-EAT-NON-FOIL');
+  const badc = await call('StuA', { action: 'aicode-set', lessonId: 'L4', blockId: 'ai1', code: 'abc' });
+  ok('서버: 코드 모양이 다르면 400', badc.badCode === true);
+  let denied = false; try { await getDoc(doc(env.authenticatedContext('x', { email: 'stua@ohinfo.local' }).firestore(), 'ai2_codes/StuA')); } catch { denied = true; }
+  ok('규칙: 학생 브라우저는 ai2_codes 를 못 읽음(서버로 자기 것만)', denied);
   await sp.setInputFiles('#file', { name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('nope') });
   ok('앱 인벤터: .aia 가 아니면 안 받음', /\.aia 파일만/.test(await sp.textContent('#msg')));
   await sp.setInputFiles('#file', AIA);
@@ -232,6 +239,11 @@ try {
   ok('선생님 학생 작업: 컴포넌트·센서 수', /컴포넌트 0 · 센서 2/.test(await tp.textContent('[data-stu="StuA"]')), await tp.textContent('[data-stu="StuA"]'));
   await tp.click('[data-stu="StuA"]');
   await tp.waitForFunction(() => /실행 중/.test(document.getElementById('astate')?.textContent || ''), null, { timeout: 20000 });
+  await until(async () => (await tp.inputValue('#aicode-in')) === 'LOSS-EAT-NON-FOIL', 8000);
+  ok('선생님 학생 작업: 앱 인벤터 코드 보임', (await tp.inputValue('#aicode-in')) === 'LOSS-EAT-NON-FOIL');
+  await tp.fill('#aicode-in', 'bane-cray-bohr-arab'); await tp.click('#aicode button');
+  const tc = await until(async () => { const x = await read('ai2_codes/StuA'); return x?.code === 'BANE-CRAY-BOHR-ARAB' && x; }, 8000);
+  ok('선생님 학생 작업: 코드 고쳐 저장(by teacher)', tc?.by === 'teacher', JSON.stringify(tc));
   ok('선생님 학생 작업: 학생 앱을 실행기에서 바로 실행', (await tp.frameLocator('#aed').locator('#phone-screen button').count()) > 0);
   if (SHOT) await tp.locator('#view').screenshot({ path: SHOT + '/aia-teacher.png' });
 
