@@ -28,6 +28,7 @@ await env.withSecurityRulesDisabled(async c => {
     { id: 'p1', type: 'paragraph', data: { text: '고양이를 걷게 해 봅시다.' } },
     { id: 'sc1', type: 'tool', data: { tool: 'scratch', title: '고양이 걷기', desc: '10만큼 움직이기를 넣으세요.' } },
   ], tr: {} });
+  await setDoc(doc(db, 'ai_assignments/A9'), { title: '가위바위보 AI', schoolName: 'S중', grade: '1', class: '2', status: 'ON', kind: 'image' });
   await setDoc(doc(db, 'docs/D2'), { kind: 'lesson', blocks: [{ id: 'sc2', type: 'tool', data: { tool: 'scratch', title: 'x' } }] });
 });
 const signUp = async (email, password) => {
@@ -122,6 +123,15 @@ try {
   const sp0 = starterId && await read('scratch_projects/' + starterId);
   ok('시작 파일: 숨긴 편집기로 풀어 scratch_projects + 그림·소리(고양이 2·소리 2·배경 1)로, 블록에 ID·이름', !!sp0 && JSON.parse(sp0.json).targets.some(t => t.name === '시작고양이') && sp0.assets.split(',').length === 5 && d1.blocks.find(b => b.id === 'sc1').data.starterName === '고양이 시작.sb3', JSON.stringify(sp0 && sp0.assets));
   const assetsAfterStarter = (await all('scratch_assets')).length;
+  // 우리 모둠 AI 블록: 반마다 AI 실험실 수업 고르기(비우면 AI 블록 없음, 스크래치는 그대로)
+  const pick = '.kb-tool__boards select[data-cls="2"]';
+  await tp.waitForSelector(pick, { timeout: 15000 });
+  ok('편집기: 스크래치 블록에 "우리 모둠 AI" 반별 수업 고르기(처음엔 없음)', /우리 모둠 AI/.test(await tp.textContent('.kb-tool__boards')) && (await tp.inputValue(pick)) === '' && (await tp.textContent(pick + ' option:first-child')).includes('AI 블록 안 씀'));
+  await tp.selectOption(pick, { label: '가위바위보 AI' });
+  const d1b = await until(async () => { const x = await read('docs/D1'); return x?.blocks?.find(b => b.id === 'sc1')?.data?.labs?.['2']?.id === 'A9' && x; }, 20000);
+  ok('편집기: 고른 수업이 블록에 저장(labs), 시작 파일은 그대로', !!d1b && d1b.blocks.find(b => b.id === 'sc1').data.starterId === starterId);
+  const oAi = await call({ action: 'scratch-open', ...W });
+  ok('학생 열기: 모둠이 없으면 ai.state=nogroup, 수업 목록(labs)은 학생에게 안 감', oAi.ai?.state === 'nogroup' && !oAi.block.data.labs, JSON.stringify(oAi.ai));
   if (SHOT) await tp.screenshot({ path: SHOT + '/scratch-block.png' });
 
   // ── 3. 학생: 차시 → [열기] → 시작 파일로 시작 ──

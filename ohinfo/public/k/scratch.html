@@ -69,6 +69,7 @@ const frame = $('#ed');
 await new Promise(ok => frame.addEventListener('load', ok, { once: true }));
 const S = frame.contentWindow.kScratch;
 await S.ready;
+if (d.ai) await S.useAI(d.ai); // 우리 모둠 AI 확장 블록(선생님이 이 반에 AI 실험실 수업을 골랐을 때만)
 let dirty = false, loading = true, history = d.history || [], saveT = null, inflight = Promise.resolve();
 const status = (s, err) => { $('#save').textContent = s; $('#save').classList.toggle('is-err', !!err); };
 async function loadFrom(extra) {

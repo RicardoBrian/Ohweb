@@ -14,6 +14,7 @@
     scratch-gui.js 에서 고친 곳 두 군데: getAssetGetConfig → window.kLibAsset, 라이브러리 작은 그림 주소 → window.kLibIcon.
     다시 받기: scratch-gui.js 안 md5ext 목록을 cdn.assets.scratch.mit.edu/internalapi/asset/{id}/get/ 에서 lib/ 로(이름 = 내용 MD5).
   chunks/fetch-worker.*.js 는 scratch-gui 패키지에 빠져 있어 scratch-storage@4.1.27 dist/web/chunks 에서 가져옴.
+  확장 블록 "우리 모둠 AI"(AI 실험실 모둠 모델)는 kaka-ai.js — 번들은 고치지 않고 편집기 창 안에서 바로 등록한다. kScratch.useAI(scratch-open 의 ai).
 -->
 <style>
   html, body, #app { margin: 0; height: 100%; }
@@ -29,6 +30,7 @@
 <script>window.react = window.React; window['react-dom'] = window.ReactDOM;</script>
 <script src="lib-list.js"></script>
 <script src="scratch-gui.js"></script>
+<script src="kaka-ai.js?v=1129"></script>
 <script>
 (function () {
   var G = window.GUI, app = document.getElementById('app');
@@ -63,11 +65,13 @@
           var m = /^([a-f0-9]{32})\.(\w+)$/.exec(id); if (!m || !TYPE[m[2]]) return;
           st.builtinHelper._store(st.AssetType[TYPE[m[2]]], m[2], b64ToBuf(assets[id]), m[1]);
         });
-        return vm.loadProject(json);
+        return window.kakaAI.before(json).then(function () { return vm.loadProject(json); });
       });
     },
     // .sb3 파일(base64)을 불러온다 — 선생님 시작 파일 올리기
     loadSb3: function (b64) { return ready.then(function (vm) { return vm.loadProject(b64ToBuf(b64).buffer); }); },
+    // 우리 모둠 AI 확장 블록 켜기(null 이면 그대로)
+    useAI: function (ai) { return ready.then(function () { return window.kakaAI.configure(ai); }); },
     // 학생이 고칠 때마다 부른다
     onChange: function (fn) { listeners.push(fn); },
     stats: function () {
@@ -82,6 +86,7 @@
     showComingSoon: false, backpackVisible: false, isScratchDesktop: false,
     onVmInit: function (vm) {
       window.kScratch.vm = vm;
+      window.kakaAI.install(vm); // kakaAI 블록이 든 작품을 어디서 열든 열리게
       vm.on('PROJECT_CHANGED', function () { listeners.forEach(function (fn) { try { fn(); } catch (e) { console.error(e); } }); });
       // 편집기가 처음 기본 프로젝트(고양이)를 다 띄운 뒤에 준비됨 — 그 전에 불러오면 기본 프로젝트가 덮어쓴다
       var first = function () { vm.runtime.off('PROJECT_LOADED', first); setTimeout(function () { resolveReady(vm); }, 0); };
