@@ -152,7 +152,7 @@ export function explainError(e) {
 // partial = { kids: {블록ID: 하위 블록 배열}, rows: {DB ID: 항목}, targets: {페이지ID: 페이지},
 //             meta: {주소: 미리보기}, page: 페이지 정보 } — JSON으로 저장할 수 있는 모양.
 // 이미 읽은 것은 partial에서 꺼내고, 없는 것만 노션에 묻는다. 호출 한도를 다 쓰면 complete=false.
-async function loadTree(client, rootId, partial) {
+export async function loadTree(client, rootId, partial) {
   let count = 0;
   let complete = true;
   const isBudget = (e) => e?.name === 'BudgetExhausted';
