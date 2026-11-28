@@ -51,22 +51,24 @@
 import { session, api, getLang, setLang, esc, nameIn, stuNo, logout } from '/k/stu.js?v=1128';
 import { LOGO_SVG } from '/kaka/logo.js?v=1128';
 import { icon } from '/kaka/icons.js?v=1128';
+import { mountBoard, BOARD_CSS } from '/k/board.js?v=1128';
 import { LANGS, fsDecode, localized, renderBlocks, clean, DOC_CSS } from '/kaka/render.js?v=1128';
 
-document.head.insertAdjacentHTML('beforeend', `<style>${DOC_CSS}</style>`);
+document.head.insertAdjacentHTML('beforeend', `<style>${DOC_CSS}${BOARD_CSS}
+.kd-board { margin: var(--space-4) 0 var(--space-6); }</style>`);
 
 // 화면 글(네 언어). 짧고 번역하기 쉽게.
 const T = {
-  ko: { help: '도움 요청', helpOn: '선생님께 알렸습니다', helpCancel: '취소', helpSeen: '선생님이 확인했습니다', done: '끝', doing: '하는 중', check: '확인', right: '맞았습니다', wrong: '틀렸습니다', answerIs: '정답', tries: n => `${n}번째`, pick: '답을 고르거나 쓰세요.', today: '오늘 차시', list: '내 과목', no: n => `${n}차시`, none: '아직 열린 차시가 없습니다.', noneSub: '선생님이 차시를 열면 여기에 보입니다.', empty: '선생님이 아직 내용을 넣지 않았습니다.', closed: '열 수 없는 차시입니다.', fail: '불러오지 못했습니다. 새로고침하세요.', prev: '이전 차시', next: '다음 차시', lang: '언어', logout: '로그아웃', now: '지금', open: '열기' },
-  zh: { help: '请求帮助', helpOn: '已通知老师', helpCancel: '取消', helpSeen: '老师已经看到了', done: '完成', doing: '进行中', check: '检查', right: '答对了', wrong: '答错了', answerIs: '正确答案', tries: n => `第${n}次`, pick: '请选择或填写答案。', today: '今天的课', list: '我的科目', no: n => `第${n}课时`, none: '还没有开放的课时。', noneSub: '老师开放课时后会显示在这里。', empty: '老师还没有添加内容。', closed: '无法打开这个课时。', fail: '加载失败。请刷新页面。', prev: '上一课时', next: '下一课时', lang: '语言', logout: '退出', now: '现在', open: '打开' },
-  ru: { help: 'Нужна помощь', helpOn: 'Учитель получил сигнал', helpCancel: 'Отменить', helpSeen: 'Учитель увидел', done: 'Готово', doing: 'В процессе', check: 'Проверить', right: 'Верно', wrong: 'Неверно', answerIs: 'Ответ', tries: n => `попытка ${n}`, pick: 'Выберите или напишите ответ.', today: 'Урок сегодня', list: 'Мои предметы', no: n => `Урок ${n}`, none: 'Открытых уроков пока нет.', noneSub: 'Когда учитель откроет урок, он появится здесь.', empty: 'Учитель ещё не добавил материал.', closed: 'Этот урок нельзя открыть.', fail: 'Не удалось загрузить. Обновите страницу.', prev: 'Предыдущий урок', next: 'Следующий урок', lang: 'Язык', logout: 'Выйти', now: 'Сейчас', open: 'Открыть' },
-  en: { help: 'Ask for help', helpOn: 'Your teacher has been told', helpCancel: 'Cancel', helpSeen: 'Your teacher saw it', done: 'Done', doing: 'In progress', check: 'Check', right: 'Correct', wrong: 'Not quite', answerIs: 'Answer', tries: n => `try ${n}`, pick: 'Choose or type an answer.', today: "Today's lesson", list: 'My subjects', no: n => `Lesson ${n}`, none: 'No lessons are open yet.', noneSub: 'When your teacher opens a lesson, it appears here.', empty: 'Your teacher has not added content yet.', closed: 'This lesson cannot be opened.', fail: 'Could not load. Please refresh.', prev: 'Previous lesson', next: 'Next lesson', lang: 'Language', logout: 'Log out', now: 'Now', open: 'Open' },
+  ko: { wide: '게시판 넓게 보기', help: '도움 요청', helpOn: '선생님께 알렸습니다', helpCancel: '취소', helpSeen: '선생님이 확인했습니다', done: '끝', doing: '하는 중', check: '확인', right: '맞았습니다', wrong: '틀렸습니다', answerIs: '정답', tries: n => `${n}번째`, pick: '답을 고르거나 쓰세요.', today: '오늘 차시', list: '내 과목', no: n => `${n}차시`, none: '아직 열린 차시가 없습니다.', noneSub: '선생님이 차시를 열면 여기에 보입니다.', empty: '선생님이 아직 내용을 넣지 않았습니다.', closed: '열 수 없는 차시입니다.', fail: '불러오지 못했습니다. 새로고침하세요.', prev: '이전 차시', next: '다음 차시', lang: '언어', logout: '로그아웃', now: '지금', open: '열기' },
+  zh: { wide: '全屏查看留言板', help: '请求帮助', helpOn: '已通知老师', helpCancel: '取消', helpSeen: '老师已经看到了', done: '完成', doing: '进行中', check: '检查', right: '答对了', wrong: '答错了', answerIs: '正确答案', tries: n => `第${n}次`, pick: '请选择或填写答案。', today: '今天的课', list: '我的科目', no: n => `第${n}课时`, none: '还没有开放的课时。', noneSub: '老师开放课时后会显示在这里。', empty: '老师还没有添加内容。', closed: '无法打开这个课时。', fail: '加载失败。请刷新页面。', prev: '上一课时', next: '下一课时', lang: '语言', logout: '退出', now: '现在', open: '打开' },
+  ru: { wide: 'Открыть доску на весь экран', help: 'Нужна помощь', helpOn: 'Учитель получил сигнал', helpCancel: 'Отменить', helpSeen: 'Учитель увидел', done: 'Готово', doing: 'В процессе', check: 'Проверить', right: 'Верно', wrong: 'Неверно', answerIs: 'Ответ', tries: n => `попытка ${n}`, pick: 'Выберите или напишите ответ.', today: 'Урок сегодня', list: 'Мои предметы', no: n => `Урок ${n}`, none: 'Открытых уроков пока нет.', noneSub: 'Когда учитель откроет урок, он появится здесь.', empty: 'Учитель ещё не добавил материал.', closed: 'Этот урок нельзя открыть.', fail: 'Не удалось загрузить. Обновите страницу.', prev: 'Предыдущий урок', next: 'Следующий урок', lang: 'Язык', logout: 'Выйти', now: 'Сейчас', open: 'Открыть' },
+  en: { wide: 'Open the board full width', help: 'Ask for help', helpOn: 'Your teacher has been told', helpCancel: 'Cancel', helpSeen: 'Your teacher saw it', done: 'Done', doing: 'In progress', check: 'Check', right: 'Correct', wrong: 'Not quite', answerIs: 'Answer', tries: n => `try ${n}`, pick: 'Choose or type an answer.', today: "Today's lesson", list: 'My subjects', no: n => `Lesson ${n}`, none: 'No lessons are open yet.', noneSub: 'When your teacher opens a lesson, it appears here.', empty: 'Your teacher has not added content yet.', closed: 'This lesson cannot be opened.', fail: 'Could not load. Please refresh.', prev: 'Previous lesson', next: 'Next lesson', lang: 'Language', logout: 'Log out', now: 'Now', open: 'Open' },
 };
 let lang = getLang(T);
 const t = () => T[lang];
 const nm = o => nameIn(o, lang);
 
-let today = null, view = null, menuOpen = false;
+let today = null, view = null, menuOpen = false, boards = [];
 const docCache = {};
 
 function header() {
@@ -105,7 +107,15 @@ async function showLesson(id) {
     ${prev || next ? `<nav class="pn">${prev ? `<a class="k-btn k-btn--lg" href="#lesson=${prev.id}">${esc(t().prev)}</a>` : ''}${next ? `<a class="k-btn k-btn--lg" href="#lesson=${next.id}">${esc(t().next)}</a>` : ''}</nav>` : ''}</main></div>`);
   paintQuiz(id); paintProgress(id); paintHelp(id);
   // 도구 블록: [열기] → 그 도구 화면(게시판은 우리 반 게시판 주소를 블록이 갖고 온다)
-  document.querySelectorAll('.kd-tool__slot').forEach(s => { s.innerHTML = `<a class="k-btn k-btn--primary" href="${esc(s.dataset.href || `/k/${{ scratch: 'scratch', colab: 'colab', appinventor: 'aia' }[s.dataset.tool] || 'py'}.html?lesson=${encodeURIComponent(id)}&block=${encodeURIComponent(s.dataset.block)}`)}">${esc(t().open)}</a>`; });
+  // 게시판 블록: 카드 바로 아래에 우리 반 게시판을 그린다(실시간). 넓게 보기는 k/board.html
+  boards.forEach(f => f()); boards = [];
+  document.querySelectorAll('.kd-tool__slot[data-tool="board"][data-board]').forEach(s => {
+    const card = s.closest('.kd-tool'), box = document.createElement('div');
+    box.className = 'kd-board'; card.after(box);
+    s.innerHTML = `<a class="k-ibtn" href="/k/board.html?lesson=${encodeURIComponent(id)}&block=${encodeURIComponent(s.dataset.block)}" aria-label="${esc(t().wide)}" data-tip="${esc(t().wide)}">${icon('expand')}</a>`;
+    try { boards.push(mountBoard(box, { board: JSON.parse(s.dataset.board), me: session, lang })); } catch (e) { console.warn('board', e); }
+  });
+  document.querySelectorAll('.kd-tool__slot:not([data-tool="board"])').forEach(s => { s.innerHTML = `<a class="k-btn k-btn--primary" href="${esc(s.dataset.href || `/k/${{ scratch: 'scratch', colab: 'colab', appinventor: 'aia' }[s.dataset.tool] || 'py'}.html?lesson=${encodeURIComponent(id)}&block=${encodeURIComponent(s.dataset.block)}`)}">${esc(t().open)}</a>`; });
 }
 
 // ── 도움 요청: [도움 요청] → 선생님 현황판에 손 표시. 요청 중에는 15초마다 상태를 보고, 선생님이 해결하면 알려 준다 ──
@@ -194,6 +204,7 @@ document.addEventListener('click', async e => {
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches?.('.kd-q__in')) e.target.closest('.kd-q').querySelector('[data-check]').click(); });
 
 function showList() {
+  boards.forEach(f => f()); boards = [];
   const cs = today?.courses || [];
   if (!cs.some(c => c.lessons.length)) return paint(msg(t().none, t().noneSub));
   paint(`<main class="page page--wide"><div class="page__head"><h1 class="t-display" style="margin:0">${esc(t().list)}</h1></div>

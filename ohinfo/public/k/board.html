@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>게시판 · kaká</title>
+<link rel="icon" href="/kaka/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/kaka/kaka.css?v=1128">
+<style>
+  .k-header { position: sticky; top: 0; z-index: 10; }
+  .back { font: 500 15px/20px var(--font-sans); color: var(--ink-2); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .back:hover { color: var(--ink); }
+  .page { max-width: var(--content-w); padding: var(--space-6) var(--space-5) var(--space-7); box-sizing: border-box; margin: 0 auto; }
+  .page h1 { margin: 4px 0 var(--space-4); }
+  @media (max-width: 860px) { .page { padding: var(--space-5) var(--space-4) var(--space-7); } .k-header { gap: var(--space-3); padding: 0 var(--space-4); } }
+</style>
+</head>
+<body>
+<div class="sk-head" aria-hidden="true"><span class="sk" style="width:92px;height:22px"></span><span class="sk" style="width:160px;height:16px"></span></div>
+<main class="page" aria-busy="true"><span class="sk" style="width:120px;height:14px"></span><span class="sk" style="display:block;width:220px;height:28px;margin:10px 0 18px"></span><span class="sk sk-line" style="width:60%"></span><span class="sk sk-line" style="width:50%"></span></main>
+<script type="module">
+// 게시판 넓게 보기 — 차시 화면 게시판 블록의 [넓게 보기]. 그리기는 k/board.js(차시 화면과 같음).
+import { LOGO_SVG } from '/kaka/logo.js?v=1128';
+import { fsDecode, localized, clean } from '/kaka/render.js?v=1128';
+import { session, api, getLang, esc, nameIn, stuNo } from '/k/stu.js?v=1128';
+import { mountBoard, BOARD_CSS } from '/k/board.js?v=1128';
+
+const T = { ko: { closed: '열 수 없는 게시판입니다.', fail: '불러오지 못했습니다. 새로고침하세요.' }, zh: { closed: '无法打开这个留言板。', fail: '加载失败。请刷新页面。' },
+  ru: { closed: 'Эту доску нельзя открыть.', fail: 'Не удалось загрузить. Обновите страницу.' }, en: { closed: 'This board cannot be opened.', fail: 'Could not load. Please refresh.' } };
+const lang = getLang(T), t = T[lang];
+const q = new URLSearchParams(location.search), lessonId = q.get('lesson') || '', blockId = q.get('block') || '';
+const back = `/k/#lesson=${encodeURIComponent(lessonId)}`;
+document.head.insertAdjacentHTML('beforeend', `<style>${BOARD_CSS}</style>`);
+document.documentElement.lang = lang;
+const fail = m => { document.body.innerHTML = `<main class="page"><div class="k-callout" style="max-width:560px"><span class="k-callout__label">${esc(m)}</span><a href="${back}">←</a></div></main>`; };
+
+const d = await api('doc', { lessonId }).catch(() => ({ error: 1 }));
+const b = !d.error && localized(fsDecode(d.doc), lang).find(x => x.id === blockId && x.type === 'tool' && x.data?.tool === 'board' && x.data.board?.name);
+if (!b) { fail(d.closed || (!d.error && !b) ? t.closed : t.fail); await new Promise(() => {}); }
+const lessonName = nameIn(d.lesson, lang);
+document.title = `${b.data.title || lessonName} · kaká`;
+document.body.innerHTML = `<header class="k-header"><a class="k-logo" href="/k/" aria-label="kaká">${LOGO_SVG}</a>
+  <a class="back" href="${back}">← ${esc(lessonName)}</a>
+  <div class="k-header__end"><span class="k-avatar" style="width:auto;min-width:32px;padding:0 10px;border-radius:999px">${esc(stuNo(session))}</span></div></header>
+<main class="page"><span class="k-page__eyebrow">${esc(nameIn(d.course, lang))}</span>
+  <h1 class="t-title">${esc(b.data.title || lessonName)}</h1>
+  ${b.data.desc ? `<div class="k-tool__desc" style="margin:0 0 var(--space-4)">${clean(b.data.desc)}</div>` : ''}
+  <div id="board"></div></main>`;
+mountBoard(document.getElementById('board'), { board: b.data.board, me: session, lang });
+</script>
+</body>
+</html>
