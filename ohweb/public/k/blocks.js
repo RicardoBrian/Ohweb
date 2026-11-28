@@ -1,7 +1,7 @@
 // 차시 문서 편집기(Editor.js)에 얹는 우리 블록: 슬라이드 나눔, 안내 상자, 그림, 도구, 타이머, 발표자 메모.
 // 저장 형식은 Editor.js 블록 {id, type, data}. 그리는 쪽은 render.js.
-import { TOOLS, driveImg, embedHtml } from 'https://kakainfo.com/kaka/render.js?v=1130';
-import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1130';
+import { TOOLS, driveImg, embedHtml } from 'https://kakainfo.com/kaka/render.js?v=1131';
+import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1131';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 // 입력칸 값 변경은 DOM이 안 바뀌어 편집기가 모른다 → 직접 알려야 자동 저장된다.
@@ -78,6 +78,74 @@ export class Embed {
     return watch(this, w);
   }
   save() { const u = this.url.value.trim(); return { url: u, caption: this.caption.innerHTML, ...(u === this.data.url && this.data.as ? { as: this.data.as } : {}) }; }
+}
+
+// ── 안쪽 편집기(접기·2단): 블록 안에 작은 Editor.js 를 하나 더 띄운다 ──
+// 안쪽에는 글·제목·목록·안내 상자·그림·임베드·코드·표만(도구·슬라이드·타이머·메모·접기·2단은 바깥에서만).
+// 키·붙여넣기 이벤트가 바깥 편집기로 새면 Enter 가 바깥 블록을 나누므로 막는다.
+function innerEditor(holder, blocks, onChange) {
+  const G = globalThis;
+  for (const ev of ['keydown', 'keyup', 'paste', 'input', 'cut', 'copy', 'drop']) holder.addEventListener(ev, e => e.stopPropagation());
+  return new G.EditorJS({
+    holder, data: { blocks: blocks || [] }, minHeight: 24, placeholder: '여기에 씁니다.',
+    tools: {
+      header: { class: G.Header, inlineToolbar: true, config: { levels: [2, 3], defaultLevel: 3 } },
+      list: { class: G.EditorjsList, inlineToolbar: true }, callout: { class: Callout, inlineToolbar: true },
+      image: { class: Image, inlineToolbar: true }, embed: { class: Embed, inlineToolbar: true },
+      code: G.CodeTool, table: { class: G.Table, inlineToolbar: true }, marker: G.Marker, inlineCode: G.InlineCode,
+    },
+    i18n: { messages: { toolNames: { Text: '글', Heading: '제목', 'Unordered List': '목록', 'Ordered List': '번호 목록', Checklist: '체크 목록', Code: '코드', Table: '표', Marker: '형광', InlineCode: '코드 글자', Bold: '굵게', Italic: '기울임', Link: '링크' },
+      ui: { toolbar: { toolbox: { Add: '넣기' } }, popover: { Filter: '찾기', 'Nothing found': '없습니다' } } } },
+    onChange,
+  });
+}
+const innerSave = async ed => { try { await ed.isReady; return (await ed.save()).blocks; } catch { return []; } };
+
+export class Toggle {
+  static get toolbox() { return { title: '접기', icon: icon('toggle') }; }
+  static get enableLineBreaks() { return true; }
+  static get isReadOnlySupported() { return true; }
+  constructor({ data, block }) { this.block = block; this.data = { text: data.text || '', level: data.level || 0, blocks: data.blocks || [] }; }
+  render() {
+    const w = el('div', 'kb-toggle');
+    const head = el('div', 'kb-toggle__head');
+    head.append(el('span', 'kb-toggle__tri'));
+    this.text = editable('kb-toggle__sum' + (this.data.level ? ' kb-toggle__sum--h' : ''), this.data.text, '접힌 줄(누르면 펼쳐짐) — 예: 정답 보기');
+    this.text.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); } });
+    head.append(this.text);
+    const body = el('div', 'kb-toggle__body');
+    w.append(head, body, el('span', 'k-hint', '학생 화면에서는 접혀 있고, 누르면 펼쳐집니다.'));
+    this.ed = innerEditor(body, this.data.blocks, () => this.block?.dispatchChange());
+    return watch(this, w);
+  }
+  async save() { return { text: this.text.innerHTML, ...(this.data.level ? { level: this.data.level } : {}), blocks: await innerSave(this.ed) }; }
+}
+
+export class Columns {
+  static get toolbox() { return { title: '2단', icon: icon('columns') }; }
+  static get enableLineBreaks() { return true; }
+  static get isReadOnlySupported() { return true; }
+  constructor({ data, block }) { this.block = block; this.cols = (data.cols?.length ? data.cols : [[], []]).slice(0, 3); }
+  render() {
+    this.wrap = el('div', 'kb-cols');
+    this.paint();
+    return this.wrap;
+  }
+  paint() {
+    this.wrap.innerHTML = ''; this.wrap.style.setProperty('--n', this.cols.length);
+    this.eds = this.cols.map(c => { const h = el('div', 'kb-col'); this.wrap.append(h); return innerEditor(h, c, () => this.block?.dispatchChange()); });
+  }
+  renderSettings() {
+    return [[2, '2단'], [3, '3단']].map(([n, label]) => ({
+      icon: icon('columns'), label, isActive: this.cols.length === n, closeOnActivate: true, toggle: 'cols',
+      onActivate: async () => {
+        const cur = await Promise.all(this.eds.map(innerSave));
+        this.cols = n > cur.length ? [...cur, ...Array(n - cur.length).fill([])] : [...cur.slice(0, n - 1), cur.slice(n - 1).flat()];
+        this.eds.forEach(e => e.destroy?.()); this.paint(); this.block?.dispatchChange();
+      },
+    }));
+  }
+  async save() { return { cols: await Promise.all(this.eds.map(innerSave)) }; }
 }
 
 // 반마다 고르는 도구: 목록 불러오기 → [{ v: 블록에 저장할 값, label, cls: 그 반 것이면 반 }]
@@ -281,6 +349,18 @@ export const EDITOR_CSS = `
 .kb-timer .k-input { width: 220px; }
 .kb-note { display: grid; gap: 4px; padding: 8px 12px; border-left: 3px solid var(--warn); background: var(--warn-soft); max-width: 560px; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
 .kb-note__text { outline: none; font-size: 15px; }
+.kb-toggle { margin: 6px 0; max-width: 720px; }
+.kb-toggle__head { display: flex; align-items: baseline; gap: 10px; }
+.kb-toggle__tri { flex: none; width: 0; height: 0; border: 5px solid transparent; border-top: 7px solid var(--ink-2); border-bottom: 0; transform: translateY(-2px); }
+.kb-toggle__sum { flex: 1; outline: none; font-weight: 500; min-height: 28px; }
+.kb-toggle__sum--h { font-size: 22px; line-height: 30px; font-weight: 600; }
+.kb-toggle__body { margin: 4px 0 2px 20px; padding-left: 12px; border-left: 1px solid var(--line); }
+.kb-cols { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 16px; max-width: 720px; margin: 6px 0; }
+.kb-col { min-width: 0; padding: 4px 8px; border: 1px dashed var(--line-strong); border-radius: var(--radius-md); }
+.kb-toggle__body .ce-block__content, .kb-col .ce-block__content, .kb-toggle__body .ce-toolbar__content, .kb-col .ce-toolbar__content { max-width: none; margin: 0; }
+.kb-toggle__body .codex-editor__redactor, .kb-col .codex-editor__redactor { padding-bottom: 8px !important; }
+.kb-toggle__body .ce-toolbar__actions, .kb-col .ce-toolbar__actions { left: -44px; }
+.kb-toggle__body .kb-image, .kb-col .kb-image, .kb-col .kb-callout { max-width: none; }
 .ce-code__textarea { font: 400 14px/22px var(--font-mono); background: var(--code-bg); color: var(--code-ink); border: 0; border-radius: var(--radius-md); max-width: 720px; }
 .tc-wrap { --color-border: var(--line); }
 .ce-popover, .ce-inline-toolbar, .ce-conversion-toolbar, .ce-settings { color: #1c1e1d; }
