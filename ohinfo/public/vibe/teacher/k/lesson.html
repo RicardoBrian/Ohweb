@@ -22,7 +22,7 @@
   .palette { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; max-width: 720px; padding: 4px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
   .pal { position: relative; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: var(--radius-md); background: none; color: var(--ink-2); cursor: pointer; }
   .pal:hover, .pal:focus-visible { background: var(--surface-2); color: var(--ink); }
-  .pal[data-ins="10"] { margin-left: 8px; }
+  .pal[data-ins="11"] { margin-left: 8px; }
   .pal::after { content: attr(data-tip); position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 4px 8px; border-radius: var(--radius-sm);
     background: var(--ink); color: var(--bg); font: 500 12px/16px var(--font-sans); opacity: 0; pointer-events: none; transition: opacity .12s ease-out; z-index: 6; }
   .pal:hover::after, .pal:focus-visible::after { opacity: 1; }
@@ -56,9 +56,9 @@
 <script type="module">
 import { $, esc, chip, header, toast, dialog, requireAdmin, loadLessons, orderLessons, courseLabel, db, doc, getDoc, getDocs, addDoc, updateDoc, collection, serverTimestamp } from './k.js?v=1128';
 import { trackedIds } from 'https://kakainfo.com/kaka/progress.js?v=1128';
-import { LANGS, fsEncode, fsDecode, textsOf, withTexts, needsTr, srcKey, localized, renderBlocks, blockHtml, DOC_CSS } from 'https://kakainfo.com/kaka/render.js?v=1128';
-import { Slide, Callout, Image, Tool, Timer, Note, EDITOR_CSS } from './blocks.js?v=1128';
-import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1129';
+import { LANGS, fsEncode, fsDecode, textsOf, withTexts, needsTr, srcKey, localized, renderBlocks, blockHtml, DOC_CSS } from 'https://kakainfo.com/kaka/render.js?v=1130';
+import { Slide, Callout, Image, Embed, Tool, Timer, Note, EDITOR_CSS } from './blocks.js?v=1130';
+import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1130';
 import { auth } from '../firebase-config.js';
 
 await requireAdmin();
@@ -79,7 +79,7 @@ let mode = 'edit', trLang = 'zh', viewLang = 'ko';
 // 블록 넣기 막대: [종류, 이름, 처음 내용]
 const PALETTE = [
   ['header', '제목', { text: '', level: 2 }], ['paragraph', '글', { text: '' }], ['list', '목록', { style: 'unordered', meta: {}, items: [{ content: '', meta: {}, items: [] }] }],
-  ['callout', '안내 상자', { tone: 'tip', text: '' }], ['image', '그림', {}], ['table', '표', { withHeadings: true, content: [['', ''], ['', '']] }],
+  ['callout', '안내 상자', { tone: 'tip', text: '' }], ['image', '그림', {}], ['embed', '임베드', {}], ['table', '표', { withHeadings: true, content: [['', ''], ['', '']] }],
   ['code', '코드', { code: '' }], ['tool', '도구', {}], ['timer', '타이머', { minutes: 5, label: '' }], ['note', '발표자 메모', {}], ['slide', '슬라이드 나눔', {}],
 ];
 
@@ -103,7 +103,7 @@ const editor = new EditorJS({
   tools: {
     header: { class: Header, inlineToolbar: true, config: { levels: [1, 2, 3], defaultLevel: 2 } },
     list: { class: EditorjsList, inlineToolbar: true, config: { defaultStyle: 'unordered' } },
-    callout: { class: Callout, inlineToolbar: true }, image: { class: Image, inlineToolbar: true },
+    callout: { class: Callout, inlineToolbar: true }, image: { class: Image, inlineToolbar: true }, embed: { class: Embed, inlineToolbar: true },
     tool: { class: Tool, config: { course } }, slide: Slide, timer: Timer, note: { class: Note, inlineToolbar: true },
     code: CodeTool, table: { class: Table, inlineToolbar: true }, marker: Marker, inlineCode: InlineCode,
   },
