@@ -8,7 +8,7 @@ import { collection, query, where, getDocs, addDoc, updateDoc, deleteDoc, doc, s
   from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { authReady } from '/session.js';
 import { escHtml as esc, fmtMsg, safeImgUrl, SAFE_ID } from '/escape.js';
-import { icon } from '/kaka/icons.js?v=1128';
+import { icon } from '/kaka/icons.js?v=1130';
 
 const T = {
   ko: { add: '올리기', addTitle: '내 결과물 올리기', editTitle: '내 결과물 고치기', drop: '사진을 끌어다 놓거나 눌러서 고르세요', dropSub: '4장까지 · 붙여넣기(Ctrl+V)도 됩니다', sub: '제목', msg: '설명 (링크를 붙여 넣으면 눌러서 열 수 있어요)', post: '올리기', save: '고치기', cancel: '취소', posting: '올리는 중…', newest: '새 글', liked: '좋아요 순', none: '아직 올린 결과물이 없습니다. 첫 번째로 올려 보세요.', like: '좋아요', comments: '댓글', noComments: '아직 댓글이 없습니다.', edit: '고치기', del: '지우기', delQ: '이 글을 지울까요?', delC: '댓글을 지울까요?', cph: '댓글 쓰기', send: '보내기', pinned: '고정', column: '칼럼', pickCol: '칼럼을 고르세요.', empty: '사진이나 제목·설명을 넣으세요.', etc: '기타', notFound: '게시판을 찾지 못했습니다. 선생님께 알려 주세요.', fail: '불러오지 못했습니다.', err: '저장하지 못했습니다', close: '닫기', ex: '선생님 예시', count: n => `${n}개`, removeImg: '사진 빼기', mine: '내 것', addTo: c => `${c}에 올리기` },
