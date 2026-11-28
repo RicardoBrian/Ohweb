@@ -54,9 +54,11 @@
 <script type="module">
 import { session, api, getLang, setLang, esc, nameIn, stuNo, logout } from '/k/stu.js?v=1128';
 import { LOGO_SVG } from '/kaka/logo.js?v=1128';
-import { icon } from '/kaka/icons.js?v=1133';
+import { icon } from '/kaka/icons.js?v=1134';
 import { mountBoard, BOARD_CSS } from '/k/board.js?v=1128';
-import { LANGS, fsDecode, localized, renderBlocks, clean, DOC_CSS } from '/kaka/render.js?v=1133';
+import { LANGS, fsDecode, localized, renderBlocks, splitSlides, clean, DOC_CSS } from '/kaka/render.js?v=1134';
+import { openDeck, DECK_CSS } from '/kaka/deck.js?v=1134';
+import { studentLive, LIVE_CSS } from '/kaka/live.js?v=1134';
 
 document.head.insertAdjacentHTML('beforeend', `<style>${DOC_CSS}${BOARD_CSS}
 .kd-board { margin: var(--space-4) 0 var(--space-6); }</style>`);
@@ -226,9 +228,33 @@ function showList() {
     </section>`).join('')}</div></main>`);
 }
 
+// 선생님 발표 따라가기(kaka/live.js): 선생님이 [학생 고정]을 켜면 그 차시 발표 화면(잠금)이 뜬다. 풀리면 그 차시 화면으로.
+async function loadDoc(id) {
+  if (!docCache[id]) {
+    const d = await api('doc', { lessonId: id });
+    if (d.error) return null;
+    d.doc = fsDecode(d.doc); d.quiz ||= {}; d.progress ||= {}; d.labs ||= {}; docCache[id] = d;
+  }
+  return docCache[id];
+}
+let liveOn = false;
+function startLive() {
+  if (liveOn || !today?.courses?.length) return; liveOn = true;
+  document.head.insertAdjacentHTML('beforeend', `<style>${DECK_CSS}${LIVE_CSS}</style>`);
+  import('/firebase-config.js').then(({ db }) => studentLive({
+    db, courseIds: today.courses.map(c => c.id),
+    open: async (id, slide) => {
+      const d = await loadDoc(id); if (!d) return null;
+      const slides = splitSlides(localized(d.doc, lang)).map(s => renderBlocks(s, { mode: 'slide' }));
+      return openDeck({ slides, lang, start: slide, locked: true, closable: false, title: nm(d.lesson), eyebrow: nm(d.course), address: 'kakainfo.com' });
+    },
+    close: id => { if (location.hash !== '#lesson=' + id) location.hash = '#lesson=' + id; },
+  }));
+}
+
 async function route() {
   try {
-    if (!today) { today = await api('today'); if (today.error) { today = null; return paint(msg(t().fail, '')); } }
+    if (!today) { today = await api('today'); if (today.error) { today = null; return paint(msg(t().fail, '')); } startLive(); }
     const h = location.hash;
     view = h.startsWith('#list') ? 'list' : 'lesson';
     if (view === 'list') showList();
