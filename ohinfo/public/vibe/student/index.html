@@ -432,7 +432,7 @@
     const dest = sessionStorage.getItem('ohinfo_redirect');
     sessionStorage.removeItem('ohinfo_redirect');
     try { const u = new URL(dest, location.href); if (dest && u.origin === location.origin) return u.href; } catch {}
-    return 'home.html';
+    return '/k/'; // 학생 첫 화면 = kaká 수업 화면(옛 home.html 은 ?stay 로만)
   }
   if (sessionStorage.getItem('ohinfo_redirect')) document.getElementById('redirectNotice')?.classList.remove('hidden');
   if (loadSession()) window.location.href = takeRedirect();
