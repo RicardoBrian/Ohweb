@@ -1,5 +1,5 @@
 // 도구 블록 연결 e2e(파이썬·스크래치 말고 나머지) — 하나씩 늘어난다.
-//   게시판: 선생님이 반마다 ohdlet 게시판을 고름 → 학생은 우리 반 게시판으로 바로, 비운 반에는 블록이 안 보임.
+//   게시판: 선생님이 반마다 ohdlet 게시판을 고름 → 학생 차시 안에 우리 반 게시판(kaká, 실시간, 글·좋아요·댓글·고치기·지우기), 비운 반에는 블록이 안 보임. 옛 ohdlet 과 같은 글.
 //   AI 실험실: 반마다 수업(ai_assignments)을 고름 → 학생은 그 수업으로 바로(다른 수업 모둠에 있어도).
 //   앱 인벤터: .aia 를 올리면 사이트 안 실행기(kaka/aia/run.html)에서 바로 실행·통계 → 제출(scratch_assets 에 MD5.aia), 선생님도 실행해 봄.
 //   확인 문제: 편집기에서 문제·정답·해설 → 학생 차시 화면에서 바로 풀고 [확인](서버 채점, 정답·해설은 미리 안 감) → 다시 열어도 결과, 선생님 학생 작업.
@@ -42,6 +42,10 @@ await env.withSecurityRulesDisabled(async c => {
   await setDoc(doc(db, 'classes/KX'), { ...B('남의 학교', '1', '2'), schoolName: 'T중' });
   await setDoc(doc(db, 'classes/KO'), B('꺼진 게시판', '1', '2', { status: 'OFF' }));
   await setDoc(doc(db, 'classes/K9'), B('2학년 것', '2', '2'));
+  // 옛 ohdlet 에서 쓴 글(1-2 정보)과 남의 반 게시판 글
+  const P = (id, title, sub, extra = {}) => setDoc(doc(db, 'posts/' + id), { classTitle: title, boardKey: title === '1-2 정보' ? '1-2 정보__S중__g1__c2' : '1-3 정보__S중__g1__c3', grade: '1', group: title === '1-2 정보' ? '2' : '3',
+    name: '옛학생', num: '7', studentId: 'StuX', subKo: sub, msgKo: 'ohdlet 에서 쓴 글', subEn: 'Old post', msgEn: 'from ohdlet', imgs: [], likes: 2, commentCount: 0, pinned: false, deleted: false, createdAt: new Date('2026-03-01'), updatedAt: new Date('2026-03-01'), ...extra });
+  await P('PO1', '1-2 정보', '옛 글'); await P('PO3', '1-3 정보', '3반 글'); await P('PO2', '1-2 정보', '지운 글', { deleted: true });
   await setDoc(doc(db, 'course_lessons/L2'), { courseId: 'C1', unitId: 'u1', order: 2, name: 'AI 만들기', docId: 'D2', openTo: ['2', '3'], updatedAt: '2027-03-01' });
   await setDoc(doc(db, 'docs/D2'), { kind: 'lesson', blocks: [{ id: 'al1', type: 'tool', data: { tool: 'ailab', title: '가위바위보 AI', desc: '' } }], tr: {} });
   const A = (title, cls, extra = {}) => ({ title, schoolName: 'S중', grade: '1', class: cls, status: 'ON', ...extra });
@@ -98,6 +102,7 @@ await ctx.route('**/*', async route => {
   if (g) return route.fulfill({ status: 200, contentType: 'text/javascript', body: readFileSync(path.join(FB, g[1])) });
   const k = u.match(/^https:\/\/kakainfo\.com\/(kaka\/[^?#]+)(?:\?[^#]*)?$/);
   if (k) { try { return route.fulfill({ status: 200, contentType: type(k[1]), body: readFileSync(path.join(STU_ROOT, k[1])) }); } catch { return route.fulfill({ status: 404, body: '' }); } }
+  if (u.endsWith('/api/translate')) { const b = JSON.parse(route.request().postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ translations: b.texts.map(x => ({ text: x ? `[${b.targetLang}] ${x}` : '' })) }) }); }
   if (u.endsWith('/api/lesson')) {
     const res = await lessonApi({ request: new Request(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: route.request().postData() }), env: apiEnv });
     return route.fulfill({ status: res.status, contentType: 'application/json', body: await res.text() });
@@ -136,16 +141,56 @@ try {
 
   const sp = await ctx.newPage(); watchErr(sp, '학생: ');
   await sp.goto('http://localhost:8099/k/#lesson=L1');
-  await sp.waitForSelector('.kd-tool__slot a', { timeout: 15000 });
-  const href = await sp.getAttribute('.kd-tool__slot a', 'href');
-  ok('학생: [열기] → ohdlet 우리 반 게시판 주소', href === '/ohdlet.html?board=1-2+%EC%A0%95%EB%B3%B4&school=S%EC%A4%91&grade=1&group=2', href);
-  if (SHOT) await sp.locator('.kd-tool').screenshot({ path: SHOT + '/board-student.png' });
-  await sp.click('.kd-tool__slot a');
+  // 게시판: 차시 안 블록 바로 아래에 우리 반 게시판(kaká, k/board.js)
+  await sp.waitForSelector('.kd-board .kb-post', { timeout: 20000 });
+  const boardText = () => sp.textContent('.kd-board');
+  ok('학생 차시: 게시판이 그 자리에 — 옛 ohdlet 글 보임, 남의 반·지운 글 안 보임', /옛 글/.test(await boardText()) && !/3반 글|지운 글/.test(await boardText()), await boardText());
+  ok('학생 차시: [넓게 보기] → k/board.html', (await sp.getAttribute('.kd-tool__slot a', 'href')) === '/k/board.html?lesson=L1&block=bd1');
+  await sp.fill('#kb-sub', '내 생각'); await sp.fill('#kb-text', '반복문이 좋아요');
+  await sp.click('#kb-send');
+  await sp.waitForFunction(() => [...document.querySelectorAll('.kb-post__sub')].some(x => x.textContent.includes('내 생각')), null, { timeout: 15000 });
+  const findMine = async () => { let m = null; await env.withSecurityRulesDisabled(async c => { const { getDocs, collection, query, where } = await import('firebase/firestore'); m = (await getDocs(query(collection(c.firestore(), 'posts'), where('studentId', '==', 'StuA')))).docs.map(d => ({ id: d.id, ...d.data() }))[0]; }); return m; };
+  const mine = await until(findMine, 10000);
+  ok('글쓰기: ohdlet 과 같은 형식(boardKey·학년·반·번역 필드·이름·번호)', mine?.boardKey === '1-2 정보__S중__g1__c2' && mine.grade === '1' && mine.group === '2' && mine.classTitle === '1-2 정보' && mine.subKo === '내 생각' && mine.subEn === '[en] 내 생각' && mine.msgZh === '[zh-cn] 반복문이 좋아요' && mine.name === '김학생' && mine.num === '3' && mine.deleted === false, JSON.stringify(mine));
+  const myPost = `.kb-post[data-post="${mine.id}"]`;
+  await sp.click(`${myPost} [data-like]`);
+  await until(async () => (await read('posts/' + mine.id))?.likes === 1, 8000);
+  ok('좋아요: 누르면 1, 버튼이 눌린 상태', (await read('posts/' + mine.id)).likes === 1 && (await sp.getAttribute(`${myPost} [data-like]`, 'aria-pressed')) === 'true');
+  await sp.click(`${myPost} [data-cm]`);
+  await sp.fill(`${myPost} [data-cform] input`, '저도요!'); await sp.press(`${myPost} [data-cform] input`, 'Enter');
+  await sp.waitForFunction(id => document.querySelector(`.kb-post[data-post="${id}"] .kb-cm li`)?.textContent.includes('저도요!'), mine.id, { timeout: 10000 });
+  await until(async () => (await read('posts/' + mine.id))?.commentCount === 1, 8000);
+  await sp.waitForFunction(id => /1/.test(document.querySelector(`.kb-post[data-post="${id}"] [data-cm]`)?.textContent || ''), mine.id, { timeout: 8000 }).catch(() => {});
+  ok('댓글: 쓰면 바로 보이고 댓글 수 1', (await read('posts/' + mine.id)).commentCount === 1 && /1/.test(await sp.textContent(`${myPost} [data-cm]`)));
+  await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'posts/PN1'), { classTitle: '1-2 정보', boardKey: '1-2 정보__S중__g1__c2', grade: '1', group: '2', name: '친구', num: '9', studentId: 'StuY', subKo: '방금 쓴 글', msgKo: '', imgs: [], likes: 0, commentCount: 0, deleted: false, createdAt: new Date(), updatedAt: new Date() }); });
+  await sp.waitForFunction(() => document.querySelector('.kd-board').textContent.includes('방금 쓴 글'), null, { timeout: 10000 });
+  ok('실시간: 친구가 쓴 글이 새로고침 없이 보임 · 새 글이 위 · 남의 글엔 고치기·지우기 없음 · 수정 중 아니면 취소 버튼 숨김 · 보낸 댓글 칸은 비움', JSON.stringify(await sp.$$eval('.kb-post__sub', a => a.map(x => x.textContent))) === '["방금 쓴 글","내 생각","옛 글"]' && !(await sp.isVisible('#kb-cancel')) && (await sp.inputValue(`${myPost} [data-cform] input`)) === '' && !(await sp.$('.kb-post[data-post="PN1"] [data-edit]')) && !!(await sp.$(`${myPost} [data-edit]`)));
+  if (SHOT) await sp.locator('.kd-board').screenshot({ path: SHOT + '/board-inline.png' });
+  await sp.click(`${myPost} [data-edit]`);
+  await sp.fill('#kb-text', '반복문이 제일 좋아요'); await sp.click('#kb-send');
+  await until(async () => (await read('posts/' + mine.id))?.msgKo === '반복문이 제일 좋아요', 10000);
+  ok('고치기: 같은 글이 바뀜(번역도 다시)', (await read('posts/' + mine.id)).msgEn === '[en] 반복문이 제일 좋아요' && (await sp.textContent('#kb-send')) === '올리기');
+  await sp.click('.kb-post[data-post="PN1"] [data-like]'); // 남의 글 좋아요(규칙: 1씩만)
+  await until(async () => (await read('posts/PN1'))?.likes === 1, 8000);
+  ok('남의 글 좋아요(규칙 통과)', (await read('posts/PN1')).likes === 1);
+  sp.once('dialog', dlg => dlg.accept());
+  await sp.click(`${myPost} [data-del]`);
+  await until(async () => (await read('posts/' + mine.id))?.deleted === true, 8000);
+  await sp.waitForFunction(id => !document.querySelector(`.kb-post[data-post="${id}"]`), mine.id, { timeout: 8000 });
+  ok('지우기: ohdlet 과 같이 deleted 표시, 화면에서 사라짐', true);
+  await sp.evaluate(() => localStorage.setItem('ohinfo_lang', 'en'));
+  await sp.goto('http://localhost:8099/k/board.html?lesson=L1&block=bd1');
+  await sp.waitForSelector('.kb-post', { timeout: 20000 });
+  ok('넓게 보기(영어): 블록 제목·옛 글 영어', (await sp.textContent('h1')) === 'My idea' && /Old post/.test(await sp.textContent('#board')) && /Post/.test(await sp.textContent('#kb-send')), await sp.textContent('#board'));
+  await sp.evaluate(() => localStorage.setItem('ohinfo_lang', 'ko'));
+  // 옛 ohdlet 화면에서도 같은 게시판·글
+  await sp.goto('http://localhost:8099/ohdlet.html?board=1-2+%EC%A0%95%EB%B3%B4&school=S%EC%A4%91&grade=1&group=2');
   // 테스트용 firebase-config 는 로그인을 기다리느라(top-level await) load 뒤에 window.onload 가 걸린다 — 운영처럼 한 번 불러 준다
   await sp.waitForFunction(() => typeof window.onload === 'function' && document.readyState === 'complete', null, { timeout: 20000 });
   await sp.evaluate(() => { if (document.getElementById('step2')?.classList.contains('hidden')) window.onload(); });
   await sp.waitForFunction(() => !document.getElementById('step2')?.classList.contains('hidden'), null, { timeout: 20000 });
-  ok('ohdlet: 그 게시판으로 바로 들어감', (await sp.evaluate(() => document.getElementById('f_class')?.value)) === '1-2 정보');
+  await sp.waitForFunction(() => document.getElementById('display')?.textContent.includes('방금 쓴 글'), null, { timeout: 15000 });
+  ok('옛 ohdlet: 같은 게시판에 kaká 에서 쓴 글·옛 글이 같이 보임', (await sp.evaluate(() => document.getElementById('f_class')?.value)) === '1-2 정보' && /옛 글/.test(await sp.textContent('#display')));
 
   // ── AI 실험실 ──
   await tp.goto('http://localhost:8098/k/lesson.html?id=L2');
