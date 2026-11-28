@@ -1,6 +1,7 @@
 // 도구 블록 연결 e2e(파이썬·스크래치 말고 나머지) — 하나씩 늘어난다.
 //   게시판: 선생님이 반마다 ohdlet 게시판을 고름 → 학생은 우리 반 게시판으로 바로, 비운 반에는 블록이 안 보임.
 //   AI 실험실: 반마다 수업(ai_assignments)을 고름 → 학생은 그 수업으로 바로(다른 수업 모둠에 있어도).
+//   코랩: 학생이 [새 노트북 열기]로 자기 노트북을 만들고 공유 링크를 제출 → work·work_history, 선생님 학생 작업에서 봄.
 import { chromium } from 'playwright-core';
 import { readFileSync } from 'node:fs';
 import http from 'node:http';
@@ -45,6 +46,8 @@ await env.withSecurityRulesDisabled(async c => {
   await setDoc(doc(db, 'ai_assignments/AG'), A('1학년 연습', ''));
   await setDoc(doc(db, 'ai_assignments/AX'), A('남의 학교', '2', { schoolName: 'T중' }));
   await setDoc(doc(db, 'ai_assignments/AO'), A('끝난 수업', '2', { status: 'OFF' }));
+  await setDoc(doc(db, 'course_lessons/L3'), { courseId: 'C1', unitId: 'u1', order: 3, name: '코랩 써 보기', docId: 'D3', openTo: ['2', '3'], updatedAt: '2027-03-01' });
+  await setDoc(doc(db, 'docs/D3'), { kind: 'lesson', blocks: [{ id: 'cb1', type: 'tool', data: { tool: 'colab', title: '첫 노트북', desc: 'print 로 이름을 출력하세요.' } }], tr: {} });
   await setDoc(doc(db, 'ai_pairs/P1'), { asId: 'AG', members: ['StuA'], name: '연습 모둠' }); // 다른 수업 모둠에 들어 있어도 [열기]한 수업으로
 });
 const signUp = async (email, password) => {
@@ -153,6 +156,40 @@ try {
   await sp.click('.kd-tool__slot a');
   const chosen = await until(() => sp.evaluate(() => sessionStorage.getItem('ailab_as')), 20000);
   ok('AI 실험실: 모둠이 있는 다른 수업(1학년 연습)이 아니라 [열기]한 수업으로 들어감', chosen === 'A2', String(chosen));
+
+  // ── 코랩 ──
+  await tp.goto('http://localhost:8098/k/lesson.html?id=L3');
+  await tp.waitForSelector('.kb-tool', { timeout: 20000 });
+  ok('편집기: 코랩 블록 안내(학생이 자기 노트북 만들어 제출), 고르기·시작 파일 칸 없음', /공유 링크를 붙여 넣어 제출/.test(await tp.textContent('.kb-tool')) && !(await tp.isVisible('.kb-tool__boards')) && !(await tp.isVisible('.kb-tool__sb3')));
+  await sp.goto('http://localhost:8099/k/#lesson=L3');
+  await sp.waitForSelector('.kd-tool__slot a', { timeout: 15000 });
+  ok('학생: [열기] → /k/colab.html', (await sp.getAttribute('.kd-tool__slot a', 'href')) === '/k/colab.html?lesson=L3&block=cb1', await sp.getAttribute('.kd-tool__slot a', 'href'));
+  await sp.click('.kd-tool__slot a');
+  await sp.waitForSelector('#open', { timeout: 15000 });
+  ok('코랩: 새 노트북 열기는 새 탭 colab #create=true', (await sp.getAttribute('#open', 'href')) === 'https://colab.research.google.com/#create=true' && (await sp.getAttribute('#open', 'target')) === '_blank');
+  await sp.fill('#url', 'https://example.com/notebook');
+  await sp.click('#send');
+  ok('코랩: 코랩 링크가 아니면 안 받음', /공유 링크가 아닙니다/.test(await sp.textContent('#msg')) && !(await read('work/StuA_L3_cb1')));
+  const bad = await call('StuA', { action: 'colab-submit', lessonId: 'L3', blockId: 'cb1', url: 'https://colab.research.google.com.evil.com/drive/1234567890ab' });
+  ok('서버: 비슷한 가짜 주소도 400', bad.badUrl === true, JSON.stringify(bad));
+  const U1 = 'https://colab.research.google.com/drive/1AbCdEfGhIjKlMnOp?usp=sharing', U2 = 'https://colab.research.google.com/drive/1ZyXwVuTsRqPoNm';
+  await sp.fill('#url', U1); await sp.click('#send');
+  await sp.waitForFunction(() => /제출했습니다/.test(document.getElementById('msg').textContent), null, { timeout: 15000 });
+  await sp.fill('#url', U2); await sp.click('#send');
+  await sp.waitForFunction(u => document.querySelector('#mine a')?.href === u, U2, { timeout: 15000 });
+  const cw = await read('work/StuA_L3_cb1');
+  ok('코랩: 두 번 제출 → work 는 마지막 링크, 제출 2번, 기록 2개 보임', cw?.url === U2 && cw.tool === 'colab' && cw.saves === 2 && (await sp.$$('.hist li')).length === 2, JSON.stringify(cw));
+  if (SHOT) await sp.locator('main').screenshot({ path: SHOT + '/colab-student.png' });
+  await sp.reload(); await sp.waitForSelector('#mine a', { timeout: 15000 });
+  ok('코랩: 다시 열면 낸 노트북이 보이고 버튼은 다시 제출', (await sp.getAttribute('#mine a', 'href')) === U2 && (await sp.textContent('#send')) === '다시 제출');
+  await tp.goto('http://localhost:8098/k/work.html?lesson=L3');
+  await tp.waitForSelector('[data-stu="StuA"]', { timeout: 20000 });
+  ok('선생님 학생 작업: 코랩 제출함 표시', /제출함/.test(await tp.textContent('[data-stu="StuA"]')));
+  await tp.click('[data-stu="StuA"]');
+  await tp.waitForSelector('#view a.k-btn--primary', { timeout: 10000 });
+  await until(async () => (await tp.$$('#hist a')).length === 2, 10000);
+  ok('선생님 학생 작업: 노트북 열기 링크 + 제출 기록 2개', (await tp.getAttribute('#view a.k-btn--primary', 'href')) === U2 && (await tp.$$('#hist a')).length === 2);
+  if (SHOT) await tp.locator('#view').screenshot({ path: SHOT + '/colab-teacher.png' });
 
   ok('화면 오류 없음', errors.length === 0, errors.join(' | '));
 } catch (e) { fails++; console.log('❌ 진행 중 오류 — ' + e.message.split('\n')[0]); }
