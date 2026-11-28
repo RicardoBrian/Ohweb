@@ -96,7 +96,7 @@ try {
   ok('로고 커서가 계속 깜빡인다', await page.evaluate(() => getComputedStyle(document.querySelector('.k-logo .k-cursor')).animationIterationCount === 'infinite'));
   const raw = await (await fetch('http://localhost:8099/k/lesson.html')).text();
   ok('불러오는 동안 스켈레톤', raw.includes('class="sk ') && !raw.includes('불러오는 중입니다'));
-  ok('블록 넣기 막대가 보인다(12가지)', await page.locator('#palette [data-ins]').count() === 12 && await page.isVisible('#palette'));
+  ok('블록 넣기 막대가 보인다(14가지)', await page.locator('#palette [data-ins]').count() === 14 && await page.isVisible('#palette'));
 
   await page.click('.ce-paragraph');
   await page.keyboard.type('반복은 같은 일을 여러 번 하는 것입니다.');
@@ -211,6 +211,33 @@ try {
   await page.check('.k-dialog [value="replace"]'); await page.fill('.k-dialog [name="url"]', '0123456789abcdef0123456789abcdef');
   await page.click('.k-dialog .k-btn--primary');
   ok('지우고 바꾸기: 다시 4개', !!await until(async () => (await docsAll()).find(v => v.lessonId === 'L2')?.blocks?.length === 4, 10000));
+  // 접기·2단: 블록 안 편집기. 안쪽에서 Enter 는 안쪽 줄만 나눈다.
+  const L2 = async () => (await docsAll()).find(v => v.lessonId === 'L2');
+  await page.click('.ce-block:nth-child(2) .ce-paragraph');
+  await page.click('#palette [data-ins="6"]');
+  await page.waitForSelector('.kb-toggle .kb-toggle__body .ce-paragraph');
+  await page.click('.kb-toggle__sum'); await page.keyboard.type('정답 보기'); await page.keyboard.press('Enter');
+  await page.click('.kb-toggle__body .ce-paragraph'); await page.keyboard.type('숨은 정답'); await page.keyboard.press('Enter'); await page.keyboard.type('둘째 줄');
+  await page.click('.kb-toggle__sum');
+  await page.click('#palette [data-ins="7"]');
+  await page.waitForSelector('.kb-cols .kb-col:nth-child(2) .ce-paragraph');
+  await page.click('.kb-cols .kb-col:nth-child(1) .ce-paragraph'); await page.keyboard.type('왼쪽 칸');
+  await page.click('.kb-cols .kb-col:nth-child(2) .ce-paragraph'); await page.keyboard.type('오른쪽 칸');
+  const nest = await until(async () => { const x = await L2(); const t = x?.blocks.find(b => b.type === 'toggle'), c = x?.blocks.find(b => b.type === 'columns'); return t?.data.blocks?.length === 2 && c?.data.cols?.[1]?._a?.[0]?.data?.text === '오른쪽 칸' ? x : null; }, 12000);
+  const tg = nest?.blocks.find(b => b.type === 'toggle'), cl = nest?.blocks.find(b => b.type === 'columns');
+  ok('접기: 접힌 줄 + 안쪽 블록 2개(안쪽 Enter 는 안쪽 줄만 나눔)', tg?.data.text === '정답 보기' && tg.data.blocks.map(b => b.data.text).join('|') === '숨은 정답|둘째 줄' && nest.blocks.length === 6, JSON.stringify((await L2())?.blocks?.map(b => [b.type, b.data.text || ''])));
+  ok('2단: 칸마다 블록이 저장된다', cl?.data.cols?.[0]?._a?.[0]?.data.text === '왼쪽 칸', JSON.stringify(cl?.data));
+  await until(() => page.locator('#live details.kd-toggle').count());
+  ok('미리 보기: 접기는 접혀 있고 누르면 펼쳐짐', !(await page.$eval('#live details.kd-toggle', d => d.open)) && (await page.textContent('#live details.kd-toggle summary')).includes('정답 보기'));
+  await page.click('#live details.kd-toggle summary');
+  ok('미리 보기: 펼치면 안쪽 글', await page.$eval('#live details.kd-toggle', d => d.open && d.textContent.includes('숨은 정답')));
+  ok('미리 보기: 2단은 나란히', await page.$eval('#live .kd-cols', e => getComputedStyle(e).gridTemplateColumns.split(' ').length === 2 && e.textContent.includes('오른쪽 칸')));
+  trCalls.length = 0;
+  await page.click('#tr-all');
+  await until(() => trCalls.length === 3);
+  ok('번역: 접기 줄·안쪽 글·칸 글도 보낸다', ['정답 보기', '숨은 정답', '둘째 줄', '왼쪽 칸', '오른쪽 칸'].every(t => trCalls[0].texts.includes(t)), JSON.stringify(trCalls[0]?.texts));
+  const trd = await until(async () => { const x = await L2(); return x?.tr?.en?.[tg.id] ? x : null; });
+  ok('번역 저장: 접기 안쪽까지 같은 구조', trd?.tr.en[tg.id].data.blocks?.[0]?.data.text === '[en] 숨은 정답', JSON.stringify(trd?.tr?.en?.[tg?.id]));
   if (SHOT) await page.screenshot({ path: SHOT + '/doc-notion.png', clip: { x: 0, y: 0, width: 1280, height: 560 } });
   ok('화면 오류 없음', errors.length === 0, errors.join(' / '));
 } catch (e) { fails++; console.log('❌ 진행 중 오류 — ' + e.message); if (SHOT) await page.screenshot({ path: SHOT + '/doc-error.png' }); }

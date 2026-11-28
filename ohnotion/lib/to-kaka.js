@@ -4,7 +4,8 @@
  *
  * 규칙(PLATFORM-DESIGN §8.16)
  *  - 구분선 → 슬라이드 나눔, 제목1 → 제목1(발표에서 새 장). 둘이 붙어 있어도 발표는 빈 장을 버린다.
- *  - 토글·열·동기화 블록은 펼쳐서 차례대로 놓는다(kaká에는 접기·2단이 아직 없다).
+ *  - 토글 → 접기 블록(토글 제목은 제목 모양 접기), 열 → 2단/3단 블록(4단 이상은 셋째 칸에 이어 붙임). 그 안쪽은 평평하게(접기 안 접기는 굵은 글).
+ *  - 동기화 블록은 펼쳐서 차례대로 놓는다.
  *  - 콜아웃 색: 초록 → tip, 노랑·주황·빨강·갈색 → warn, 그 밖 → 회색. 아이콘(이모지)은 뺀다.
  *  - 노션에 올린 그림은 note.kakainfo.com/api/file?b= 로 건다(서명 주소는 1시간이면 만료).
  *  - 영상·HTML 파일·PDF·임베드 → 임베드 블록(올린 HTML은 격리해서 실행, 유튜브·구글 문서 등은 render.js embedOf).
@@ -57,7 +58,7 @@ function mediaUrl(b, v) {
 }
 
 export function toKaka(tree) {
-  const out = [];
+  let out = [];
   const skipped = {};
   const skip = (type) => { skipped[type] = (skipped[type] || 0) + 1; };
   const push = (type, data) => out.push({ type, data });
@@ -92,6 +93,15 @@ export function toKaka(tree) {
     return { text: lines.filter(Boolean).join('<br>'), after };
   }
 
+  // 안쪽 블록(접기·2단의 칸)을 따로 모은다. 안쪽에는 슬라이드 나눔·접기·2단을 다시 넣지 않는다(평평하게).
+  let depth = 0;
+  function inner(list) {
+    const prev = out; out = []; depth++;
+    walk(list);
+    const r = out.filter((x) => x.type !== 'slide').flatMap((x) => (x.type === 'columns' ? x.data.cols.flat() : x.type === 'toggle' ? [{ type: 'paragraph', data: { text: `<b>${x.data.text}</b>` } }, ...x.data.blocks] : [x]));
+    out = prev; depth--;
+    return r;
+  }
   function walk(list) {
     for (let i = 0; i < (list || []).length; i++) {
       const b = list[i];
@@ -107,11 +117,15 @@ export function toKaka(tree) {
         case 'paragraph':
           if (/^🌐/.test(plain(v.rich_text).trim()) && plain(v.rich_text).length <= 12) { skip('lang_line'); break; } // "🌐 다른 언어" 안내 줄
           para(rich(v.rich_text)); walk(b.children); break;
-        case 'heading_1': case 'heading_2': case 'heading_3':
-          push('header', { text: rich(v.rich_text), level: Number(b.type.slice(-1)) });
-          walk(b.children); break; // 토글 제목: 안쪽을 그대로 펼친다
+        case 'heading_1': case 'heading_2': case 'heading_3': {
+          const level = Number(b.type.slice(-1));
+          if (v.is_toggleable && !depth) push('toggle', { text: rich(v.rich_text), level, blocks: inner(b.children) }); // 토글 제목 → 제목 모양 접기
+          else { push('header', { text: rich(v.rich_text), level }); walk(b.children); }
+          break;
+        }
         case 'toggle':
-          para(`<b>${rich(v.rich_text)}</b>`); walk(b.children); break;
+          if (depth) { para(`<b>${rich(v.rich_text)}</b>`); walk(b.children); } else push('toggle', { text: rich(v.rich_text), blocks: inner(b.children) });
+          break;
         case 'quote': push('callout', { tone: '', text: [rich(v.rich_text), ...(b.children || []).filter((c) => c.type === 'paragraph').map((c) => rich(c.paragraph.rich_text))].filter(Boolean).join('<br>') }); break;
         case 'callout': { const { text, after } = calloutBody(b); if (text) push('callout', { tone: tone(v.color), text }); walk(after); break; }
         case 'code': push('code', { code: plain(v.rich_text) }); break;
@@ -143,7 +157,12 @@ export function toKaka(tree) {
           if (rows.length) push('table', { withHeadings: !!v.has_column_header, content: rows });
           break;
         }
-        case 'column_list': for (const col of b.children || []) walk(col.children); break;
+        case 'column_list': {
+          const cols = (b.children || []).filter((c) => c.type === 'column').map((c) => (depth ? null : inner(c.children)));
+          if (depth || cols.length < 2) { for (const col of b.children || []) walk(col.children); break; }
+          push('columns', { cols: [cols[0], cols[1], ...(cols.length > 2 ? [cols.slice(2).flat()] : [])] }); // 4단 이상은 셋째 칸에 이어 붙임
+          break;
+        }
         case 'column': case 'synced_block': walk(b.children); break;
         case 'child_page':
           if (langOfTitle(v.title)) { skip('lang_page'); break; }

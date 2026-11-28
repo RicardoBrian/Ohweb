@@ -39,20 +39,33 @@ const tree = [
 const { blocks, skipped } = toKaka(tree);
 const T = blocks.map(b => b.type);
 console.log(T.join(' '));
-ok(eq(T, ['header', 'paragraph', 'list', 'list', 'list', 'slide', 'header', 'paragraph', 'callout', 'image', 'callout', 'image', 'code', 'table', 'paragraph', 'paragraph', 'paragraph', 'paragraph', 'paragraph', 'paragraph']), '블록 순서·종류(빈 글·언어 줄·언어 페이지·끝 구분선 뺌)');
-ok(blocks[0].data.level === 1 && blocks[6].data.level === 2, '제목1 → 제목1(새 장), 토글 제목2 → 제목2 + 안쪽 펼침');
+ok(eq(T, ['header', 'paragraph', 'list', 'list', 'list', 'slide', 'toggle', 'callout', 'image', 'callout', 'image', 'code', 'table', 'columns', 'toggle', 'paragraph', 'paragraph']), '블록 순서·종류(빈 글·언어 줄·언어 페이지·끝 구분선 뺌)');
+ok(blocks[0].data.level === 1 && blocks[6].data.level === 2 && blocks[6].data.text === '토글 제목' && blocks[6].data.blocks[0].data.text === '토글 안', '제목1 → 제목1(새 장), 토글 제목2 → 제목 모양 접기(안쪽 블록)');
 ok(eq(blocks[2].data.items.map(i => [i.content, i.items.map(x => x.content)]), [['하나', ['안쪽']], ['둘', []]]) && blocks[2].data.style === 'unordered', '이어진 글머리 목록은 한 블록, 안쪽 목록 유지');
 ok(blocks[3].data.style === 'ordered' && blocks[4].data.style === 'checklist' && blocks[4].data.items[0].meta.checked === true, '번호 목록 · 할 일(체크됨)');
-ok(blocks[8].data.tone === 'warn' && blocks[8].data.text === '주의<br>둘째 줄' && !blocks[8].data.text.includes('⚠'), '노랑 콜아웃 → 겨자(warn), 안쪽 글은 줄로, 아이콘 뺌');
-ok(blocks[9].data.url === 'https://x.com/a.png', '콜아웃 안 그림은 콜아웃 뒤로');
-ok(blocks[10].data.tone === '', '파랑 콜아웃 → 회색');
-ok(/^https:\/\/note\.kakainfo\.com\/api\/file\?b=aaaaaaaabbbbccccdddd0{9}\d{3}$/.test(blocks[11].data.url) && blocks[11].data.caption === '그림 설명', '노션 업로드 그림 → note.kakainfo.com/api/file?b= (만료 없음)');
-ok(blocks[12].data.code === 'print("hi")', '코드');
-ok(eq(blocks[13].data, { withHeadings: true, content: [['가', '나'], ['1', '<b>2</b>']] }), '표(머리줄·서식)');
-ok(blocks[14].data.text === '왼쪽' && blocks[15].data.text === '오른쪽', '2단은 차례대로 펼침');
-ok(blocks[16].data.text === '<b>정답 보기</b>' && blocks[17].data.text === '정답', '토글 → 굵은 글 + 안쪽');
-ok(blocks[18].data.text === '<a href="https://scratch.mit.edu">Scratch</a>', '북마크 → 제목 링크');
-ok(blocks[19].data.text.includes('활동지') && blocks[19].data.text.includes('notion.so'), '하위 페이지 → 노션 링크');
+ok(blocks[7].data.tone === 'warn' && blocks[7].data.text === '주의<br>둘째 줄' && !blocks[7].data.text.includes('⚠'), '노랑 콜아웃 → 겨자(warn), 안쪽 글은 줄로, 아이콘 뺌');
+ok(blocks[8].data.url === 'https://x.com/a.png', '콜아웃 안 그림은 콜아웃 뒤로');
+ok(blocks[9].data.tone === '', '파랑 콜아웃 → 회색');
+ok(/^https:\/\/note\.kakainfo\.com\/api\/file\?b=aaaaaaaabbbbccccdddd0{9}\d{3}$/.test(blocks[10].data.url) && blocks[10].data.caption === '그림 설명', '노션 업로드 그림 → note.kakainfo.com/api/file?b= (만료 없음)');
+ok(blocks[11].data.code === 'print("hi")', '코드');
+ok(eq(blocks[12].data, { withHeadings: true, content: [['가', '나'], ['1', '<b>2</b>']] }), '표(머리줄·서식)');
+ok(eq(blocks[13].data.cols.map(c => c.map(b => b.data.text)), [['왼쪽'], ['오른쪽']]), '열 → 2단 블록(칸마다 블록)');
+ok(blocks[14].data.text === '정답 보기' && !blocks[14].data.level && blocks[14].data.blocks[0].data.text === '정답', '토글 → 접기(안쪽 블록)');
+ok(blocks[15].data.text === '<a href="https://scratch.mit.edu">Scratch</a>', '북마크 → 제목 링크');
+ok(blocks[16].data.text.includes('활동지') && blocks[16].data.text.includes('notion.so'), '하위 페이지 → 노션 링크');
+// 안쪽 평평하게: 접기 안 접기 → 굵은 글, 4단 → 셋째 칸에 이어 붙임, 접기 안 구분선 뺌
+const P = t => B('paragraph', { rich_text: [rt(t)] });
+const N = toKaka([
+  B('toggle', { rich_text: [rt('바깥')] }, { children: [B('toggle', { rich_text: [rt('안')] }, { children: [P('안쪽 글')] }), B('divider', {})] }),
+  B('column_list', {}, { children: ['1', '2', '3', '4'].map(x => B('column', {}, { children: [P(x)] })) }),
+]).blocks;
+ok(eq(N[0].data.blocks.map(b => b.data.text), ['<b>안</b>', '안쪽 글']), '접기 안 접기 → 굵은 글 + 글(안쪽은 평평)');
+ok(eq(N[1].data.cols.map(c => c.map(b => b.data.text)), [['1'], ['2'], ['3', '4']]), '4단 → 3단(넷째 칸은 셋째 칸 뒤로)');
+const { textsOf, withTexts } = await import('../ohinfo/public/kaka/render.js');
+const tb = blocks[6], cb = blocks[13];
+ok(eq(textsOf(tb), ['토글 제목', '토글 안']) && eq(textsOf(cb), ['왼쪽', '오른쪽']), '번역할 글: 접기 줄·안쪽 글, 2단 칸 글');
+const tw = withTexts(tb, ['T', 'inside']), cw = withTexts(cb, ['L', 'R']);
+ok(tw.text === 'T' && tw.level === 2 && tw.blocks[0].data.text === 'inside' && eq(cw.cols.map(c => c[0].data.text), ['L', 'R']), '번역 넣기: 구조 그대로, 안쪽까지');
 ok(skipped.child_database === 1 && skipped.table_of_contents === 1 && skipped.lang_page === 1, '못 가져온 것 세기: ' + JSON.stringify(skipped));
 ok(toKaka([B('divider', {}), B('paragraph', { rich_text: [rt('a')] })]).blocks[0].type === 'paragraph', '맨 앞 구분선은 뺌');
 // 임베드: 올린 HTML 파일(파일 블록·임베드 블록) → 격리 실행, 유튜브 → 임베드, 올린 영상 → video, PDF

@@ -94,9 +94,13 @@ export function textsOf(b) {
     case 'table': return (d.content || []).flat();
     case 'tool': return [d.title ?? '', d.desc ?? '', ...(d.tool === 'quiz' ? quizTexts(d.questions || []) : [])];
     case 'timer': return [d.label ?? ''];
+    case 'toggle': return [d.text ?? '', ...(d.blocks || []).flatMap(textsOf)];
+    case 'columns': return (d.cols || []).flat().flatMap(textsOf);
     default: return [];
   }
 }
+// 안쪽 블록(접기·2단)에 번역 글을 차례로 나눠 넣는다
+const putInner = (blocks, q) => blocks.map(x => ({ ...x, data: withTexts(x, q.splice(0, textsOf(x).length)) }));
 export function withTexts(b, texts) {
   const q = [...texts], d = b.data || {};
   switch (b.type) {
@@ -106,6 +110,8 @@ export function withTexts(b, texts) {
     case 'table': return { ...d, content: (d.content || []).map(r => r.map(() => q.shift() ?? '')) };
     case 'tool': { const out = { ...d, title: q[0] ?? '', desc: q[1] ?? '' }; q.splice(0, 2); if (d.tool === 'quiz') out.questions = quizPut(d.questions || [], q); return out; }
     case 'timer': return { ...d, label: q[0] ?? '' };
+    case 'toggle': { q.shift(); return { ...d, text: texts[0] ?? '', blocks: putInner(d.blocks || [], q) }; }
+    case 'columns': return { ...d, cols: (d.cols || []).map(c => putInner(c, q)) };
     default: return d;
   }
 }
@@ -149,6 +155,9 @@ export function blockHtml(b, { mode = 'read' } = {}) {
     case 'callout': return `<div class="k-callout kd-callout ${d.tone ? 'k-callout--' + d.tone : ''}"><span>${clean(d.text)}</span></div>`;
     case 'image': return d.url ? `<figure class="kd-fig"><img src="${esc(driveImg(d.url))}" alt="${esc(String(d.caption || '').replace(/<[^>]+>/g, ''))}" loading="lazy">${d.caption ? `<figcaption>${clean(d.caption)}</figcaption>` : ''}</figure>` : '';
     case 'embed': return embedHtml(d);
+    case 'toggle': { const lv = d.level ? Math.min(3, Math.max(1, d.level)) : 0;
+      return `<details class="kd-toggle${lv ? ' kd-toggle--h' : ''}"><summary>${lv ? `<span class="kd-h kd-h${lv}">${clean(d.text)}</span>` : clean(d.text)}</summary><div class="kd-toggle__body">${(d.blocks || []).map(x => blockHtml(x, { mode })).join('')}</div></details>`; }
+    case 'columns': return `<div class="kd-cols" style="--kd-n:${(d.cols || []).length || 2}">${(d.cols || []).map(c => `<div class="kd-col">${c.map(x => blockHtml(x, { mode })).join('')}</div>`).join('')}</div>`;
     case 'code': return `<div class="k-code kd-code"><pre>${esc(d.code)}</pre></div>`;
     case 'table': return `<div class="kd-table"><table class="k-table">${(d.content || []).map((r, i) => `<tr>${r.map(c => (i === 0 && d.withHeadings) ? `<th>${clean(c)}</th>` : `<td>${clean(c)}</td>`).join('')}</tr>`).join('')}</table></div>`;
     case 'tool': return `<div class="k-tool kd-tool" data-block="${esc(b.id)}"><div class="k-tool__head"><span class="k-tag">${esc(TOOLS[d.tool] || d.tool)}</span><span class="k-tool__name">${esc(d.title)}</span></div>${d.desc ? `<p class="k-tool__desc">${clean(d.desc)}</p>` : ''}${d.tool === 'quiz' ? quizHtml(b, mode) : ''}${mode === 'read' && (['python', 'scratch', 'colab', 'appinventor'].includes(d.tool)) ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="${d.tool}"></div>` : ''}${mode === 'read' && d.tool === 'board' && d.board?.name ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="board" data-href="${esc(boardHref(d.board))}" data-board="${esc(JSON.stringify(d.board))}"></div>` : ''}${mode === 'read' && d.tool === 'ailab' && d.lab?.id ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="ailab" data-href="/ailab.html?as=${encodeURIComponent(d.lab.id)}"></div>` : ''}</div>`;
@@ -196,5 +205,15 @@ export const DOC_CSS = `
 .kd-embed video { width: 100%; border-radius: var(--radius-md); display: block; } .kd-embed audio { width: 100%; }
 .kd-embed figcaption { font-size: 14px; color: var(--ink-2); margin-top: 6px; }
 .kd-embed__open { display: inline-block; margin-top: 4px; font-size: 13px; line-height: 20px; color: var(--ink-3) !important; }
+.kd-toggle > summary { cursor: pointer; list-style: none; position: relative; padding-left: 26px; }
+.kd-toggle > summary::-webkit-details-marker { display: none; }
+.kd-toggle > summary::before { content: ""; position: absolute; left: 6px; top: calc(15px - 5px); border: 5px solid transparent; border-left: 7px solid var(--ink-2); border-right: 0; transition: transform .12s ease-out; }
+.kd-toggle[open] > summary::before { transform: rotate(90deg); }
+.kd-toggle--h > summary::before { top: calc(.75em - 5px); }
+.kd-toggle > summary .kd-h { display: inline; margin: 0; }
+.kd-toggle__body { padding: 8px 0 0 26px; } .kd-toggle__body > * { margin: 0 0 12px; }
+.kd-cols { display: grid; grid-template-columns: repeat(var(--kd-n), minmax(0, 1fr)); gap: 24px; }
+.kd-col > * { margin: 0 0 12px; } .kd-col > .kd-h:first-child { margin-top: 0; }
+@media (max-width: 640px) { .kd-cols { grid-template-columns: 1fr; } }
 .kd-mark { box-shadow: -10px 0 0 -7px var(--warn); }
 `;
