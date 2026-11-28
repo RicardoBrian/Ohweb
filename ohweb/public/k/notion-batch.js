@@ -67,6 +67,8 @@ async function importLesson(course, l, step) {
   if (!l.i18n?.en) patch.i18n = await translateName(l.name);
   await updateDoc(doc(db, 'course_lessons', l.id), patch);
   Object.assign(l, patch, { docId: l.id });
+  // note.kakainfo.com/{주소} → 이 차시(ohnotion [[slug]].js, appSettings/ohnotion_site.kaka)
+  if (l.notion.slug) await setDoc(doc(db, 'appSettings', 'ohnotion_site'), { kaka: { [l.notion.slug]: l.id } }, { merge: true });
   return { n: blocks.length, failed, skipped: d.skipped || {} };
 }
 
