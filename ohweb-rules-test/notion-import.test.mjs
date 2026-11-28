@@ -55,5 +55,23 @@ ok(blocks[18].data.text === '<a href="https://scratch.mit.edu">Scratch</a>', '�
 ok(blocks[19].data.text.includes('활동지') && blocks[19].data.text.includes('notion.so'), '하위 페이지 → 노션 링크');
 ok(skipped.child_database === 1 && skipped.table_of_contents === 1 && skipped.lang_page === 1, '못 가져온 것 세기: ' + JSON.stringify(skipped));
 ok(toKaka([B('divider', {}), B('paragraph', { rich_text: [rt('a')] })]).blocks[0].type === 'paragraph', '맨 앞 구분선은 뺌');
+// 임베드: 올린 HTML 파일(파일 블록·임베드 블록) → 격리 실행, 유튜브 → 임베드, 올린 영상 → video, PDF
+const E = toKaka([
+  B('file', { type: 'file', file: { url: 'https://prod-files-secure.s3.amazonaws.com/x/flow.html?X-Amz=1' }, name: '순서도.html', caption: [] }),
+  B('embed', { url: 'https://prod-files-secure.s3.us-west-2.amazonaws.com/a/b/flow.html?sig=1', caption: [rt('순서도')] }),
+  B('video', { type: 'external', external: { url: 'https://youtu.be/abcdefg' }, caption: [] }),
+  B('video', { type: 'file', file: { url: 'https://s3/x.mp4' }, caption: [] }),
+  B('pdf', { type: 'file', file: { url: 'https://s3/x.pdf' }, caption: [] }),
+  B('embed', { url: 'https://docs.google.com/presentation/d/abc/edit', caption: [] }),
+  B('file', { type: 'file', file: { url: 'https://s3/a.hwp' }, name: '활동지.hwp', caption: [] }),
+]).blocks;
+console.log(E.map(b => b.type + (b.data.as ? ':' + b.data.as : '')).join(' '));
+ok(E[0].type === 'embed' && E[0].data.as === 'html' && /api\/file\?b=/.test(E[0].data.url) && E[0].data.caption === '순서도.html', '올린 HTML 파일 → 임베드(격리 실행), 이름이 설명');
+ok(E[1].type === 'embed' && E[1].data.as === 'html' && /api\/file\?b=/.test(E[1].data.url), '임베드 블록 속 올린 HTML(서명 주소) → /api/file');
+ok(E[2].type === 'embed' && E[2].data.url === 'https://youtu.be/abcdefg' && !E[2].data.as, '유튜브 영상 → 임베드');
+ok(E[3].data.as === 'video' && E[4].data.as === 'pdf' && E[5].type === 'embed', '올린 영상·PDF·구글 슬라이드 → 임베드');
+ok(E[6].type === 'paragraph' && E[6].data.text.includes('활동지.hwp'), '그 밖의 파일 → 링크');
+const { embedOf } = await import('../ohinfo/public/kaka/render.js');
+ok(embedOf('https://youtu.be/abcdefg?t=30').src === 'https://www.youtube.com/embed/abcdefg?start=30' && embedOf('https://docs.google.com/presentation/d/abc/edit').src.endsWith('/abc/embed') && embedOf('https://x.com/a.html').kind === 'html' && embedOf('javascript:alert(1)') === null, 'embedOf: 유튜브·슬라이드·HTML, https 아니면 안 띄움');
 console.log(bad ? `❌ ${bad}/${n} 실패` : `✅ notion-import — ${n} checks`);
 process.exit(bad ? 1 : 0);

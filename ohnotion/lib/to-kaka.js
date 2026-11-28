@@ -7,6 +7,7 @@
  *  - 토글·열·동기화 블록은 펼쳐서 차례대로 놓는다(kaká에는 접기·2단이 아직 없다).
  *  - 콜아웃 색: 초록 → tip, 노랑·주황·빨강·갈색 → warn, 그 밖 → 회색. 아이콘(이모지)은 뺀다.
  *  - 노션에 올린 그림은 note.kakainfo.com/api/file?b= 로 건다(서명 주소는 1시간이면 만료).
+ *  - 영상·HTML 파일·PDF·임베드 → 임베드 블록(올린 HTML은 격리해서 실행, 유튜브·구글 문서 등은 render.js embedOf).
  *  - 하위 데이터베이스·목차·이동 경로는 가져오지 않고 skipped 에 센다.
  *  - 언어 하위 페이지([zh] …)는 빼고, 번역은 kaká의 [세 언어 번역]으로 다시 만든다.
  */
@@ -118,11 +119,25 @@ export function toKaka(tree) {
         case 'divider': push('slide', {}); break;
         case 'image': { const url = mediaUrl(b, v); if (url) push('image', { url, caption: rich(v.caption) }); break; }
         case 'video': case 'audio': case 'pdf': case 'file': {
-          const url = mediaUrl(b, v);
-          const label = plain(v.caption) || v.name || { video: '영상', audio: '소리', pdf: 'PDF', file: '파일' }[b.type];
-          linkPara(url, label); break;
+          const url = mediaUrl(b, v), cap = rich(v.caption);
+          const name = v.name || (() => { try { return decodeURIComponent(new URL(v.file?.url || v.external?.url || '').pathname.split('/').pop()); } catch { return ''; } })();
+          if (!url) break;
+          if (b.type === 'file' && /\.html?$/i.test(name)) push('embed', { url, caption: cap || esc(name), as: 'html' }); // 올린 HTML 파일 → 격리해서 실행
+          else if (b.type === 'video') push('embed', v.type === 'file' ? { url, caption: cap, as: 'video' } : { url, caption: cap });
+          else if (b.type === 'audio') push('embed', { url, caption: cap, as: 'audio' });
+          else if (b.type === 'pdf') push('embed', v.type === 'file' ? { url, caption: cap, as: 'pdf' } : { url, caption: cap });
+          else linkPara(url, plain(v.caption) || name || '파일');
+          break;
         }
-        case 'embed': case 'bookmark': case 'link_preview': linkPara(v.url, b.meta?.title || plain(v.caption)); break;
+        case 'embed': {
+          const url = v.url || '';
+          if (!/^https?:/i.test(url)) break;
+          // 노션에 올린 HTML 파일을 임베드로 넣은 경우: 서명 주소라 /api/file 로
+          if (/\.html?(\?|$)/i.test(url) && /(file\.notion\.so|amazonaws\.com|notion-static|notionusercontent)/i.test(url)) push('embed', { url: FILE_BASE + plainId(b.id), caption: rich(v.caption), as: 'html' });
+          else push('embed', { url, caption: rich(v.caption) });
+          break;
+        }
+        case 'bookmark': case 'link_preview': linkPara(v.url, b.meta?.title || plain(v.caption)); break;
         case 'table': {
           const rows = (b.children || []).filter((r) => r.type === 'table_row').map((r) => (r.table_row?.cells || []).map(rich));
           if (rows.length) push('table', { withHeadings: !!v.has_column_header, content: rows });

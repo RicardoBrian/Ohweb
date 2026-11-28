@@ -24,6 +24,42 @@ export function driveImg(url) {
   return m ? `https://lh3.googleusercontent.com/d/${m[1]}` : url;
 }
 
+// 임베드: 원래 주소 → { src: 넣을 주소, kind: ratio(16:9) | tall(긴 문서) | default(480px) | html(업로드 HTML, 격리) | video | audio }
+// ohnotion/lib/notion.js providerEmbed 와 같은 규칙.
+export function embedOf(url, as = '') {
+  url = String(url || '').trim();
+  if (!/^https:\/\//i.test(url)) return null;
+  if (as === 'html' || as === 'video' || as === 'audio') return { src: url, kind: as };
+  if (as === 'pdf') return { src: url, kind: 'tall' };
+  let m;
+  if ((m = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([\w-]{6,})/))) { const t = url.match(/[?&]t=(\d+)/); return { src: `https://www.youtube.com/embed/${m[1]}${t ? `?start=${t[1]}` : ''}`, kind: 'ratio' }; }
+  if ((m = url.match(/vimeo\.com\/(\d+)/))) return { src: `https://player.vimeo.com/video/${m[1]}`, kind: 'ratio' };
+  if ((m = url.match(/docs\.google\.com\/presentation\/d\/([\w-]+)/))) return { src: `https://docs.google.com/presentation/d/${m[1]}/embed`, kind: 'ratio' };
+  if ((m = url.match(/docs\.google\.com\/document\/d\/([\w-]+)/))) return { src: `https://docs.google.com/document/d/${m[1]}/preview`, kind: 'tall' };
+  if ((m = url.match(/docs\.google\.com\/spreadsheets\/d\/([\w-]+)/))) return { src: `https://docs.google.com/spreadsheets/d/${m[1]}/preview`, kind: 'tall' };
+  if (/docs\.google\.com\/forms\//.test(url)) { try { const u = new URL(url.replace(/\/edit(\?|#|$)/, '/viewform$1')); u.searchParams.set('embedded', 'true'); return { src: u.href, kind: 'tall' }; } catch { /* 기본 */ } }
+  if ((m = url.match(/drive\.google\.com\/file\/d\/([\w-]+)/))) return { src: `https://drive.google.com/file/d/${m[1]}/preview`, kind: 'ratio' };
+  if (/figma\.com\/(file|design|proto|board)\//.test(url)) return { src: `https://www.figma.com/embed?embed_host=share&url=${encodeURIComponent(url)}`, kind: 'ratio' };
+  if ((m = url.match(/codepen\.io\/([\w-]+)\/pen\/([\w-]+)/))) return { src: `https://codepen.io/${m[1]}/embed/${m[2]}?default-tab=result`, kind: 'tall' };
+  if ((m = url.match(/loom\.com\/share\/([\w-]+)/))) return { src: `https://www.loom.com/embed/${m[1]}`, kind: 'ratio' };
+  if (/canva\.com\/design\/.+\/view/.test(url)) return { src: url.includes('embed') ? url : `${url}${url.includes('?') ? '&' : '?'}embed`, kind: 'ratio' };
+  if (/\.pdf(\?|$)/i.test(url)) return { src: url, kind: 'tall' };
+  if (/\.html?(\?|$)/i.test(url)) return { src: url, kind: 'html' };
+  return { src: url, kind: 'default' };
+}
+export function embedHtml(d) {
+  const e = embedOf(d.url, d.as);
+  if (!e) return '';
+  const cap = d.caption ? `<figcaption>${clean(d.caption)}</figcaption>` : '';
+  const open = `<a class="kd-embed__open" href="${esc(d.url)}" target="_blank" rel="noopener">새 탭에서 열기</a>`;
+  if (e.kind === 'video') return `<figure class="kd-embed"><video src="${esc(e.src)}" controls preload="metadata"></video>${cap}</figure>`;
+  if (e.kind === 'audio') return `<figure class="kd-embed"><audio src="${esc(e.src)}" controls preload="none"></audio>${cap}</figure>`;
+  const frame = e.kind === 'html'
+    ? `<iframe src="${esc(e.src)}" sandbox="allow-scripts allow-forms allow-popups allow-modals allow-downloads" loading="lazy" title="${esc(String(d.caption || '').replace(/<[^>]+>/g, '') || 'HTML')}"></iframe>`
+    : `<iframe src="${esc(e.src)}" loading="lazy" allowfullscreen allow="autoplay; fullscreen; picture-in-picture; clipboard-write" referrerpolicy="strict-origin-when-cross-origin" title="임베드"></iframe>`;
+  return `<figure class="kd-embed kd-embed--${e.kind}"><div class="kd-embed__frame">${frame}</div>${cap}${open}</figure>`;
+}
+
 // 글 안 서식은 편집기가 만드는 몇 가지만 남긴다(굵게·기울임·밑줄·형광·코드·링크·줄바꿈).
 const KEEP = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'S', 'MARK', 'CODE', 'A', 'BR']);
 export function clean(html) {
@@ -54,7 +90,7 @@ export function textsOf(b) {
     case 'header': case 'paragraph': return [d.text ?? ''];
     case 'list': return listTexts(d.items || []);
     case 'callout': return [d.text ?? ''];
-    case 'image': return [d.caption ?? ''];
+    case 'image': case 'embed': return [d.caption ?? ''];
     case 'table': return (d.content || []).flat();
     case 'tool': return [d.title ?? '', d.desc ?? '', ...(d.tool === 'quiz' ? quizTexts(d.questions || []) : [])];
     case 'timer': return [d.label ?? ''];
@@ -66,7 +102,7 @@ export function withTexts(b, texts) {
   switch (b.type) {
     case 'header': case 'paragraph': case 'callout': return { ...d, text: q[0] ?? '' };
     case 'list': return { ...d, items: listPut(d.items || [], q) };
-    case 'image': return { ...d, caption: q[0] ?? '' };
+    case 'image': case 'embed': return { ...d, caption: q[0] ?? '' };
     case 'table': return { ...d, content: (d.content || []).map(r => r.map(() => q.shift() ?? '')) };
     case 'tool': { const out = { ...d, title: q[0] ?? '', desc: q[1] ?? '' }; q.splice(0, 2); if (d.tool === 'quiz') out.questions = quizPut(d.questions || [], q); return out; }
     case 'timer': return { ...d, label: q[0] ?? '' };
@@ -112,6 +148,7 @@ export function blockHtml(b, { mode = 'read' } = {}) {
     case 'list': return listHtml(d, d.items || []);
     case 'callout': return `<div class="k-callout kd-callout ${d.tone ? 'k-callout--' + d.tone : ''}"><span>${clean(d.text)}</span></div>`;
     case 'image': return d.url ? `<figure class="kd-fig"><img src="${esc(driveImg(d.url))}" alt="${esc(String(d.caption || '').replace(/<[^>]+>/g, ''))}" loading="lazy">${d.caption ? `<figcaption>${clean(d.caption)}</figcaption>` : ''}</figure>` : '';
+    case 'embed': return embedHtml(d);
     case 'code': return `<div class="k-code kd-code"><pre>${esc(d.code)}</pre></div>`;
     case 'table': return `<div class="kd-table"><table class="k-table">${(d.content || []).map((r, i) => `<tr>${r.map(c => (i === 0 && d.withHeadings) ? `<th>${clean(c)}</th>` : `<td>${clean(c)}</td>`).join('')}</tr>`).join('')}</table></div>`;
     case 'tool': return `<div class="k-tool kd-tool" data-block="${esc(b.id)}"><div class="k-tool__head"><span class="k-tag">${esc(TOOLS[d.tool] || d.tool)}</span><span class="k-tool__name">${esc(d.title)}</span></div>${d.desc ? `<p class="k-tool__desc">${clean(d.desc)}</p>` : ''}${d.tool === 'quiz' ? quizHtml(b, mode) : ''}${mode === 'read' && (['python', 'scratch', 'colab', 'appinventor'].includes(d.tool)) ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="${d.tool}"></div>` : ''}${mode === 'read' && d.tool === 'board' && d.board?.name ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="board" data-href="${esc(boardHref(d.board))}" data-board="${esc(JSON.stringify(d.board))}"></div>` : ''}${mode === 'read' && d.tool === 'ailab' && d.lab?.id ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="ailab" data-href="/ailab.html?as=${encodeURIComponent(d.lab.id)}"></div>` : ''}</div>`;
@@ -151,5 +188,13 @@ export const DOC_CSS = `
 .kd-code pre { margin: 0; padding: 12px 14px; overflow-x: auto; font: 400 15px/24px var(--font-mono); }
 .kd-table { overflow-x: auto; }
 .kd .k-table { font: inherit; } .kd .k-table th { font: 600 .85em/1.4 var(--font-sans); color: var(--ink-2); } .kd .k-table td, .kd .k-table th { padding: .45em .8em; }
+.kd-embed__frame { position: relative; width: 100%; border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; background: #fff; }
+.kd-embed__frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.kd-embed--ratio .kd-embed__frame { aspect-ratio: 16 / 9; border: 0; background: var(--surface-2); }
+.kd-embed--tall .kd-embed__frame, .kd-embed--html .kd-embed__frame { height: 75vh; min-height: 480px; }
+.kd-embed--default .kd-embed__frame { height: 480px; }
+.kd-embed video { width: 100%; border-radius: var(--radius-md); display: block; } .kd-embed audio { width: 100%; }
+.kd-embed figcaption { font-size: 14px; color: var(--ink-2); margin-top: 6px; }
+.kd-embed__open { display: inline-block; margin-top: 4px; font-size: 13px; line-height: 20px; color: var(--ink-3) !important; }
 .kd-mark { box-shadow: -10px 0 0 -7px var(--warn); }
 `;

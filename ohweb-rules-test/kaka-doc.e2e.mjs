@@ -79,6 +79,7 @@ const NOTION_TREE = [
   { id: 'n1', type: 'heading_1', heading_1: { rich_text: [rt('만약에')] } },
   { id: 'n2', type: 'paragraph', paragraph: { rich_text: [rt('!조건'), rt('이 맞으면 실행합니다.')] } },
   { id: 'n3', type: 'callout', callout: { rich_text: [rt('해 보기')], color: 'green_background' } },
+  { id: 'aaaaaaaa-0000-0000-0000-000000000003', type: 'file', file: { type: 'file', file: { url: 'https://s3/flow.html' }, name: '순서도.html', caption: [] } },
   { id: 'n4', type: 'divider', divider: {} },
   { id: 'n5', type: 'child_database', child_database: { title: '제출' } },
 ];
@@ -95,7 +96,7 @@ try {
   ok('로고 커서가 계속 깜빡인다', await page.evaluate(() => getComputedStyle(document.querySelector('.k-logo .k-cursor')).animationIterationCount === 'infinite'));
   const raw = await (await fetch('http://localhost:8099/k/lesson.html')).text();
   ok('불러오는 동안 스켈레톤', raw.includes('class="sk ') && !raw.includes('불러오는 중입니다'));
-  ok('블록 넣기 막대가 보인다(11가지)', await page.locator('#palette [data-ins]').count() === 11 && await page.isVisible('#palette'));
+  ok('블록 넣기 막대가 보인다(12가지)', await page.locator('#palette [data-ins]').count() === 12 && await page.isVisible('#palette'));
 
   await page.click('.ce-paragraph');
   await page.keyboard.type('반복은 같은 일을 여러 번 하는 것입니다.');
@@ -193,22 +194,23 @@ try {
   ok('가져오기 창: 등록한 노션 페이지 목록', (await page.textContent('.k-dialog select')).includes('1학년 · 조건문 학습지') && await page.locator('.k-dialog [name="how"]').count() === 0);
   await page.selectOption('.k-dialog select', '0123456789abcdef0123456789abcdef');
   await page.click('.k-dialog .k-btn--primary');
-  const got = await until(async () => { const x = (await docsAll()).find(v => v.lessonId === 'L2'); return x?.blocks?.length === 3 ? x : null; }, 10000);
-  ok('가져온 블록이 저장된다(제목1·글·안내 상자, 끝 구분선·DB는 뺌)', got?.blocks.map(b => b.type).join() === 'header,paragraph,callout', JSON.stringify((await docsAll()).find(v => v.lessonId === 'L2')?.blocks?.map(b => b.type)));
+  const got = await until(async () => { const x = (await docsAll()).find(v => v.lessonId === 'L2'); return x?.blocks?.length === 4 ? x : null; }, 10000);
+  ok('가져온 블록이 저장된다(제목1·글·안내 상자·HTML 임베드, 끝 구분선·DB는 뺌)', got?.blocks.map(b => b.type).join() === 'header,paragraph,callout,embed', JSON.stringify((await docsAll()).find(v => v.lessonId === 'L2')?.blocks?.map(b => b.type)));
   ok('나눠 읽기: 받은 partial을 다시 보내고, 로그인 토큰을 같이 보낸다', noteCalls.length === 2 && !!noteCalls[1].partial?.kids && noteCalls.every(c => c.idToken && c.page === '0123456789abcdef0123456789abcdef'));
   ok('굵게·색 콜아웃이 남는다', got && got.blocks[1].data.text === '<b>!조건</b>이 맞으면 실행합니다.' && got.blocks[2].data.tone === 'tip');
-  ok('알림: 몇 개 가져왔는지 · 빠진 것', (await page.textContent('.k-toast')).includes('블록 3개') && (await page.textContent('.k-toast')).includes('노션 데이터베이스 1'));
+  ok('올린 HTML 파일은 임베드: 편집기·미리 보기에 격리된 iframe', await page.locator('.kb-embed iframe[sandbox]').count() === 1 && await until(() => page.locator('#live iframe[sandbox][src="https://note.kakainfo.com/api/file?b=aaaaaaaa000000000000000000000003"]').count()));
+  ok('알림: 몇 개 가져왔는지 · 빠진 것', (await page.textContent('.k-toast')).includes('블록 4개') && (await page.textContent('.k-toast')).includes('노션 데이터베이스 1'));
   // 글이 있으면 이어 붙이기/바꾸기를 묻는다 → 이어 붙이기
   await page.click('#notion');
   await page.waitForSelector('.k-dialog [name="how"]');
   ok('글이 있으면 이어 붙이기·바꾸기를 묻는다', await page.locator('.k-dialog [name="how"]').count() === 2);
   await page.fill('.k-dialog [name="url"]', 'https://www.notion.so/x-0123456789abcdef0123456789abcdef');
   await page.click('.k-dialog .k-btn--primary');
-  ok('이어 붙이기: 뒤에 붙어 6개', !!await until(async () => (await docsAll()).find(v => v.lessonId === 'L2')?.blocks?.length === 6, 10000));
+  ok('이어 붙이기: 뒤에 붙어 8개', !!await until(async () => (await docsAll()).find(v => v.lessonId === 'L2')?.blocks?.length === 8, 10000));
   await page.click('#notion'); await page.waitForSelector('.k-dialog [name="how"]');
   await page.check('.k-dialog [value="replace"]'); await page.fill('.k-dialog [name="url"]', '0123456789abcdef0123456789abcdef');
   await page.click('.k-dialog .k-btn--primary');
-  ok('지우고 바꾸기: 다시 3개', !!await until(async () => (await docsAll()).find(v => v.lessonId === 'L2')?.blocks?.length === 3, 10000));
+  ok('지우고 바꾸기: 다시 4개', !!await until(async () => (await docsAll()).find(v => v.lessonId === 'L2')?.blocks?.length === 4, 10000));
   if (SHOT) await page.screenshot({ path: SHOT + '/doc-notion.png', clip: { x: 0, y: 0, width: 1280, height: 560 } });
   ok('화면 오류 없음', errors.length === 0, errors.join(' / '));
 } catch (e) { fails++; console.log('❌ 진행 중 오류 — ' + e.message); if (SHOT) await page.screenshot({ path: SHOT + '/doc-error.png' }); }

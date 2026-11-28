@@ -1,7 +1,7 @@
 // 차시 문서 편집기(Editor.js)에 얹는 우리 블록: 슬라이드 나눔, 안내 상자, 그림, 도구, 타이머, 발표자 메모.
 // 저장 형식은 Editor.js 블록 {id, type, data}. 그리는 쪽은 render.js.
-import { TOOLS, driveImg } from 'https://kakainfo.com/kaka/render.js?v=1128';
-import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1128';
+import { TOOLS, driveImg, embedHtml } from 'https://kakainfo.com/kaka/render.js?v=1130';
+import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1130';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 // 입력칸 값 변경은 DOM이 안 바뀌어 편집기가 모른다 → 직접 알려야 자동 저장된다.
@@ -59,6 +59,25 @@ export class Image {
     return watch(this, w);
   }
   save() { return { url: this.url.value.trim(), caption: this.caption.innerHTML }; }
+}
+
+// 임베드: 주소 하나(유튜브·구글 문서·슬라이드·설문·드라이브·피그마·코드펜·PDF·HTML 파일…) → 학생 화면에 바로 띄운다.
+export class Embed {
+  static get toolbox() { return { title: '임베드', icon: icon('embed') }; }
+  static get isReadOnlySupported() { return true; }
+  constructor({ data, block }) { this.block = block; this.data = { url: data.url || '', caption: data.caption || '', as: data.as || '' }; }
+  render() {
+    const w = el('div', 'kb-embed');
+    const url = el('input', 'k-input'); url.placeholder = '띄울 주소(유튜브·구글 문서·슬라이드·설문·PDF·HTML 파일 주소)'; url.value = this.data.url;
+    const prev = el('div', 'kd');
+    const show = () => { prev.innerHTML = embedHtml({ url: url.value.trim(), as: url.value.trim() === this.data.url ? this.data.as : '' }); };
+    url.addEventListener('change', show); show();
+    this.url = url;
+    this.caption = editable('kb-image__cap', this.data.caption, '설명(없어도 됩니다)');
+    w.append(url, prev, this.caption);
+    return watch(this, w);
+  }
+  save() { const u = this.url.value.trim(); return { url: u, caption: this.caption.innerHTML, ...(u === this.data.url && this.data.as ? { as: this.data.as } : {}) }; }
 }
 
 // 반마다 고르는 도구: 목록 불러오기 → [{ v: 블록에 저장할 값, label, cls: 그 반 것이면 반 }]
