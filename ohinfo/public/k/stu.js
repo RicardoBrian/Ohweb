@@ -3,7 +3,8 @@ import { loadSession, verifyStudentAuth, authReady, clearSession } from '/sessio
 
 export const LOGIN = '/index.html';
 export let session = loadSession();
-if (!session) { location.replace(LOGIN); throw new Error('no session'); }
+// 로그인 뒤 이 주소로 돌아온다(노션 링크·즐겨찾기의 #lesson= 차시) — index.html takeRedirect
+if (!session) { try { sessionStorage.setItem('ohinfo_redirect', location.href); } catch {} location.replace(LOGIN); throw new Error('no session'); }
 verifyStudentAuth(session, { redirectTo: LOGIN }).then(s => { if (s) session = s; });
 
 const LANG_KEY = 'ohinfo_lang';
