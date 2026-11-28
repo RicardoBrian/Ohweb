@@ -329,20 +329,22 @@ export class Tool {
     bd.style.cssText = 'display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;align-items:center';
     const nv = v => String(v ?? '').replace(/학년|반/g, '').trim();
     const lists = {};
+    // 스크래치도 AI 실험실 수업을 반마다 고른다 → "우리 모둠 AI" 확장 블록(그 반 학생 모둠이 배포한 AI). 비우면 그 반엔 AI 블록 없음(스크래치는 그대로 보임).
     const paintPick = async kind => {
-      const P = PICK[kind], c = this.course, classes = (c?.classes || []).map(nv);
+      const P = PICK[kind], c = this.course, classes = (c?.classes || []).map(nv), want = this.sel.value === 'scratch' ? 'ailab' : this.sel.value;
       const msg = t => { bd.innerHTML = `<span class="k-hint" style="grid-column:1/-1;margin:0">${t}</span>`; };
       if (!classes.length) return msg('과목에 반이 없습니다. 과목 설정에서 반을 넣으세요.');
       if (!lists[kind]) { msg(`${P.what} 목록을 불러오는 중…`); lists[kind] = await P.load(c, nv); }
-      if (this.sel.value !== kind) return;
-      const store = this.data[P.field] ||= {};
+      if (want !== kind) return;
+      const store = this.data[P.field] ||= {}, sc = this.sel.value === 'scratch';
       bd.replaceChildren();
+      if (sc) { const h = el('span', 'k-label', '우리 모둠 AI 블록 — 반마다 AI 실험실 수업을 고르면, 학생 스크래치에 그 모둠이 배포한 AI(이미지·글·표 분류) 블록이 생깁니다'); h.style.cssText = 'grid-column:1/-1;margin:var(--space-3) 0 0'; bd.append(h); }
       for (const cls of classes) {
         const fit = lists[kind].filter(x => !x.cls || nv(x.cls) === cls);
         const cur = store[cls] ? JSON.stringify(store[cls]) : '';
         const lab = el('label', 'k-label', `${cls}반`); lab.style.margin = '0';
         const s2 = el('select', 'k-input'); s2.dataset.cls = cls; lab.htmlFor = s2.id = `kb-pick-${this.block?.id || ''}-${cls}`;
-        s2.innerHTML = '<option value="">비움(이 반에는 안 보임)</option>' + fit.map((x, i) => `<option value="${i}" ${cur === JSON.stringify(x.v) ? 'selected' : ''}>${x.label.replace(/[<&]/g, '')}</option>`).join('');
+        s2.innerHTML = `<option value="">${sc ? '없음(AI 블록 안 씀)' : '비움(이 반에는 안 보임)'}</option>` + fit.map((x, i) => `<option value="${i}" ${cur === JSON.stringify(x.v) ? 'selected' : ''}>${x.label.replace(/[<&]/g, '')}</option>`).join('');
         s2.addEventListener('change', () => { const x = fit[s2.value]; if (x) store[cls] = x.v; else delete store[cls]; });
         bd.append(lab, s2);
       }
@@ -397,8 +399,8 @@ export class Tool {
     const sync = () => {
       const py = sel.value === 'python', sc = sel.value === 'scratch', bo = sel.value === 'board', pk = !!PICK[sel.value];
       // .row·grid 의 display 가 hidden 속성을 이기므로 style 로 숨긴다
-      starter.hidden = !py; sb.style.display = sc ? '' : 'none'; bd.style.display = pk ? 'grid' : 'none'; qz.style.display = sel.value === 'quiz' ? 'grid' : 'none';
-      if (pk) paintPick(sel.value).catch(e => { bd.textContent = `${PICK[sel.value].what} 목록을 불러오지 못했습니다: ${e.message}`; });
+      starter.hidden = !py; sb.style.display = sc ? '' : 'none'; bd.style.display = pk || sc ? 'grid' : 'none'; qz.style.display = sel.value === 'quiz' ? 'grid' : 'none';
+      if (pk || sc) { const k = sc ? 'ailab' : sel.value; paintPick(k).catch(e => { bd.textContent = `${PICK[k].what} 목록을 불러오지 못했습니다: ${e.message}`; }); }
       hint.innerHTML = py ? '학생은 차시 화면에서 [열기] → 코드를 쓰고 실행합니다. 학생 계정에 자동 저장됩니다.'
         : sc ? '학생은 [열기] → 사이트 안 스크래치에서 만들고, 학생 계정에 자동 저장됩니다.'
         : bo ? '학생은 [열기] → 우리 반 게시판(ohdlet)으로 바로 갑니다.'
@@ -418,6 +420,7 @@ export class Tool {
     return { tool: this.sel.value, title: this.title.value.trim(), desc: this.desc.innerHTML, ...(py ? { starter: this.starter.value } : {}),
       ...(PICK[this.sel.value] ? { [PICK[this.sel.value].field]: { ...(this.data[PICK[this.sel.value].field] || {}) } } : {}),
       ...(sc && this.data.starterId ? { starterId: this.data.starterId, starterName: this.data.starterName } : {}),
+      ...(sc && Object.keys(this.data.labs || {}).length ? { labs: { ...this.data.labs } } : {}),
       ...(this.sel.value === 'quiz' ? { questions: this.data.questions.filter(q => q.q.trim()).map(q => q.type === 'mc'
         ? { id: q.id, type: 'mc', q: q.q, options: q.options.map(o => o.trim()).filter(Boolean), answer: Number(q.answer) || 0, explain: q.explain || '' }
         : q.type === 'code' ? { id: q.id, type: 'code', q: q.q, starter: q.starter || '', cases: (q.cases || []).filter(c => c.input.trim() || c.expected.trim()).slice(0, 10).map(c => ({ input: c.input, expected: c.expected })), explain: q.explain || '' }
