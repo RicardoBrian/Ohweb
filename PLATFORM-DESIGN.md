@@ -400,7 +400,7 @@ setuk/{과목ID}_{학생ID}   (선생님만)
 - 규칙: `scratch_projects`·`scratch_assets` 관리자만(학생은 서버 함수로만).
 - 테스트: `npm run test:kaka-scratch`(실제 scratch-gui: MD5 확인·조각·missing → 시작 파일 → 학생 열기·블록 끌어 넣기·새 모양 그리기·저장·자동 저장·지우기·다시 열기·저장 기록·영어 → 선생님 학생 작업). `test:kaka-all`에 들어 있다.
 
-### 8.11 도구 연결: 게시판·AI 실험실·코랩 (2026-11-28)
+### 8.11 도구 연결: 게시판·AI 실험실·코랩·앱 인벤터 (2026-11-28)
 - 순서: 게시판 → AI 실험실 → 코랩 → 앱 인벤터 실행기 → 확인 문제(MakeCode는 나중). 테스트는 `npm run test:kaka-tools` 하나에 도구마다 늘린다.
 - 편집기: 도구 블록에서 '게시판' → 과목의 **반마다** ohdlet 게시판(`classes`)을 고르거나 비움. 고를 수 있는 것 = 켜진(ON) 게시판 중 같은 학교·학년이고 그 반 것이거나 학년·학교 전체 것. 블록에 `boards: {반: {name, school, grade, group}}`.
 - 서버(`/api/lesson` doc): 학생 반 게시판 하나만 `board`로 보내고 `boards`는 빼며(번역본도), 비운 반에는 블록째 안 보낸다. 마스터 계정은 고른 것 아무거나 하나.
@@ -408,3 +408,6 @@ setuk/{과목ID}_{학생ID}   (선생님만)
 - 고친 것: 도구 블록에서 `.row`가 `hidden`을 이겨 파이썬·게시판 블록에도 "시작 파일 올리기 (.sb3)"가 보이던 것.
 - **AI 실험실**도 같은 틀(반마다 고르기, `k/blocks.js`의 `PICK`, 서버 `PER_CLASS`): 반마다 수업(`ai_assignments`, 켜진 것 중 같은 학교·학년, 그 반 것·학년 전체) → 블록에 `labs: {반: {id, title}}` → 학생에게는 `lab` 하나 → [열기] `ailab.html?as=수업ID`. `ailab.js`가 `?as=`를 받으면 모둠이 있는 다른 수업보다 그 수업을 먼저 연다(들어갈 수 있는 수업일 때만, 없으면 예전과 같음). 수업·모둠 만들기는 그대로 관리자 화면 AI 실험실.
 - **코랩**: 선생님 노트북은 없다. 학생 [열기] → `k/colab.html`: 할 일 4단계 안내 + [새 노트북 열기 ↗](`colab.research.google.com/#create=true`, 새 탭, 학생 구글 계정에 생김) → 공유(링크가 있는 모든 사용자) 링크를 붙여 넣어 [제출]. 서버 `colab-open/colab-submit`이 `colab.research.google.com/drive/…`·`drive.google.com/file/d/…`만 받아 `work/{학생_차시_블록}`(`tool:'colab', url, saves`)와 `work_history`(`url, reason:'submit'`)에 쓴다. 다시 제출하면 마지막 것이 work, 전부 기록. 선생님은 학생 작업 화면에서 "제출함 · 시간", [노트북 열기 ↗], 제출 기록.
+- **앱 인벤터 실행기**: 만들기는 MIT 앱 인벤터. 학생 [열기] → `k/aia.html`: 왼쪽 할 일 안내·[앱 인벤터 열기 ↗]·[.aia 올리기]·[제출]·제출 기록, 오른쪽 실행기 iframe(`kaka/aia/run.html?embed=1`). 올리면 바로 실행(핸드폰 테스트 대신)하고 실행기가 센 통계(화면·컴포넌트·종류별 수·센서·블록)를 보여 준다. [제출] → 서버 `aia-submit`: 파일은 `scratch_assets/{MD5}.aia`(MD5 확인, 같은 파일은 한 번만 — 서버에 없을 때만 `{missing}` 뒤 b64를 붙여 다시), `work`·`work_history`에 `file, name, bytes, stats`. `aia-file`은 자기 제출 기록에 있는 파일만 돌려준다. 다시 열면 마지막 제출을 실행. 선생님 학생 작업: "컴포넌트 N · 센서 N", 학생 앱을 그 자리에서 실행, 제출 기록마다 실행.
+  - 실행기 = `appinventorcheck` 레포의 학생용 빌드(`index.html`)를 `ohinfo/public/kaka/aia/run.html`로 복사한 것. `?embed=1`이면 위 막대·파일 고르기를 숨기고 postMessage(`kaka-aia-ready`, `kaka-aia-open {id, b64, name}` → `kaka-aia-opened {ok, stats}`)로 kakainfo.com·admin.kakainfo.com·localhost 하고만 주고받는다. 실행기를 고치면 그 레포에서 `npm run build` 뒤 다시 복사.
+  - 같이 고친 것: 서버 Firestore 쓰기(`student-api.js` toV)가 배열·맵을 null로 쓰던 것 → 그대로 쓴다.

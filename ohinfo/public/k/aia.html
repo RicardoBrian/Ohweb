@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>앱 인벤터 · kaká</title>
+<link rel="icon" href="/kaka/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/kaka/kaka.css?v=1128">
+<style>
+  .k-header { position: sticky; top: 0; z-index: 10; }
+  .back { font: 500 15px/20px var(--font-sans); color: var(--ink-2); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .back:hover { color: var(--ink); }
+  .ide { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: var(--space-6); padding: var(--space-6) var(--space-5) var(--space-7); max-width: 1200px; box-sizing: border-box; }
+  .task h1 { margin: 4px 0 var(--space-3); }
+  .task .k-tool__desc { margin: 0 0 var(--space-5); }
+  .steps { margin: 0 0 var(--space-5); padding-left: 1.4em; display: grid; gap: var(--space-2); font: 400 15px/24px var(--font-sans); color: var(--ink-2); }
+  .steps strong { color: var(--ink); font-weight: 600; }
+  .acts { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 var(--space-3); }
+  .acts a.k-btn { text-decoration: none; }
+  .stat { margin: 0; font: 400 14px/22px var(--font-sans); color: var(--ink-2); }
+  .stat b { color: var(--ink); font-weight: 600; }
+  .msg { margin: var(--space-2) 0 0; font: 400 14px/20px var(--font-sans); color: var(--ink-3); }
+  .msg.is-err { color: var(--danger); }
+  .hist { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: 2px; }
+  .hist button { all: unset; box-sizing: border-box; display: flex; gap: var(--space-2); width: 100%; padding: 6px 8px; border-radius: var(--radius-sm); font: 400 14px/20px var(--font-sans); color: var(--ink-2); cursor: pointer; }
+  .hist button:hover, .hist button[aria-current="true"] { background: var(--surface-2); color: var(--ink); }
+  .hist button:focus-visible { outline: 2px solid var(--focus); }
+  .hist .n { color: var(--ink-3); margin-left: auto; white-space: nowrap; }
+  .run { min-width: 0; }
+  .run iframe { display: block; width: 100%; height: 680px; border: 1px solid var(--line); border-radius: var(--radius-md, 8px); background: #f3f3f3; }
+  @media (max-width: 860px) { .ide { grid-template-columns: 1fr; padding: var(--space-5) var(--space-4) var(--space-7); } .k-header { gap: var(--space-3); padding: 0 var(--space-4); } }
+</style>
+</head>
+<body>
+<div class="sk-head" aria-hidden="true"><span class="sk" style="width:92px;height:22px"></span><span class="sk" style="width:160px;height:16px"></span></div>
+<main class="ide" aria-busy="true"><div><span class="sk" style="width:120px;height:14px"></span><span class="sk" style="display:block;width:220px;height:28px;margin:10px 0 18px"></span><span class="sk sk-line" style="width:90%"></span><span class="sk sk-line" style="width:70%"></span></div>
+<div><span class="sk" style="display:block;height:560px;border-radius:8px"></span></div></main>
+<script type="module">
+import { LOGO_SVG } from '/kaka/logo.js?v=1128';
+import { clean } from '/kaka/render.js?v=1128';
+import { icon } from '/kaka/icons.js?v=1128';
+import { md5 } from '/kaka/md5.js?v=1128';
+import { session, api, getLang, esc, nameIn, stuNo } from '/k/stu.js?v=1128';
+
+const T = {
+  ko: { mit: '앱 인벤터 열기', pick: '.aia 올리기', submit: '제출', resubmit: '다시 제출', steps: ['<strong>앱 인벤터 열기</strong>에서 앱을 만듭니다.', '<strong>프로젝트 → 선택된 프로젝트(.aia)를 내 컴퓨터로 내보내기</strong>.', '<strong>.aia 올리기</strong>로 파일을 고르면 오른쪽에서 바로 실행됩니다.', '잘 되면 <strong>제출</strong>. 고쳤으면 다시 내보내서 올리고 다시 제출.'], reading: '여는 중…', notAia: '.aia 파일만 올릴 수 있습니다.', tooBig: '파일이 너무 큽니다(10MB까지).', bad: '열 수 없는 파일입니다', sending: '제출 중…', done: '제출했습니다.', fail: '제출하지 못했습니다 — 인터넷을 확인하세요', notSent: '아직 제출하지 않은 파일입니다.', hist: '제출 기록', none: '아직 제출하지 않았습니다.', closed: '열 수 없는 활동입니다.', loadFail: '불러오지 못했습니다. 새로고침하세요.', stat: s => `화면 <b>${s.screens}</b> · 컴포넌트 <b>${s.components}</b> · 블록 <b>${s.blocks}</b><br>센서 <b>${s.sensors.length}</b>${s.sensors.length ? ' (' + s.sensors.join(', ') + ')' : ''}`, run: '실행기', viewing: '제출한 파일을 실행하는 중' },
+  zh: { mit: '打开 App Inventor', pick: '上传 .aia', submit: '提交', resubmit: '重新提交', steps: ['在<strong>打开 App Inventor</strong>里制作应用。', '<strong>项目 → 导出选中的项目(.aia)到我的电脑</strong>。', '用<strong>上传 .aia</strong>选择文件，右边会马上运行。', '运行正常就<strong>提交</strong>。修改后重新导出、上传并再次提交。'], reading: '正在打开…', notAia: '只能上传 .aia 文件。', tooBig: '文件太大(最多10MB)。', bad: '无法打开这个文件', sending: '提交中…', done: '已提交。', fail: '提交失败 — 请检查网络', notSent: '这个文件还没有提交。', hist: '提交记录', none: '还没有提交。', closed: '无法打开这个活动。', loadFail: '加载失败。请刷新页面。', stat: s => `屏幕 <b>${s.screens}</b> · 组件 <b>${s.components}</b> · 积木 <b>${s.blocks}</b><br>传感器 <b>${s.sensors.length}</b>${s.sensors.length ? ' (' + s.sensors.join(', ') + ')' : ''}`, run: '运行器', viewing: '正在运行已提交的文件' },
+  ru: { mit: 'Открыть App Inventor', pick: 'Загрузить .aia', submit: 'Отправить', resubmit: 'Отправить снова', steps: ['Сделайте приложение в <strong>App Inventor</strong>.', '<strong>Проекты → Экспортировать выбранный проект (.aia)</strong>.', 'Выберите файл кнопкой <strong>Загрузить .aia</strong> — справа оно сразу запустится.', 'Если всё работает — <strong>Отправить</strong>. Исправили — снова экспорт, загрузка и отправка.'], reading: 'Открываем…', notAia: 'Можно загрузить только файл .aia.', tooBig: 'Файл слишком большой (до 10 МБ).', bad: 'Не удалось открыть файл', sending: 'Отправка…', done: 'Отправлено.', fail: 'Не удалось отправить — проверьте интернет', notSent: 'Этот файл ещё не отправлен.', hist: 'История', none: 'Пока не отправлено.', closed: 'Это задание нельзя открыть.', loadFail: 'Не удалось загрузить. Обновите страницу.', stat: s => `Экраны <b>${s.screens}</b> · компоненты <b>${s.components}</b> · блоки <b>${s.blocks}</b><br>Датчики <b>${s.sensors.length}</b>${s.sensors.length ? ' (' + s.sensors.join(', ') + ')' : ''}`, run: 'Запуск', viewing: 'Запущен отправленный файл' },
+  en: { mit: 'Open App Inventor', pick: 'Upload .aia', submit: 'Submit', resubmit: 'Submit again', steps: ['Make your app in <strong>App Inventor</strong>.', '<strong>Projects → Export selected project (.aia) to my computer</strong>.', 'Pick the file with <strong>Upload .aia</strong> — it runs on the right right away.', 'If it works, <strong>Submit</strong>. After changes, export, upload and submit again.'], reading: 'Opening…', notAia: 'Only .aia files can be uploaded.', tooBig: 'The file is too large (up to 10MB).', bad: 'Could not open this file', sending: 'Submitting…', done: 'Submitted.', fail: 'Could not submit — check the internet', notSent: 'This file is not submitted yet.', hist: 'Submissions', none: 'Not submitted yet.', closed: 'This activity cannot be opened.', loadFail: 'Could not load. Please refresh.', stat: s => `Screens <b>${s.screens}</b> · components <b>${s.components}</b> · blocks <b>${s.blocks}</b><br>Sensors <b>${s.sensors.length}</b>${s.sensors.length ? ' (' + s.sensors.join(', ') + ')' : ''}`, run: 'Runner', viewing: 'Running a submitted file' },
+};
+const lang = getLang(T), t = T[lang];
+const q = new URLSearchParams(location.search), lessonId = q.get('lesson'), blockId = q.get('block');
+const $ = s => document.querySelector(s);
+const when = iso => { const d = new Date(iso); const same = d.toDateString() === new Date().toDateString(); return d.toLocaleString(lang === 'zh' ? 'zh-CN' : lang, same ? { hour: '2-digit', minute: '2-digit' } : { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+const kb = n => n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB';
+const back = `/k/#lesson=${encodeURIComponent(lessonId || '')}`;
+const fail = m => { document.body.innerHTML = `<main class="ide" style="display:block"><div class="k-callout" style="max-width:560px"><span class="k-callout__label">${esc(m)}</span><a href="${back}">←</a></div></main>`; };
+const bytesToB64 = u => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+
+const d = await api('aia-open', { lessonId, blockId }).catch(() => ({ error: 1 }));
+if (d.error) { fail(d.closed ? t.closed : t.loadFail); await new Promise(() => {}); }
+const bd = { ...d.block.data, ...(lang !== 'ko' ? d.block.tr?.[lang] || {} : {}) };
+const lessonName = `${nameIn(d.lesson, lang)}`;
+document.title = `${bd.title || lessonName} · kaká`;
+document.documentElement.lang = lang;
+
+// 실행기(appinventorcheck 학생용, ?embed=1): 준비되면 kaka-aia-ready, .aia 를 보내면 실행하고 앱 통계를 돌려준다
+let frameReady, nextId = 0;
+const ready = new Promise(ok => { frameReady = ok; });
+const waiting = new Map();
+addEventListener('message', e => {
+  if (e.source !== $('#run')?.contentWindow) return;
+  if (e.data?.type === 'kaka-aia-ready') frameReady();
+  if (e.data?.type === 'kaka-aia-opened') { waiting.get(e.data.id)?.(e.data); waiting.delete(e.data.id); }
+});
+async function runFile(b64, name) {
+  await ready;
+  const id = ++nextId;
+  return new Promise(ok => { waiting.set(id, ok); $('#run').contentWindow.postMessage({ type: 'kaka-aia-open', id, b64, name }, location.origin); });
+}
+
+document.body.innerHTML = `<header class="k-header"><a class="k-logo" href="/k/" aria-label="kaká">${LOGO_SVG}</a>
+  <a class="back" href="${back}">← ${esc(lessonName)}</a>
+  <div class="k-header__end"><span class="k-avatar" style="width:auto;min-width:32px;padding:0 10px;border-radius:999px">${esc(stuNo(session))}</span></div></header>
+<main class="ide">
+  <section class="task"><span class="k-page__eyebrow">${esc(nameIn(d.course, lang))}</span>
+    <h1 class="t-title">${esc(bd.title || lessonName)}</h1>
+    ${bd.desc ? `<div class="k-tool__desc">${clean(bd.desc)}</div>` : ''}
+    <ol class="steps">${t.steps.map(s => `<li>${s}</li>`).join('')}</ol>
+    <div class="acts"><a class="k-btn" href="https://ai2.appinventor.mit.edu/" target="_blank" rel="noopener">${esc(t.mit)} ↗</a>
+      <button class="k-btn" id="pick" type="button">${icon('upload')} ${esc(t.pick)}</button>
+      <button class="k-btn k-btn--primary" id="send" type="button" disabled></button>
+      <input id="file" type="file" accept=".aia" hidden></div>
+    <p class="stat" id="stat"></p>
+    <p class="msg" id="msg" aria-live="polite"></p>
+    <span class="k-label" style="display:block;margin-top:var(--space-5)">${esc(t.hist)}</span><ul class="hist" id="hist"></ul></section>
+  <section class="run"><iframe id="run" title="${esc(t.run)}" src="/kaka/aia/run.html?embed=1"></iframe></section></main>`;
+
+let work = d.work, history = d.history || [], picked = null, showing = null;
+const msg = (s, err) => { $('#msg').textContent = s; $('#msg').classList.toggle('is-err', !!err); };
+function paint() {
+  $('#send').textContent = work ? t.resubmit : t.submit;
+  $('#send').disabled = !picked;
+  $('#hist').innerHTML = history.length ? history.map(h => `<li><button data-h="${esc(h.id)}" aria-current="${showing === h.id}">${esc(when(h.at))} <span class="k-muted">${esc(h.name || '')}</span><span class="n">${esc(kb(h.bytes || 0))}</span></button></li>`).join('') : `<li class="k-hint">${esc(t.none)}</li>`;
+}
+const showStat = s => { $('#stat').innerHTML = s ? `<b>${esc(s.app || '')}</b><br>${t.stat({ ...s, sensors: (s.sensors || []).map(esc) })}` : ''; };
+paint();
+
+async function openSubmitted(h) {
+  showing = h.id; picked = null; paint(); msg(t.reading);
+  const r = await api('aia-file', { lessonId, blockId, file: h.file }).catch(() => ({ error: 1 }));
+  if (r.error) return msg(t.loadFail, true);
+  const o = await runFile(r.b64, h.name);
+  showStat(o.ok ? o.stats : h.stats); msg(`${t.viewing} · ${when(h.at)}`);
+}
+if (history[0]) openSubmitted(history[0]);
+
+$('#pick').addEventListener('click', () => $('#file').click());
+$('#file').addEventListener('change', async () => {
+  const f = $('#file').files?.[0]; $('#file').value = '';
+  if (!f) return;
+  if (!/\.aia$/i.test(f.name)) return msg(t.notAia, true);
+  if (f.size > 10 * 1024 * 1024) return msg(t.tooBig, true);
+  msg(t.reading); showing = null; picked = null; paint();
+  const bytes = new Uint8Array(await f.arrayBuffer()), b64 = bytesToB64(bytes);
+  const o = await runFile(b64, f.name);
+  if (!o.ok) { showStat(null); return msg(`${t.bad}: ${o.error || ''}`, true); }
+  picked = { file: `${await md5(bytes)}.aia`, name: f.name, b64, bytes: bytes.length, stats: o.stats };
+  showStat(o.stats); msg(`${f.name} · ${kb(bytes.length)} · ${t.notSent}`); paint();
+});
+$('#send').addEventListener('click', async () => {
+  if (!picked) return;
+  $('#send').disabled = true; msg(t.sending);
+  try {
+    const base = { lessonId, blockId, file: picked.file, name: picked.name, stats: picked.stats };
+    let r = await api('aia-submit', base);
+    if (r.missing) r = await api('aia-submit', { ...base, b64: picked.b64 });
+    if (r.error) throw new Error(r.error);
+    work = { file: picked.file, name: picked.name, stats: picked.stats, submittedAt: r.submittedAt };
+    history = r.history; showing = history[0]?.id; picked = null; paint(); msg(t.done);
+  } catch (err) { if (!/logout|relogin/.test(err.message)) msg(t.fail, true); paint(); }
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-h]'); if (!b) return;
+  const h = history.find(x => x.id === b.dataset.h); if (h) openSubmitted(h);
+});
+</script>
+</body>
+</html>

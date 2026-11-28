@@ -8,6 +8,7 @@
  *   doc   — 차시 하나의 문서. 발표자 메모 블록은 빼고 보낸다.
  *   work-open / work-save / work-version — 차시 안 도구 블록(지금은 파이썬)의 학생 작업.
  *     work/{학생ID_차시ID_블록ID} 에 마지막 코드, work_history 에 저장 이력(선생님이 본다).
+ *   aia-open / aia-submit / aia-file — 앱 인벤터 도구 블록. .aia 를 scratch_assets 에 {MD5}.aia 로, 제출 기록은 work·work_history.
  *   colab-open / colab-submit — 코랩 도구 블록. 학생이 만든 노트북 공유 링크를 제출(work·work_history 에 url).
  *   scratch-open / scratch-load / scratch-save / scratch-asset — 스크래치 도구 블록. 작품은 Firestore
  *     scratch_projects(project.json) + scratch_assets(그림·소리, MD5 이름으로 한 벌만) — lib/scratch-store.js
@@ -15,7 +16,7 @@
  * 설계: PLATFORM-DESIGN.md §8.3, §8.8
  */
 import { withCors, json, isSafeId, normGC, openDb, verifyStudent } from '../../lib/student-api.js';
-import { inspect, missingAssets, putAsset, loadProject, b64ToBytes, ASSET_RE, MAX_JSON, MAX_ASSET } from '../../lib/scratch-store.js';
+import { inspect, missingAssets, putAsset, loadProject, getAssets, b64ToBytes, ASSET_RE, MAX_JSON, MAX_ASSET } from '../../lib/scratch-store.js';
 
 const SETUP_ERROR = { error: '수업 화면이 아직 준비되지 않았습니다. 선생님께 알려 주세요.' };
 
@@ -230,6 +231,54 @@ async function actionColab(db, student, studentId, body) {
   return json({ submittedAt: at, history: await hist() });
 }
 
+// ── 학생 작업(앱 인벤터): MIT 앱 인벤터에서 내보낸 .aia 를 올려 실행해 보고 제출한다 ──
+// 파일은 scratch_assets 에 {MD5}.aia 로(같은 파일은 한 번만), 앱 통계(화면·컴포넌트·센서·블록 수)는 실행기가 세어 보낸다.
+const AIA_RE = /^[a-f0-9]{32}\.aia$/;
+function cleanStats(s) {
+  const n = v => Math.max(0, Math.min(100000, Math.floor(Number(v) || 0)));
+  const name = v => String(v || '').replace(/[^\w]/g, '').slice(0, 40);
+  const types = {};
+  for (const [k, v] of Object.entries(s?.types || {}).slice(0, 80)) if (name(k)) types[name(k)] = n(v);
+  return { app: String(s?.app || '').slice(0, 80), screens: n(s?.screens), components: n(s?.components), blocks: n(s?.blocks),
+    sensors: (Array.isArray(s?.sensors) ? s.sensors : []).map(name).filter(Boolean).slice(0, 30), types };
+}
+async function actionAia(db, student, studentId, body) {
+  const { action, lessonId, blockId } = body;
+  const t = await openTool(db, student, lessonId, blockId, 'appinventor');
+  if (!t) return json(CLOSED);
+  const workId = `${studentId}_${lessonId}_${blockId}`;
+  const hist = async () => (await db.queryEq('work_history', { workId })).sort((a, b) => String(b.at).localeCompare(String(a.at)))
+    .map(x => ({ id: x.id, at: x.at, file: x.file, name: x.name, bytes: x.bytes, stats: x.stats }));
+  if (action === 'aia-open') {
+    const w = await db.get(`work/${workId}`);
+    return json({ course: pickCourse(t.course), lesson: pickLesson({ ...t.lesson, no: t.no }), block: t.block,
+      work: w ? { file: w.file, name: w.name, bytes: w.bytes, stats: w.stats, submittedAt: w.updatedAt } : null, history: w ? await hist() : [] });
+  }
+  if (action === 'aia-file') { // 내가 낸 파일만 다시 받는다
+    const id = String(body.file || '');
+    if (!AIA_RE.test(id) || !(await hist()).some(h => h.file === id)) return json({ error: '파일을 찾을 수 없습니다.' }, 404);
+    const b64 = (await getAssets(db, [id]))[id];
+    return b64 ? json({ b64 }) : json({ error: '파일을 찾을 수 없습니다.' }, 404);
+  }
+  // aia-submit: {file: MD5.aia, name, stats, b64?} — 서버에 없는 파일이면 {missing} → b64 를 붙여 다시
+  const id = String(body.file || ''), name = String(body.name || 'app.aia').replace(/[\\/<>"]/g, '').slice(0, 120) || 'app.aia';
+  if (!AIA_RE.test(id)) return json({ error: '.aia 파일이 올바르지 않습니다.' }, 400);
+  let bytes = 0;
+  if ((await missingAssets(db, [id])).length) {
+    const b64 = String(body.b64 || '');
+    if (!b64) return json({ missing: true });
+    if (b64.length > Math.ceil(MAX_ASSET * 4 / 3) + 4 || !/^[A-Za-z0-9+/]+=*$/.test(b64)) return json({ error: '.aia 파일이 너무 큽니다(10MB까지).' }, 400);
+    const buf = b64ToBytes(b64); bytes = buf.length;
+    try { await putAsset(db, id, buf); } catch (e) { return json({ error: e.message }, 400); }
+  } else bytes = Number((await db.get(`scratch_assets/${id}`))?.bytes) || 0;
+  const stats = cleanStats(body.stats), at = new Date().toISOString(), w = await db.get(`work/${workId}`);
+  await db.add('work_history', { workId, studentId, lessonId, blockId, tool: 'appinventor', file: id, name, bytes, stats, at, reason: 'submit' });
+  await db.set(`work/${workId}`, { studentId, schoolName: student.schoolName || '', grade: normGC(student.grade), class: normGC(student.class),
+    number: Number(student.number) || 0, courseId: t.course.id, lessonId, blockId, tool: 'appinventor', file: id, name, bytes, stats,
+    updatedAt: at, createdAt: w?.createdAt || at, saves: (Number(w?.saves) || 0) + 1 });
+  return json({ submittedAt: at, history: await hist() });
+}
+
 async function handle(request, env) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204 });
   if (request.method !== 'POST') return json({ error: 'Method Not Allowed' }, 405);
@@ -237,7 +286,7 @@ async function handle(request, env) {
   try { body = await request.json(); } catch { return json({ error: 'invalid JSON body' }, 400); }
   const { action, idToken, studentDocId, lessonId } = body || {};
   if (!idToken || !isSafeId(studentDocId)) return json({ error: '요청 정보가 부족합니다.' }, 400);
-  if (!['today', 'doc', 'work-open', 'work-save', 'work-version', 'scratch-open', 'scratch-load', 'scratch-save', 'scratch-asset', 'colab-open', 'colab-submit'].includes(action)) return json({ error: '알 수 없는 요청입니다.' }, 400);
+  if (!['today', 'doc', 'work-open', 'work-save', 'work-version', 'scratch-open', 'scratch-load', 'scratch-save', 'scratch-asset', 'colab-open', 'colab-submit', 'aia-open', 'aia-submit', 'aia-file'].includes(action)) return json({ error: '알 수 없는 요청입니다.' }, 400);
   try { await verifyStudent(idToken, studentDocId, env); } catch (e) { return json({ error: e.message, relogin: true }, 403); }
   try {
     const db = await openDb(env, 'lesson');
@@ -248,6 +297,7 @@ async function handle(request, env) {
     if (action === 'doc') return await actionDoc(db, student, lessonId);
     if (action.startsWith('scratch-')) return await actionScratch(db, student, studentDocId, body);
     if (action.startsWith('colab-')) return await actionColab(db, student, studentDocId, body);
+    if (action.startsWith('aia-')) return await actionAia(db, student, studentDocId, body);
     return await actionWork(db, student, studentDocId, body);
   } catch (e) {
     console.error('lesson:', action, e);

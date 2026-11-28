@@ -5,7 +5,8 @@
 // 그래서 저장할 때마다 쌓이는 건 project.json(보통 수 KB)뿐이다. 서버가 MD5를 직접 확인해 남의 파일을 덮어쓰지 못한다.
 import { md5 } from '../public/kaka/md5.js';
 
-export const ASSET_RE = /^[a-f0-9]{32}\.(svg|png|jpg|jpeg|bmp|gif|wav|mp3)$/;
+// 스크래치 그림·소리, 그리고 앱 인벤터 .aia 파일도 같은 저장소(내용 MD5 이름, 같은 파일은 한 번만)
+export const ASSET_RE = /^[a-f0-9]{32}\.(svg|png|jpg|jpeg|bmp|gif|wav|mp3|aia)$/;
 export const MAX_JSON = 900 * 1024;          // Firestore 문서 하나 1MiB 안
 export const MAX_ASSET = 10 * 1024 * 1024;   // 그림·소리 하나 10MB 까지
 const PART = 600 * 1024;                     // 조각 하나(base64 로 800KB)
