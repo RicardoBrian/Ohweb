@@ -58,8 +58,8 @@ const lesson = { id: lessonId, ...lSnap.data() };
 const course = { id: lesson.courseId, ...(await getDoc(doc(db, 'courses', lesson.courseId))).data() };
 const no = orderLessons(course, await loadLessons(course.id)).find(l => l.id === lessonId)?.no;
 const d = lesson.docId ? fsDecode((await getDoc(doc(db, 'docs', lesson.docId))).data() || {}) : {};
-const tools = (d.blocks || []).filter(b => b.type === 'tool' && ['python', 'scratch', 'colab', 'appinventor'].includes(b.data?.tool));
-const TOOL_KO = { python: '파이썬', scratch: '스크래치', colab: '코랩', appinventor: '앱 인벤터' };
+const tools = (d.blocks || []).filter(b => b.type === 'tool' && ['python', 'scratch', 'colab', 'appinventor', 'quiz'].includes(b.data?.tool));
+const TOOL_KO = { python: '파이썬', scratch: '스크래치', colab: '코랩', appinventor: '앱 인벤터', quiz: '확인 문제' };
 const kind = () => tools.find(t => t.id === blockId)?.data.tool;
 
 // 듣는 반 학생(번호순)
@@ -109,13 +109,23 @@ const viewKey = () => `${blockId}|${sel}`;
 function row(id, no, name) {
   const w = works[id], fresh = w && Date.now() - Date.parse(w.updatedAt) < 5 * 60000;
   return `<li><button data-stu="${esc(id)}" aria-current="${sel === id}"><span class="no">${esc(no)}</span><span>${esc(name || '')}</span>
-    <span class="meta ${w ? (fresh ? 'fresh' : '') : 'none'}">${w ? `${w.tool === 'scratch' ? `블록 ${w.blocks || 0}개` : w.tool === 'colab' ? '제출함' : w.tool === 'appinventor' ? `컴포넌트 ${w.stats?.components || 0} · 센서 ${w.stats?.sensors?.length || 0}` : `${lines(w.code)}줄`} · ${when(w.updatedAt)}` : '아직 없음'}</span></button></li>`;
+    <span class="meta ${w ? (fresh ? 'fresh' : '') : 'none'}">${w ? `${w.tool === 'scratch' ? `블록 ${w.blocks || 0}개` : w.tool === 'quiz' ? `${w.right || 0}/${w.total || 0} 맞음` : w.tool === 'colab' ? '제출함' : w.tool === 'appinventor' ? `컴포넌트 ${w.stats?.components || 0} · 센서 ${w.stats?.sensors?.length || 0}` : `${lines(w.code)}줄`} · ${when(w.updatedAt)}` : '아직 없음'}</span></button></li>`;
 }
 function viewHtml() {
   if (!sel) return `<p class="k-hint">왼쪽에서 학생을 고르면 코드가 보입니다. 학생이 저장하면 바로 바뀝니다.</p>`;
   const w = works[sel], s = stu.find(x => x.id === sel);
   const title = s ? `${stuNo(s)} ${s.name || ''}` : '확인용 계정';
-  if (!w) return `<h2 class="t-title">${esc(title)}</h2>${kind() === 'appinventor' ? aiCodeHtml() : ''}<p class="k-hint">아직 ${kind() === 'colab' ? '제출한 노트북이' : kind() === 'appinventor' ? '제출한 앱이' : kind() === 'scratch' ? '저장한 작품이' : '저장한 코드가'} 없습니다.</p>`;
+  if (!w) return `<h2 class="t-title">${esc(title)}</h2>${kind() === 'appinventor' ? aiCodeHtml() : ''}<p class="k-hint">아직 ${kind() === 'quiz' ? '푼 문제가' : kind() === 'colab' ? '제출한 노트북이' : kind() === 'appinventor' ? '제출한 앱이' : kind() === 'scratch' ? '저장한 작품이' : '저장한 코드가'} 없습니다.</p>`;
+  if (w.tool === 'quiz') {
+    const qs = tools.find(t => t.id === blockId)?.data.questions || [], a = w.answers || {};
+    const txt = h => { const d = document.createElement('div'); d.innerHTML = h || ''; return d.textContent; };
+    const show = (q, v) => q.type === 'mc' ? `${Number(v) + 1}. ${txt(q.options?.[v])}` : String(v ?? '');
+    return `<h2 class="t-title">${esc(title)}</h2>
+    <p class="sum" style="margin:0">${w.right || 0}/${qs.length} 맞음 · 처음에 맞힌 것 ${qs.filter(q => a[q.id]?.firstCorrect).length}개 · 마지막 ${esc(when(w.updatedAt))}</p>
+    <ol class="qz-view" style="margin:0;padding-left:1.4em;display:grid;gap:var(--space-4)">${qs.map(q => { const x = a[q.id]; return `<li><div style="font-weight:500">${esc(txt(q.q))}</div>
+      ${x ? `<div class="k-hint" style="margin:2px 0 0;color:${x.correct ? 'var(--accent-ink)' : 'var(--danger)'}">${x.correct ? '맞음' : '틀림'} · ${esc(show(q, x.value))} · ${x.tries || 1}번 시도${x.firstCorrect ? '' : ' (처음엔 틀림)'}</div>` : '<div class="k-hint" style="margin:2px 0 0">안 풀었음</div>'}
+      <div class="k-hint" style="margin:0">정답: ${esc(q.type === 'mc' ? show(q, q.answer) : String(q.answer || ''))}</div></li>`; }).join('')}</ol>`;
+  }
   if (w.tool === 'appinventor') return `<h2 class="t-title">${esc(title)}</h2><p class="sum" style="margin:0" id="vsum"></p>${aiCodeHtml()}
     <div><span class="k-label">제출 기록</span><div class="hist" id="hist"><span class="k-hint">불러오는 중…</span></div></div>
     <p class="k-hint" id="astate" style="margin:0">불러오는 중…</p>

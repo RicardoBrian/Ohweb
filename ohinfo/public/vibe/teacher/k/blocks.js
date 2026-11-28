@@ -5,6 +5,8 @@ import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1128';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 // 입력칸 값 변경은 DOM이 안 바뀌어 편집기가 모른다 → 직접 알려야 자동 저장된다.
+const escT = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const unesc = s => { const t = document.createElement('textarea'); t.innerHTML = String(s ?? '').replace(/<[^>]+>/g, ''); return t.value; };
 const watch = (tool, root) => { const f = () => tool.block?.dispatchChange(); root.addEventListener('input', f); root.addEventListener('change', f); return root; };
 const editable = (cls, html, placeholder) => {
   const e = el('div', cls, html || '');
@@ -81,7 +83,7 @@ export class Tool {
   static get toolbox() { return { title: '도구', icon: icon('tool') }; }
   static get isReadOnlySupported() { return true; }
   static get enableLineBreaks() { return true; }
-  constructor({ data, block, config }) { this.block = block; this.course = config?.course || null; this.data = { tool: data.tool || 'scratch', title: data.title || '', desc: data.desc || '', starter: data.starter || '', starterId: data.starterId || '', starterName: data.starterName || '', boards: data.boards || {}, labs: data.labs || {} }; }
+  constructor({ data, block, config }) { this.block = block; this.course = config?.course || null; this.data = { tool: data.tool || 'scratch', title: data.title || '', desc: data.desc || '', starter: data.starter || '', starterId: data.starterId || '', starterName: data.starterName || '', boards: data.boards || {}, labs: data.labs || {}, questions: (data.questions || []).map(q => ({ ...q, options: [...(q.options || [])] })) }; }
   render() {
     const w = el('div', 'kb-tool k-tool');
     const head = el('div', 'k-tool__head');
@@ -140,22 +142,58 @@ export class Tool {
         bd.append(lab, s2);
       }
     };
+    // 확인 문제(연습): 객관식(보기 + 정답 하나)·단답형(정답 여러 개는 | 로). 해설은 학생이 [확인]한 뒤에 보인다.
+    //   글은 HTML 로 저장(번역이 HTML 로 오므로) — 칸에는 글자로 보이게 풀어 둔다.
+    const qz = el('div', 'kb-quiz'); qz.style.cssText = 'display:grid;gap:var(--space-4)';
+    ['keydown', 'paste', 'keyup'].forEach(ev => qz.addEventListener(ev, e => e.stopPropagation())); // Editor.js 가 Enter·붙여넣기를 가로채지 않게
+    const qs = this.data.questions;
+    const newId = () => Math.random().toString(36).slice(2, 8);
+    const inp = (v, ph, fn) => { const i = el('input', 'k-input'); i.value = v ?? ''; i.placeholder = ph; i.addEventListener('input', () => fn(i.value)); return i; };
+    const small = (text, fn, tip) => { const b = el('button', 'k-btn k-btn--sm'); b.type = 'button'; b.textContent = text; b.style.justifySelf = 'start'; b.style.flex = 'none'; if (tip) b.title = tip; b.addEventListener('click', () => { fn(); paintQz(); this.block?.dispatchChange(); }); return b; };
+    const paintQz = () => {
+      qz.replaceChildren();
+      qs.forEach((q, i) => {
+        const box = el('div', 'kb-q'); box.style.cssText = 'display:grid;gap:6px;padding-top:var(--space-3);border-top:1px solid var(--line)';
+        const top = el('div'); top.style.cssText = 'display:flex;flex-wrap:nowrap;gap:6px;align-items:center';
+        const ty = el('select', 'k-input'); ty.style.width = 'auto';
+        ty.innerHTML = `<option value="mc"${q.type === 'mc' ? ' selected' : ''}>객관식</option><option value="sa"${q.type === 'sa' ? ' selected' : ''}>단답형</option>`;
+        ty.addEventListener('change', () => { q.type = ty.value; if (q.type === 'mc' && !q.options.length) q.options = ['', '']; q.answer = q.type === 'mc' ? 0 : ''; paintQz(); });
+        top.append(el('strong', '', `${i + 1}번`), ty, small('빼기', () => qs.splice(i, 1)), ...(i ? [small('위로', () => qs.splice(i - 1, 0, ...qs.splice(i, 1)))] : []));
+        box.append(top, inp(unesc(q.q), '문제', v => { q.q = escT(v); }));
+        if (q.type === 'mc') {
+          q.options.forEach((o, oi) => {
+            const r = el('div'); r.style.cssText = 'display:flex;flex-wrap:nowrap;gap:6px;align-items:center';
+            const rad = el('input'); rad.type = 'radio'; rad.name = `kb-ans-${this.block?.id || ''}-${q.id}`; rad.checked = Number(q.answer) === oi; rad.title = '정답';
+            rad.addEventListener('change', () => { q.answer = oi; });
+            const oin = inp(unesc(o), `보기 ${oi + 1}`, v => { q.options[oi] = escT(v); }); oin.style.cssText = 'flex:1;min-width:0;width:auto';
+            r.append(rad, oin, ...(q.options.length > 2 ? [small('×', () => { q.options.splice(oi, 1); if (Number(q.answer) >= q.options.length) q.answer = 0; }, '보기 빼기')] : []));
+            box.append(r);
+          });
+          if (q.options.length < 6) box.append(small('+ 보기', () => q.options.push('')));
+        } else box.append(inp(q.answer, '정답 (여러 개 받으려면 | 로: 서울|서울시)', v => { q.answer = v; }));
+        box.append(inp(unesc(q.explain), '해설(선택) — 학생이 확인한 뒤에 보임', v => { q.explain = escT(v); }));
+        qz.append(box);
+      });
+      qz.append(small('+ 문제', () => qs.push({ id: newId(), type: 'mc', q: '', options: ['', '', '', ''], answer: 0, explain: '' })));
+    };
+    paintQz();
     const hint = el('p', 'k-hint'); hint.style.margin = '0';
     const sync = () => {
       const py = sel.value === 'python', sc = sel.value === 'scratch', bo = sel.value === 'board', pk = !!PICK[sel.value];
       // .row·grid 의 display 가 hidden 속성을 이기므로 style 로 숨긴다
-      starter.hidden = !py; sb.style.display = sc ? '' : 'none'; bd.style.display = pk ? 'grid' : 'none';
+      starter.hidden = !py; sb.style.display = sc ? '' : 'none'; bd.style.display = pk ? 'grid' : 'none'; qz.style.display = sel.value === 'quiz' ? 'grid' : 'none';
       if (pk) paintPick(sel.value).catch(e => { bd.textContent = `${PICK[sel.value].what} 목록을 불러오지 못했습니다: ${e.message}`; });
       hint.innerHTML = py ? '학생은 차시 화면에서 [열기] → 코드를 쓰고 실행합니다. 학생 계정에 자동 저장됩니다.'
         : sc ? '학생은 [열기] → 사이트 안 스크래치에서 만들고, 학생 계정에 자동 저장됩니다.'
         : bo ? '학생은 [열기] → 우리 반 게시판(ohdlet)으로 바로 갑니다.'
         : sel.value === 'ailab' ? '학생은 [열기] → AI 실험실의 우리 반 수업으로 바로 갑니다. 수업·모둠은 관리자 화면 AI 실험실에서 만듭니다.'
+        : sel.value === 'quiz' ? '학생은 차시 화면에서 바로 풀고 [확인]하면 맞았는지·정답·해설이 나옵니다(연습, 다시 풀기 됨). 정답은 학생 화면에 미리 가지 않습니다. 결과는 학생 작업에서 봅니다.'
         : sel.value === 'appinventor' ? '학생은 [열기] → MIT 앱 인벤터에서 만든 앱을 .aia 로 내보내 올리면, 사이트 안 실행기에서 바로 실행해 보고 제출합니다. 핸드폰 테스트를 대신합니다.'
         : sel.value === 'colab' ? '학생은 [열기] → 새 노트북 열기로 자기 구글 계정에 노트북을 만들고, 공유 링크를 붙여 넣어 제출합니다. 선생님 노트북은 필요 없습니다.'
         : '이 도구 연결은 다음 단계에서 붙입니다.';
     };
     sel.addEventListener('change', sync); sync();
-    w.append(head, title, this.desc, starter, sb, file, bd, hint);
+    w.append(head, title, this.desc, starter, sb, file, bd, qz, hint);
     Object.assign(this, { sel, title, starter });
     return watch(this, w);
   }
@@ -163,7 +201,10 @@ export class Tool {
     const py = this.sel.value === 'python', sc = this.sel.value === 'scratch', bo = this.sel.value === 'board';
     return { tool: this.sel.value, title: this.title.value.trim(), desc: this.desc.innerHTML, ...(py ? { starter: this.starter.value } : {}),
       ...(PICK[this.sel.value] ? { [PICK[this.sel.value].field]: { ...(this.data[PICK[this.sel.value].field] || {}) } } : {}),
-      ...(sc && this.data.starterId ? { starterId: this.data.starterId, starterName: this.data.starterName } : {}) };
+      ...(sc && this.data.starterId ? { starterId: this.data.starterId, starterName: this.data.starterName } : {}),
+      ...(this.sel.value === 'quiz' ? { questions: this.data.questions.filter(q => q.q.trim()).map(q => q.type === 'mc'
+        ? { id: q.id, type: 'mc', q: q.q, options: q.options.map(o => o.trim()).filter(Boolean), answer: Number(q.answer) || 0, explain: q.explain || '' }
+        : { id: q.id, type: 'sa', q: q.q, answer: String(q.answer || '').trim(), explain: q.explain || '' }) } : {}) };
   }
 }
 
