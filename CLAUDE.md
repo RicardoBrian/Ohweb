@@ -48,6 +48,7 @@
 | 배포 확인 | `tools/dev/wait-deploy.sh 주소 찾을글자 [초]` (기본 150초, .html 주소도 됨) |
 | 배포 후 실제 사이트 점검(kaká) | `npm run smoke:kaka` |
 | 규칙 배포 | `tools/dev/deploy-rules.sh` (`--check` 는 비교만) |
+| 맥 AI 채점 워커 갱신(tools/ai-grading 고친 뒤) | `tools/dev/update-worker.sh` |
 
 - **화면 확인 스크린샷은 비싸다.** 바뀐 부분만 잘라서(clip), deviceScaleFactor 1 로 찍는다. 전체 화면·2배 해상도는 사용자에게 보여 줄 때만.
 - 테스트·빌드 출력은 `grep`/`tail` 로 결과 줄만 본다. 큰 파일은 필요한 줄만 읽는다(`grep -n` → `sed -n`).

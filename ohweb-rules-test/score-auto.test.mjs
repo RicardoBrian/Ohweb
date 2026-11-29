@@ -118,3 +118,21 @@ test('앱 인벤터 .aia: 놓은 센서와 블록에서 쓰는 센서', async ()
   assert.equal(autoCrit(SENSOR, 'app-sensor', { app: { sensors: ['Clock'], usedSensors: [] } }).suggest, 2); // 놓기만 → 6점
   assert.equal(autoCrit(SENSOR, 'app-sensor', { app: { sensors: [], usedSensors: [] } }).suggest, 3);
 });
+
+test('스크래치 ⓐ 함수 안 반복 · ⓑ 반복 안 돌기에 나누기', () => {
+  const blocks = {
+    d: { opcode: 'procedures_definition', parent: null, next: 'r', topLevel: true },
+    r: { opcode: 'control_repeat', parent: 'd', next: null, inputs: { SUBSTACK: [2, 'm'] } },
+    m: { opcode: 'motion_movesteps', parent: 'r', next: 't' },
+    t: { opcode: 'motion_turnright', parent: 'm', next: null, inputs: { DEGREES: [3, 'v', [4, '15']] } },
+    v: { opcode: 'operator_divide', parent: 't', inputs: { NUM1: [1, [4, '360']], NUM2: [3, [12, '변의 개수', 'x'], [4, '']] } },
+  };
+  const s = scratchStats({ targets: [{ isStage: false, blocks }] });
+  assert.equal(s.procLoop, true); assert.equal(s.turnDivide, true);
+  const C = { label: '중첩 제어 구조', levels: [{ score: 10, desc: 'ⓐ, ⓑ 모두 했다' }, { score: 8, desc: 'ⓐ, ⓑ 중 하나만 했다' }, { score: 6, desc: '반복하기는 썼지만 ⓐ, ⓑ 모두 하지 못했다' }, { score: 4, desc: '반복하기를 쓰지 않았다' }] };
+  assert.equal(ruleOf(C, ['work']), 'sc-ab');
+  assert.equal(autoCrit(C, 'sc-ab', { scratch: s }).suggest, 0);
+  assert.equal(autoCrit(C, 'sc-ab', { scratch: { ...s, turnDivide: false } }).suggest, 1);
+  assert.equal(autoCrit(C, 'sc-ab', { scratch: { ...s, procLoop: false, turnDivide: false } }).suggest, 2);
+  assert.equal(autoCrit(C, 'sc-ab', { scratch: { ...s, procLoop: false, turnDivide: false, loops: 0 } }).suggest, 3);
+});

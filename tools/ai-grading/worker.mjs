@@ -20,6 +20,7 @@ import { mkdirSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { getDoc, queryEq, commitUpdates, commitRaw, toValue, DOCS_ROOT } from '../exam-grading/firestore.mjs';
+import { processScoreQueued } from './score-job.mjs';
 
 const cmd = () => process.env.AI_GRADER_CMD || 'claude';
 const MODEL = process.env.AI_GRADER_MODEL || '';
@@ -47,11 +48,12 @@ const SCHEMA = JSON.stringify({
 });
 
 // claude -p 한 번 — 결과는 { items:[…] , model }
-export function runGrader(prompt) {
+// opt = { system, schema } — 평가(수행 수준) 채점이 다른 지시·형식을 쓴다(score-job.mjs)
+export function runGrader(prompt, opt = {}) {
   return new Promise((resolve, reject) => {
     mkdirSync(WORKDIR, { recursive: true });
     const args = ['-p', '--output-format', 'json', '--tools', '', '--no-session-persistence', '--setting-sources', '',
-      '--system-prompt', SYSTEM, '--json-schema', SCHEMA, ...(MODEL ? ['--model', MODEL] : [])];
+      '--system-prompt', opt.system || SYSTEM, '--json-schema', opt.schema || SCHEMA, ...(MODEL ? ['--model', MODEL] : [])];
     const ch = spawn(cmd(), args, { cwd: WORKDIR, env: process.env });
     let out = '', err = '';
     const timer = setTimeout(() => { ch.kill('SIGKILL'); reject(new Error('채점 응답 시간 초과(5분)')); }, 300000);
@@ -206,7 +208,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const once = process.argv.includes('--once');
   log(`AI 채점 워커 시작 (${cmd()}${MODEL ? ' ' + MODEL : ''}, ${once ? '한 번' : POLL_MS + 'ms 마다'})`);
   for (;;) {
-    try { await heartbeat(); await processQueued(); }
+    try { await heartbeat(); await processQueued(); await processScoreQueued(); }
     catch (e) { log('오류', e.message); }
     if (once) break;
     await new Promise(r => setTimeout(r, POLL_MS));

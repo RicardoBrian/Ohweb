@@ -53,7 +53,7 @@ export function scratchStats(json) {
   const p = typeof json === 'string' ? JSON.parse(json) : json;
   const targets = Array.isArray(p?.targets) ? p.targets : [];
   const vars = new Map(), ops = new Set();
-  let loops = 0, ifs = 0, nested = 0, blocks = 0;
+  let loops = 0, ifs = 0, nested = 0, blocks = 0, procLoop = false, turnDivide = false;
   for (const t of targets) {
     const bs = t.blocks || {};
     for (const [bid, b] of Object.entries(bs)) {
@@ -66,6 +66,9 @@ export function scratchStats(json) {
       if (b.opcode.startsWith('operator_')) ops.add(b.opcode.slice(9));
       if (LOOPS.has(b.opcode)) loops++;
       if (IFS.has(b.opcode)) ifs++;
+      // 도형펜슬 같은 과제: ⓐ 함수(정의하기) 안의 반복, ⓑ 반복 안 돌기 블록의 각도에 나누기(360 ÷ 변의 개수)
+      if (LOOPS.has(b.opcode) && topOf(bs, bid)?.opcode === 'procedures_definition') procLoop = true;
+      if (/^motion_turn(right|left)$/.test(b.opcode) && inLoop(bs, bid) && hasOp(bs, b.inputs?.DEGREES, 'operator_divide')) turnDivide = true;
       if (CTRL.has(b.opcode)) {
         // 위로 올라가며 나를 감싼(C자 안에 든) 반복·조건이 있는지: 부모의 next 가 나면 이어 붙은 것, 아니면 안에 든 것
         let c = b, cid = bid, guard = 0;
@@ -78,7 +81,20 @@ export function scratchStats(json) {
       }
     }
   }
-  return { sprites: targets.filter(t => !t.isStage).length, blocks, variables: [...vars.values()], operators: [...ops], loops, ifs, nested };
+  return { sprites: targets.filter(t => !t.isStage).length, blocks, variables: [...vars.values()], operators: [...ops], loops, ifs, nested, procLoop, turnDivide };
+}
+// 스크립트 맨 위 블록
+function topOf(bs, id) { let b = bs[id], g = 0; while (b?.parent && bs[b.parent] && g++ < 500) b = bs[b.parent]; return b; }
+// 반복 블록의 C자 안에 들었는가(이어 붙은 것 말고)
+function inLoop(bs, id) {
+  let cid = id, b = bs[id], g = 0;
+  while (b?.parent && g++ < 500) { const par = bs[b.parent]; if (!par) return false; if (par.next !== cid && LOOPS.has(par.opcode)) return true; cid = b.parent; b = par; }
+  return false;
+}
+// 입력 칸 안(아래로)에 그 블록이 있는가
+function hasOp(bs, input, opcode, g = 0) {
+  if (!Array.isArray(input) || g > 50) return false;
+  return input.slice(1).some(x => typeof x === 'string' && bs[x] && (bs[x].opcode === opcode || Object.values(bs[x].inputs || {}).some(i => hasOp(bs, i, opcode, g + 1))));
 }
 
 // ── 앱 인벤터 .aia(zip) 읽기: 화면(.scm)에 놓인 센서와 블록(.bky)에서 쓰는 센서 ──
@@ -132,7 +148,7 @@ export function ruleOf(criterion, srcTypes) {
   if (has('work')) {
     if (/센서/.test(label)) return 'app-sensor';
     if (/개발.*요소|앱.*요소/.test(label)) return 'app-parts';
-    if (/중첩/.test(label)) return 'sc-nest';
+    if (/중첩/.test(label)) return /ⓐ/.test(lv) ? 'sc-ab' : 'sc-nest';
     if (/변수/.test(label)) return 'sc-var';
     if (/연산/.test(label)) return 'sc-op';
     if (/반복|조건|선택/.test(label)) return 'sc-ctrl';
@@ -225,6 +241,15 @@ export function autoCrit(criterion, rule, data) {
   if (rule === 'sc-var') return one('변수', s.variables.length, s.variables.join(', '));
   if (rule === 'sc-op') return one('연산자(가지)', s.operators.length, s.operators.map(o => OP_KO[o] || o).join(' '));
   if (rule === 'sc-sprite') return one('스프라이트', s.sprites, '');
+  if (rule === 'sc-ab') {
+    // 수준(점수 높은 순): ⓐⓑ 모두 / 하나만 / 반복은 썼지만 둘 다 못함 / 반복을 안 씀
+    const order = levels.map((l, i) => i).sort((a, b) => levels[b].score - levels[a].score), k = (s.procLoop ? 1 : 0) + (s.turnDivide ? 1 : 0);
+    return r([
+      { item: 'ⓐ 함수 안에 반복', pass: s.procLoop, note: '' },
+      { item: 'ⓑ 반복 안 돌기에 나누기', pass: s.turnDivide, note: '360 ÷ 변의 개수인지는 작품에서 확인' },
+      { item: `반복 ${s.loops}`, pass: s.loops > 0, note: '' },
+    ], order[k === 2 ? 0 : k === 1 ? 1 : s.loops ? 2 : 3] ?? null);
+  }
   if (rule === 'sc-nest') return one('중첩', s.nested, `반복 ${s.loops} · 조건 ${s.ifs} — 반복·조건 안에 든 반복·조건 수`);
   // 반복과 조건: 둘 다 있어야 통과
   return r([

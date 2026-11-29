@@ -80,6 +80,33 @@ await W.processQueued();
 const e = (await read('exams/EX1')).aiJob;
 ok(e.status === 'error' && e.message, `claude 실패 → error ("${e.message.slice(0, 40)}")`);
 
+// 평가(시험 점수 확인): 설문 글로 요소마다 수행 수준 제안 → score_ai (점수는 안 건드림)
+process.env.AI_GRADER_CMD = path.join(here, 'ai-grading-stub.mjs');
+const SJ = await import('../tools/ai-grading/score-job.mjs');
+await env.withSecurityRulesDisabled(async c => {
+  const db = c.firestore();
+  const lv = [{ score: 5, desc: '불편을 줄인다' }, { score: 3, desc: '작동만 한다' }, { score: 1, desc: '못 만들었다' }];
+  await setDoc(doc(db, 'score_assessments/SA1'), { title: '내 앱', subject: '앱', maxScore: 10, criteria: [{ label: '센서', max: 5, levels: lv }, { label: '실생활 문제', max: 5, levels: lv }],
+    sources: [{ type: 'form', formId: 'F1', label: '결과보고서' }, { type: 'work', lessonId: 'L', blockId: 'B' }],
+    aiJob: { status: 'queued', crit: [1], sids: ['T1', 'T2', 'T3', 'T4', 'T5'] } });
+  const ans = v => [{ question: '2. 해결하는 실생활 문제', type: 'long', answer: v }, { question: '사진', type: 'file', answer: [{ name: 'a.png' }] }];
+  await setDoc(doc(db, 'student_form_responses/R1'), { formId: 'F1', respondentId: 'T1', respondentName: '김학생', submittedAt: new Date(), answers: ans('물 마시기를 잊는 친구에게 상자 알림') });
+  await setDoc(doc(db, 'student_form_responses/R2'), { formId: 'F1', respondentId: 'T2', respondentName: '박학생', submittedAt: new Date(), answers: ans('잘 모름') });
+  await setDoc(doc(db, 'student_form_responses/R4'), { formId: 'F1', respondentId: 'T4', respondentName: '최학생', submittedAt: new Date(), answers: ans('상자 정리 앱') });
+  await setDoc(doc(db, 'score_results/SA1_T4'), { assessmentId: 'SA1', studentId: 'T4', status: 'normal', score: 5, items: [{ score: null }, { score: 5, reason: '선생님' }] });
+  await setDoc(doc(db, 'score_results/SA1_T5'), { assessmentId: 'SA1', studentId: 'T5', status: 'missing', score: 2 });
+});
+const sj = await SJ.processScoreQueued();
+const sa = await read('score_assessments/SA1');
+ok(sj.length === 1 && sa.aiJob.status === 'done' && sa.aiJob.progress.total === 3, `평가 작업: 점수 있는 요소·미제출 학생 빼고 3명 (${sa.aiJob.message})`);
+const sg = (await read('score_ai/SA1')).sugs;
+ok(sg.T1['1'].level === 0 && sg.T1['1'].model === 'stub-model' && sg.T1['1'].reason && !sg.T1['0'], '글로 수준 제안(요청한 요소만)');
+ok(sg.T3['1'].level === 2 && sg.T3['1'].model === 'rule', '글이 없으면 AI 없이 가장 낮은 수준');
+ok(!sg.T4 && !sg.T5, '이미 점수 있는 요소·미제출 학생은 건너뜀');
+ok((await read('score_results/SA1_T4')).items[1].score === 5, '점수는 그대로');
+const sp = readFileSync(logFile, 'utf8').split('=====').filter(x => /## 평가: 내 앱/.test(x)).join('');
+ok(sp && !/김학생|박학생|최학생|T1|T2/.test(sp) && /level 0: 5점 — 불편을 줄인다/.test(sp) && /결과보고서/.test(sp) && !/a\.png/.test(sp), '평가 프롬프트: 이름·학번·파일 없이 수준 설명과 글 답');
+
 await W.heartbeat();
 const hb = await read('appSettings/aiGradingWorker');
 ok(hb.lastSeen && hb.host, '연결 표시(appSettings/aiGradingWorker.lastSeen)');

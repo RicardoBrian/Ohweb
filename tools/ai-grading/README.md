@@ -3,7 +3,7 @@
 관리자 화면 → 시험 → 결과 조회 → **문항별 채점** → 🤖 AI 채점 제안 에서 요청하면, 이 맥이 `claude -p` 로
 단답형·서술형 답에 점수·사유를 **제안**한다. 선생님이 [적용]해야 점수(임시 저장)가 되고, [공개]해야 학생이 본다.
 
-- 설치(로그인하면 자동 시작): `bash tools/ai-grading/install.sh` · 제거: `... install.sh remove`
+- 설치·갱신(로그인하면 자동 시작): `tools/dev/update-worker.sh` — 전용 사본 `~/code/Ohweb-worker`(origin/main)를 최신으로 맞추고 거기서 띄운다. 사용자 작업 폴더의 커밋 안 한 내용과 상관없이 늘 main 코드가 돈다. 워커를 고쳐 합친 뒤 꼭 실행. 제거: `bash tools/ai-grading/install.sh remove`
 - 로그: `~/Library/Logs/kakainfo-ai-grading.log`
 - 한 번만 돌리기: `node tools/ai-grading/worker.mjs --once`
 - 필요: `firebase login`(운영 DB 접속, `tools/exam-grading/firestore.mjs`), `claude` 로그인
@@ -25,3 +25,16 @@
 - 관리자 화면: 위쪽 [🤖 시험 전체 AI 채점] → 끝나면 [AI 제안 검토]에 시험 전체 제안이 문항별로 모임(확인 필요 먼저, 한 번에 적용).
 - 환경변수: `AI_GRADER_MODEL`(기본 claude 기본 모델), `AI_GRADER_BATCH`(한 번에 보낼 답 수, 12), `AI_GRADER_PARALLEL`(동시에 보낼 묶음 수, 3), `AI_GRADER_POLL_MS`(15000).
 - 테스트: `ohweb-rules-test` 에서 `npm run test:ai-grading`(에뮬레이터 + 가짜 claude).
+
+## 평가(시험 점수 확인) 수준 제안 — `score-job.mjs`
+관리자 시험 점수 확인 → 평가 → **[AI 제안]**(설문 출처가 있고 수준이 있는 평가). 이 반 학생들의 설문 글 답을 읽고 요소마다 수행 수준 하나를 제안한다.
+
+| 어디 | 무엇 |
+|---|---|
+| `score_assessments/{평가}.aiJob` | 요청·진행 `{status: queued→running→done/error, crit:[요소 번호], sids:[학생ID], redo, progress, message}` |
+| `score_ai/{평가}.sugs[학생ID][요소]` | 제안 `{level(수준 번호), reason, flag, flagReason, model, at}` — 선생님만 읽음. 점수(score_results)는 안 건드림 |
+
+- 보내는 것: 평가 이름, 고른 요소의 수행 수준 설명, 출처 설문(`sources type:'form'`, `qs` 있으면 그 문항만)의 글 답(문항 제목 포함, 원문). **이름·학번·사진·파일은 안 보냄**(A1, A2…).
+- 건너뛰는 것: 미제출 등 상태가 있는 학생, 그 요소에 점수가 있거나 제안이 이미 있는 학생("다시" 체크 시 다시).
+- 글이 없거나 의미 없는 답뿐이면 AI 없이 가장 낮은 수준(model `rule`). 글만으로 못 보는 요소(앱 동작 등)는 `flag`(확인 필요) — 화면에서 주황 점선, [빈 칸에 제안 넣기]에서 빠짐.
+- 환경변수: `AI_SCORE_BATCH`(한 번에 보낼 학생 수, 4), `AI_GRADER_PARALLEL` 같이 씀.

@@ -453,6 +453,7 @@ service cloud.firestore {
     // 제출물 목록(결과 문서의 files)은 위 규칙대로 선생님만 쓴다 — Apps Script(score-drive.gs)가
     // 학생 토큰으로 결과 문서를 읽어 이 목록에 있는 파일만 보내 준다.
     match /score_notes/{aid} { allow read, write: if isAdmin(); }
+    match /score_ai/{aid}    { allow read, write: if isAdmin(); } // 평가 AI 수준 제안(맥 워커가 씀) — 학생 화면에 안 나감
 
     // ── 자리 배치(ohweb seats.html) ── 교실 모양·저장한 배치. 학생 쪽에서 볼 일이 없어 관리자만.
     match /seat_rooms/{id} { allow read, write: if isAdmin(); }
