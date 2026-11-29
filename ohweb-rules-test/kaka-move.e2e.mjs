@@ -188,9 +188,20 @@ try {
   ok('영어: 제목·칸·버튼', (await page.textContent('h1')) === 'My profile' && (await page.textContent('#pwform')).includes('Current password') && (await page.textContent('#change')) === 'Change' && (await page.textContent('.k-page__eyebrow')).includes('Grade 1, Class 2, No. 3'));
   // kaká 메뉴·아바타에서 들어가기
   await page.goto('http://localhost:8099/k/'); await page.waitForSelector('main h1');
-  ok('kaká 번호 아바타 → 내 정보', (await page.getAttribute('.k-avatar', 'href')) === '/k/me.html');
   await page.click('#lang-btn');
-  ok('kaká 언어 메뉴: 옛 첫 화면 대신 내 정보', await page.evaluate(() => !!document.querySelector('[data-go="/k/me.html"]') && !document.querySelector('[data-go="/home.html?stay"]') && document.querySelector('[data-go="/k/me.html"]').textContent === 'My profile'));
+  ok('kaká 언어 메뉴: 언어만(게시판·질문·내 정보·로그아웃 없음)', await page.evaluate(() => { const m = document.querySelector('.lang .k-menu'); return m.querySelectorAll('[data-lang]').length === 4 && m.querySelectorAll('button').length === 4; }));
+  await page.click('#lang-btn');
+  await page.click('.k-header .k-avatar');
+  ok('kaká 프로필(학번) → 내 정보·로그아웃', await page.evaluate(() => [...document.querySelectorAll('.um-menu button')].map(b => b.textContent).join('|') === 'My info|Log out'));
+  await page.click('.um-menu [data-um-go="me"]'); await page.waitForURL('**/k/me.html');
+  ok('[내 정보] → /k/me.html', true);
+  const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'students/StuA'), { photoUrl: PNG }, { merge: true }); });
+  await page.evaluate(P => { const k = 'ohinfo_student'; const s = JSON.parse(localStorage.getItem(k)); s.photoUrl = P; localStorage.setItem(k, JSON.stringify(s)); }, PNG);
+  await page.goto('http://localhost:8099/k/'); await page.waitForSelector('main h1');
+  ok('사진이 있으면 학번 대신 프로필 사진', await page.evaluate(() => !!document.querySelector('.k-header .k-avatar.has-photo img')));
+  if (SHOT) await page.screenshot({ path: path.join(SHOT, 'student-header.png'), fullPage: false });
+  await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'students/StuA'), { photoUrl: '' }, { merge: true }); });
   await ctx.close();
 
   // 옛 첫 화면의 마이페이지 메뉴 → 새 화면
@@ -291,8 +302,14 @@ try {
   await page.goto('http://localhost:8099/qna.html');
   await page.waitForURL('**/k/qna.html'); await page.waitForSelector('.log .m');
   ok('옛 qna.html → /k/qna.html, 영어', (await page.textContent('h1')) === 'Ask your teacher' && (await page.textContent('.m__who')) === 'Teacher');
-  await page.goto('http://localhost:8099/k/'); await page.waitForSelector('main h1'); await page.click('#lang-btn');
-  ok('kaká 메뉴 질문하기 → /k/qna.html', await page.evaluate(() => document.querySelector('[data-go="/k/qna.html"]')?.textContent === 'Ask a question'));
+  await page.goto('http://localhost:8099/k/'); await page.waitForSelector('main h1');
+  await page.click('.qna-fab'); await page.waitForSelector('.qna-pop iframe');
+  const qf = page.frameLocator('.qna-pop iframe');
+  await qf.locator('.log .m').first().waitFor();
+  ok('오른쪽 아래 질문 단추 → 작은 창에 질문 대화(창 안 머리글 없음, 단추 안 겹침)', await qf.locator('.k-header').isHidden() && (await qf.locator('.m__who').first().textContent()) === 'Teacher'
+    && await page.evaluate(() => document.querySelectorAll('.qna-fab').length === 1) && await qf.locator('.qna-fab').count() === 0);
+  await page.click('.qna-pop [data-qna-close]');
+  ok('질문 창 닫기', await page.locator('.qna-pop').count() === 0);
   await ctx.close();
   // 밤: 보낼 수 없음
   ctx = await newCtx(A, null, NIGHT()); page = await ctx.newPage(); watch(page);
