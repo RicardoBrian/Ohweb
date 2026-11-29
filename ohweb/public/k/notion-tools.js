@@ -10,7 +10,7 @@ export const toolData = (tool, title, desc = '') => ({ tool, title, desc, starte
 
 const RULES = [
   { tool: 'appinventor', re: /href="https?:\/\/ai2\.kakainfo\.com[^"]*"/, title: '앱 실행해 보기·제출' },
-  { tool: 'colab', re: /href="https?:\/\/colab\.research\.google\.com[^"]*"/, title: '코랩 노트북' },
+  { tool: 'colab', re: /href="https?:\/\/colab\.research\.google\.com[^"]*"/, title: 'Colab 노트북' },
   { tool: 'scratch', re: /href="https?:\/\/scratch\.mit\.edu(\/|\/projects\/editor\/?)?(\?[^"]*)?"/, title: '스크래치에서 만들기' },
 ];
 const FORM_RE = /https?:\/\/(?:www\.)?kakainfo\.com\/formfill(?:\.html)?\?id=([\w-]+)/g;
