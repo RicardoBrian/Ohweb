@@ -5,11 +5,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
 <script>/* 학교·학생·앱 공개 = kaká 관리, 정보 게시판·AI 실험실 = kaká 화면(PLATFORM-DESIGN 8.19) */ if (/^#(schools|students|apps)$/.test(location.hash)) location.replace('k/manage.html' + location.hash); else if (location.hash === '#paddlet') location.replace('k/boards.html'); else if (location.hash === '#ailab') location.replace('k/ailab.html');</script>
-  <title>kakainfo 관리자</title>
+  <title>시험 관리 · kaká</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
   <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="https://kakainfo.com/kaka/kaka.css?v=1128">
   <script src="admin-auth.js"></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -399,8 +400,9 @@
 
   </style>
   <link rel="stylesheet" href="admin-sky.css">
+  <link rel="stylesheet" href="admin-kaka.css">
 </head>
-<body class="ui-sky">
+<body class="ui-sky kaka">
 
 <div id="loadingOverlay"><div class="spinner"></div></div>
 <div class="toast" id="toast"></div>
@@ -476,16 +478,11 @@
   </defs>
 </svg>
 
-<!-- 네비 -->
-<nav class="nav">
-  <a class="nav-brand" href="admin.html"><img src="logo.png" alt="kakainfo"><span class="nav-brand-sub">관리자</span></a>
-  <div class="nav-right">
-    <button class="waffle-btn" id="waffleBtn" title="메뉴" onclick="openAppModal()">
-      <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><rect x="0" y="0" width="5" height="5" rx="1.2" fill="currentColor"/><rect x="6.5" y="0" width="5" height="5" rx="1.2" fill="currentColor"/><rect x="13" y="0" width="5" height="5" rx="1.2" fill="currentColor"/><rect x="0" y="6.5" width="5" height="5" rx="1.2" fill="currentColor"/><rect x="6.5" y="6.5" width="5" height="5" rx="1.2" fill="currentColor"/><rect x="13" y="6.5" width="5" height="5" rx="1.2" fill="currentColor"/><rect x="0" y="13" width="5" height="5" rx="1.2" fill="currentColor"/><rect x="6.5" y="13" width="5" height="5" rx="1.2" fill="currentColor"/><rect x="13" y="13" width="5" height="5" rx="1.2" fill="currentColor"/></svg>
-    </button>
-    <button class="dark-toggle" id="darkToggleBtn" title="다크모드"></button>
-  </div>
-</nav>
+<!-- kaká 머리글(k/k.js header('tools') 와 같은 모양). 옛 .nav·와플·왼쪽 메뉴(admin-nav.js)는 이제 없다 — 남은 구역은 시험뿐(PLATFORM-DESIGN 8.19) -->
+<header class="k-header"><a class="k-logo" href="k/index.html" aria-label="kaká 오늘" id="kLogo">kaká</a>
+  <nav class="k-nav"><a href="k/index.html">오늘</a><a href="k/qna.html">질문</a><a href="k/tools.html" aria-current="page">도구</a><a href="k/manage.html">관리</a></nav>
+  <div class="k-header__end"><span class="k-avatar" aria-label="견본 선생님">오</span></div></header>
+<script type="module">import('https://kakainfo.com/kaka/logo.js?v=1128').then(m => { document.getElementById('kLogo').innerHTML = m.LOGO_SVG; }).catch(() => {});</script>
 
 
 <!-- 메뉴 모달 (와플) -->
@@ -549,7 +546,7 @@
   </div>
 
   <!-- 학생 관리 섹션 -->
-  <div class="section active" id="section-students">
+  <div class="section" id="section-students">
     <div class="section-header">
       <h1>학생 명단</h1>
     </div>
@@ -730,13 +727,13 @@
   </div>
 
   <!-- 시험 관리 섹션 -->
-  <div class="section" id="section-exam">
+  <div class="section active" id="section-exam">
     <div class="section-header">
       <h1>시험 관리</h1>
     </div>
 
     <!-- 시험 탭 -->
-    <div style="display:flex;gap:8px;margin-bottom:20px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none;">
+    <div class="ex-tabs" style="display:flex;gap:8px;margin-bottom:20px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none;">
       <button class="btn accent sm" id="examSubTab-list" onclick="showExamTab('list')" style="white-space:nowrap;flex-shrink:0;">시험 목록</button>
       <button class="btn ghost sm" id="examSubTab-questions" onclick="showExamTab('questions')" style="white-space:nowrap;flex-shrink:0;">문제 관리</button>
       <button class="btn ghost sm" id="examSubTab-assign" onclick="showExamTab('assign')" style="white-space:nowrap;flex-shrink:0;">배정 관리</button>
@@ -1120,7 +1117,7 @@
     currentSection = name;
     // 탭 제목도 "지금 화면 — OHweb"으로(다른 관리 페이지와 같은 규칙)
     const h = sec && sec.querySelector('.section-header h1');
-    document.title = h ? `${h.textContent.trim()} — kakainfo 관리자` : 'kakainfo 관리자';
+    document.title = h ? `${h.textContent.trim()} · kaká` : 'kaká';
     // firebase 데이터 로딩 훅 (모듈에서 등록, 없으면 그냥 무시)
     if (typeof window.onSectionShow === 'function') window.onSectionShow(name);
   }
@@ -1139,7 +1136,6 @@
   }
 </script>
 
-<script src="admin-nav.js"></script>
 <script src="admin-rows.js"></script>
 <script src="admin-groups.js"></script>
 <script type="module" src="admin-ailab.js?v=20261110b"></script>
@@ -1247,7 +1243,7 @@
 
   // ── 다크모드 초기화 / 토글 ──
   if (localStorage.getItem('dark') === '1') document.body.classList.add('dark');
-  document.getElementById('darkToggleBtn').addEventListener('click', () => {
+  document.getElementById('darkToggleBtn')?.addEventListener('click', () => {   // kaká 머리글에는 없음
     document.body.classList.toggle('dark');
     localStorage.setItem('dark', document.body.classList.contains('dark') ? '1' : '0');
   });

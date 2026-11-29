@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
   <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="student-sky.css">
+  <link rel="stylesheet" href="/kaka/kaka.css?v=1128">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     body { background: var(--bg); line-height: 1.6; }
@@ -313,8 +314,9 @@
     .kb-key.space { min-width: 200px; }
     .kb-key.shift-active { background: rgba(42,92,230,0.25); border-color: rgba(42,92,230,0.45); }
   </style>
+  <link rel="stylesheet" href="exam-kaka.css?v=1129">
 </head>
-<body class="ui-sky">
+<body class="ui-sky kaka">
 
 <svg width="0" height="0" style="position:absolute;">
   <defs>
@@ -338,7 +340,8 @@
 
 <nav class="nav">
   <div class="nav-left">
-    <a class="nav-brand" onclick="goHome()"><img src="logo.png" alt="kakainfo"><span class="nav-brand-title" id="navBrandTitle">시험</span></a>
+    <a class="nav-brand" onclick="goHome()"><span class="k-logo" id="kLogo"><img src="logo.png" alt="kakainfo"></span><span class="nav-brand-title" id="navBrandTitle">시험</span></a>
+    <script type="module">/* kaká 글자 로고(견본 사이트처럼 없으면 옛 그림 그대로) */ import('/kaka/logo.js?v=1128').then(m => { document.getElementById('kLogo').innerHTML = m.LOGO_SVG; }).catch(() => {});</script>
   </div>
   <div class="nav-right" id="navRight">
     <div class="lang-globe" id="langGlobe">
