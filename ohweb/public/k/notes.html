@@ -86,7 +86,8 @@ async function create() {
   location.href = `lesson.html?note=${id}`;
 }
 
-// 노션 페이지 하나 → 설명글. 문서 ID = 노션 페이지 ID 로 정해서 다시 돌려도 같은 문서(이미 있으면 목록에서 빠져 있다).
+// 노션 페이지 하나 → 설명글. 문서 ID = nn-{노션 주소}: 다시 돌려도 같은 문서(이미 있으면 목록에서 빠져 있다).
+// 노션 페이지 ID 로 하지 않는 것은 주소 둘이 같은 페이지를 가리키는 일이 있어서(firstwebapp·신길고연수) — 주소마다 설명글 하나.
 async function migrateOne(p, step) {
   const d = await readNotion(p.pageId || p.url, step);
   const blocks = withIds(d.blocks || []);
@@ -95,7 +96,7 @@ async function migrateOne(p, step) {
   const title = p.title || d.title || p.slug;
   let slug = noteSlug(p.slug) || 'note';
   while (notes.some(n => n.slug === slug)) slug += '-2';
-  const id = 'nn-' + String(p.pageId || p.slug).replace(/[^A-Za-z0-9]/g, '').slice(0, 40);
+  const id = 'nn-' + p.slug.replace(/[/\s]/g, '-').slice(0, 80);
   let locked = !!p.locked;
   if (locked) {
     const sec = await getDoc(doc(db, 'notion_secrets', p.slug)).catch(() => null);
