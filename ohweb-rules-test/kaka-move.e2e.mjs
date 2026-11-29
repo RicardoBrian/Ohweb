@@ -4,6 +4,7 @@
 // 4) 설문지: 학생 k/forms.html(만들기·결과·응답 지우기·마감) · 응답 k/form.html(필수·쪽 넘기기·고치기·익명·영어·마감) · 선생님 admin k/forms.html · 옛 formlab·formfill·forms.html → 새 화면
 // 5) 관리: admin k/manage.html(학생: 명단 맞춤·잠금 풀기·고치기·더하기·CSV·지우기 / 학교 / 앱 공개) · 옛 admin.html#students → 새 화면
 // 6) 정보 게시판·AI 실험실: admin k/boards.html(묶음·켜고 끄기·만들기 여러 반·고치기·복사·학생 글 번역·지우기) · k/ailab.html(옛 admin-ailab.js에 kaká 모양) · 옛 admin.html#paddlet·#ailab → 새 화면
+// 7) 점수: 학생 k/score.html(공개된 것만·항목·감점·메모·이의신청·영어) · 옛 score.html → 새 화면 · 선생님 score.html은 모양만 kaká(동작은 test:score)
 // 2) 질문하기: 학생 k/qna.html(보내기·첨부·밤 잠금·선생님 답 읽음) · 선생님 admin k/qna.html(목록·새 질문·답장·알림 끄기·?student=) · 옛 qna.html·messages.html → 새 화면
 import { chromium } from 'playwright-core';
 import { readFileSync } from 'node:fs';
@@ -290,7 +291,7 @@ try {
   {
     const tctx = await newCtx(A); const tp = await tctx.newPage(); watch(tp);
     await tp.goto('http://localhost:8098/k/tools.html'); await tp.waitForSelector('.tools a');
-    ok('도구: 머리글 [도구], 타이머·공지 메모·자리 배치', (await tp.$$eval('.tools b', e => e.map(x => x.textContent))).join() === '타이머,공지 메모,자리 배치,정보 게시판,AI 실험실,설문지' && await tp.evaluate(() => document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '도구'));
+    ok('도구: 머리글 [도구], 타이머·공지 메모·자리 배치', (await tp.$$eval('.tools b', e => e.map(x => x.textContent))).join() === '타이머,공지 메모,자리 배치,정보 게시판,AI 실험실,시험 점수 확인,설문지' && await tp.evaluate(() => document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '도구'));
     await tp.goto('http://localhost:8098/timer.html'); await tp.waitForURL('**/k/timer.html'); await tp.waitForSelector('.presets');
     ok('옛 timer.html → k/timer.html', true);
     await tp.fill('#title', '문제 풀기');
@@ -530,6 +531,37 @@ try {
     ok('모둠 탭: 수업 고르기', !!(await bp.$('#aiPane select[data-ai="pickAs"] optgroup[label="개 고양이 · S중"]')));
     if (SHOT) await bp.screenshot({ path: path.join(SHOT, 'ailab-admin.png'), fullPage: true });
     await bctx.close();
+  }
+  // ── 내 점수(학생)·시험 점수 확인(선생님 모양) ──
+  {
+    const fsGet = async p => { let d; await env.withSecurityRulesDisabled(async c => { const s = await getDoc(doc(c.firestore(), p)); d = s.exists() ? s.data() : null; }); return d; };
+    await env.withSecurityRulesDisabled(async c => {
+      const db = c.firestore();
+      await setDoc(doc(db, 'score_results/AS1_StuA'), { assessmentId: 'AS1', studentId: 'StuA', classKey: 'S중__g1__c2', published: true, title: '1차 수행평가', subject: '정보', term: '2026-2', score: 18, maxScore: 20, status: 'normal',
+        items: [{ label: '설계', score: 8, max: 10, reason: '순서도 빠짐' }, { label: '완성', score: 10, max: 10, reason: '' }], deductions: [{ code: 'A1', label: '분량 미달' }], memo: '잘했어요', note: '선생님만', publishedAt: Timestamp.fromMillis(Date.now() - 60000) });
+      await setDoc(doc(db, 'score_results/AS2_StuA'), { assessmentId: 'AS2', studentId: 'StuA', published: false, title: '비공개 평가', score: 1, maxScore: 10 });
+    });
+    const sctx = await newCtx(A); const sp = await sctx.newPage(); watch(sp);
+    await sp.goto('http://localhost:8099/score.html'); await sp.waitForURL('**/k/score.html'); await sp.waitForSelector('.list a');
+    ok('옛 score.html → k/score.html, 공개된 것만', (await sp.$$('.list a')).length === 1 && (await sp.textContent('.list')).includes('18 / 20'));
+    await sp.click('.list a'); await sp.waitForSelector('#main .big');
+    const t = await sp.innerText('#main');
+    ok('자세히: 항목·사유·감점·메모(비고는 안 보임)', /순서도 빠짐/.test(t) && /분량 미달/.test(t) && /잘했어요/.test(t) && !/선생님만/.test(t));
+    await sp.fill('#dt', '설계 점수 확인 부탁'); await sp.click('#ds');
+    ok('이의신청 → dispute', await until(async () => (await fsGet('score_results/AS1_StuA'))?.dispute?.text === '설계 점수 확인 부탁') && /보냈어요/.test(await sp.textContent('#dm')));
+    ok('보낸 뒤: 접수됨 칩·다시 보내기', (await sp.textContent('.k-chip--warn'))?.includes('접수됨') && (await sp.textContent('#ds')) === '다시 보내기');
+    await sp.click('#back'); await sp.waitForSelector('.list a');
+    ok('← 목록으로', (await sp.textContent('#back')).includes('수업으로'));
+    if (SHOT) await sp.screenshot({ path: path.join(SHOT, 'score-student.png'), fullPage: true });
+    await sctx.close();
+    const ectx = await newCtx(A, 'en'); const ep = await ectx.newPage(); watch(ep);
+    await ep.goto('http://localhost:8099/k/score.html'); await ep.waitForSelector('.list a');
+    ok('영어', (await ep.textContent('h1')) === 'My scores' && (await ep.textContent('.list')).includes('Request a review'));
+    await ectx.close();
+    const tctx = await newCtx(A); const tp2 = await tctx.newPage(); watch(tp2);
+    await tp2.goto('http://localhost:8098/score.html'); await tp2.waitForSelector('#assessList');
+    ok('선생님 시험 점수 확인: kaká 머리글 [도구](옛 메뉴 없음)', await tp2.evaluate(() => document.body.classList.contains('kaka') && document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '도구' && !document.querySelector('nav.nav')));
+    await tctx.close();
   }
   ok('화면 오류 없음(전체)', !errors.length, errors.join(' | '));
 } catch (e) { fails++; console.log('❌ 실패: ' + e.message); }

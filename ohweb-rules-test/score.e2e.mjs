@@ -45,7 +45,7 @@ export const auth = getAuth(app); connectAuthEmulator(auth, 'http://127.0.0.1:90
 ${signIn ? `if (!auth.currentUser) await signInWithEmailAndPassword(auth, '${ADMIN_EMAIL}', 'adminpw1');` : ''}`;
 const serve = (root, port, signIn) => http.createServer((req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-  if (p === '/') p = '/index.html';
+  if (p.endsWith('/')) p += 'index.html';   // / 와 /k/(로그인 뒤 kaká)
   if (p === '/firebase-config.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(conf(signIn)); }
   try { const body = readFileSync(path.join(root, p)); res.writeHead(200, { 'content-type': p.endsWith('.js') ? 'text/javascript' : p.endsWith('.css') ? 'text/css' : 'text/html; charset=utf-8' }); res.end(body); }
   catch { res.writeHead(404); res.end(); }
@@ -202,23 +202,22 @@ try {
   await S.selectOption('#loginNumber', '3');
   await S.fill('#loginPw', 'pass99');
   await S.evaluate(() => window.doLogin());
-  await S.waitForURL(/home\.html/, { timeout: 15000 });
-  await S.waitForSelector('#appGrid a[href="score.html"]', { timeout: 10000 });
-  ok(true, '학생: 홈에 수행평가 타일(반별 앱 설정)');
-  await S.click('#appGrid a[href="score.html"]');
-  await S.waitForSelector('#list .item', { timeout: 10000 });
-  const listText = await S.innerText('#list');
+  await S.waitForURL(/\/k\//, { timeout: 15000 });
+  await S.goto('http://localhost:8099/score.html');   // 옛 주소 → kaká 내 점수(메뉴 항목은 test:kaka-move)
+  await S.waitForURL(/\/k\/score\.html/);
+  ok(true, '학생: 옛 score.html → k/score.html');
+  await S.waitForSelector('.list a', { timeout: 10000 });
+  const listText = await S.innerText('.list');
   await shot(S, '2-student-list');
   ok(/1차 수행평가/.test(listText) && /18/.test(listText) && /\/ 20/.test(listText), '학생: 목록에 공개된 내 점수 18/20');
-  await S.click('#list .item');
-  await S.waitForSelector('#detail .d-score');
-  const det = await S.innerText('#detail');
+  await S.click('.list a');
+  await S.waitForSelector('#main .big');
+  const det = await S.innerText('#main');
   ok(/분량 미달/.test(det) && /<b>기한<\/b> 초과/.test(det), '학생: 감점사유 문구가 그대로 보임');
-  ok((await S.innerHTML('#detail')).includes('&lt;img src=x'), '학생: 메모의 HTML 은 실행되지 않고 글자로 보임');
-  await S.click('#dispOpen');
-  await S.fill('#dispText', 'A2 기한 초과가 아닌 것 같아요');
-  await S.click('#dispSend');
-  await S.waitForFunction(() => /보냈어요/.test(document.getElementById('dispMsg')?.innerText || ''), null, { timeout: 10000 });
+  ok((await S.innerHTML('#main')).includes('&lt;img src=x'), '학생: 메모의 HTML 은 실행되지 않고 글자로 보임');
+  await S.fill('#dt', 'A2 기한 초과가 아닌 것 같아요');
+  await S.click('#ds');
+  await S.waitForFunction(() => /보냈어요/.test(document.getElementById('dm')?.innerText || ''), null, { timeout: 10000 });
   const disp = await read(async db => (await getDoc(doc(db, 'score_results', `${aid}_StuA`))).data().dispute);
   await shot(S, '3-student-detail');
   ok(disp && disp.text === 'A2 기한 초과가 아닌 것 같아요' && disp.checked === false, '학생: 이의신청 저장');
@@ -235,8 +234,8 @@ try {
 
   // 학생 화면에도 반영
   await S.reload();
-  await S.waitForSelector('#detail .d-score', { timeout: 10000 });
-  ok(/선생님 확인함/.test(await S.innerText('#detail')), '학생: 이의신청이 "선생님 확인함"으로 바뀜');
+  await S.waitForSelector('#main .big', { timeout: 10000 });
+  ok(/선생님 확인함/.test(await S.innerText('#main')), '학생: 이의신청이 "선생님 확인함"으로 바뀜');
 
   // ── 2차: 채점 시트(상세 탭) 그대로 올리기 + 제출물 연결 ──
   await T.goto('http://localhost:8098/score.html');
@@ -294,21 +293,22 @@ try {
 
   // 학생: 항목별 점수 + 내 제출물
   await S.goto('http://localhost:8099/score.html');
-  await S.waitForSelector('#list .item', { timeout: 10000 });
-  await S.click('#list .item:has-text("2차 수행평가")');
-  await S.waitForSelector('#detail .crit');
-  const det2 = await S.innerText('#detail');
+  await S.waitForURL(/\/k\/score\.html/);
+  await S.waitForSelector('.list a', { timeout: 10000 });
+  await S.click('.list a:has-text("2차 수행평가")');
+  await S.waitForSelector('#main .row .n');
+  const det2 = await S.innerText('#main');
   ok(/항목별 점수/.test(det2) && /프로그램 완성/.test(det2) && /함수 호출 인자 오류/.test(det2) && /29/.test(det2), '학생: 항목별 점수·사유가 보임');
   ok(!/후하게/.test(det2), '학생: 비고(선생님 메모)는 안 보임');
-  await S.waitForFunction(() => document.querySelectorAll('#detail img.file-img').length === 2, null, { timeout: 10000 });
+  await S.waitForFunction(() => document.querySelectorAll('#main .file img').length === 2, null, { timeout: 10000 });
   ok(true, '학생: 내 제출물 그림 2장이 보임');
-  ok((await S.$$('#detail a[download]')).length === 0, '학생: 내려받기 버튼 없음');
-  await S.click('#detail img.file-img');
+  ok((await S.$$('#main a[download]')).length === 0, '학생: 내려받기 버튼 없음');
+  await S.click('#main .file img');
   await S.waitForSelector('.sv-back .sv-body img', { timeout: 5000 });
   ok(/김학생\.png/.test(await S.innerText('.sv-title')), '학생: 그림을 누르면 그 자리에서 팝업으로 크게 보임');
   await S.keyboard.press('Escape');
   await S.waitForSelector('.sv-back', { state: 'detached', timeout: 5000 });
-  ok(/시험 점수 확인/.test(await S.innerText('#navTitle')), '학생: 화면 제목이 "시험 점수 확인"');
+  ok(/시험 점수 확인/.test(await S.title()), '학생: 화면 제목이 "시험 점수 확인"');
   await shot(S, '4-student-items-files');
   await shot(T, '5-teacher-items');
   // 다른 학생 파일은 못 받는다(진짜 규칙이 판단)
@@ -367,11 +367,11 @@ try {
   ok(e2.score === 17 && e2.items[0].reason === '' && /출력 형식/.test(e2.items[1].reason), '교사: 다시 가져오기 반영(선생님 피드백은 사유로)');
   await T.click('#dClasses [data-pub="S중__g1__c2"]');
   await T.waitForSelector('#dClasses [data-pub="S중__g1__c2"].on');
-  await S.goto('http://localhost:8099/score.html');
-  await S.waitForSelector('#list .item', { timeout: 10000 });
-  await S.click('#list .item:has-text("정보 기말고사")');
-  await S.waitForSelector('#detail .crit');
-  ok(/테스트 1\/2 통과/.test(await S.innerText('#detail')) && (await S.$$('#detail a[href="exam.html"]')).length === 1, '학생: 시험에서 온 평가 — 문항별 점수·사유, 시험 화면 링크');
+  await S.goto('http://localhost:8099/k/score.html');
+  await S.waitForSelector('.list a', { timeout: 10000 });
+  await S.click('.list a:has-text("정보 기말고사")');
+  await S.waitForSelector('#main .row .n');
+  ok(/테스트 1\/2 통과/.test(await S.innerText('#main')) && (await S.$$('#main a[href="/exam.html"]')).length === 1, '학생: 시험에서 온 평가 — 문항별 점수·사유, 시험 화면 링크');
 
   // 학기 성적: 같은 학기·과목 평가 셋(30+30+40)을 합쳐 등급
   await env.withSecurityRulesDisabled(async c => {
