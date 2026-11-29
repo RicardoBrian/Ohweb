@@ -28,6 +28,7 @@
     "test:notion-redirect": "node notion-redirect.test.mjs",
     "test:kaka-present": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node kaka-present.e2e.mjs\"",
     "test:kaka-ailab": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node kaka-ailab.e2e.mjs\"",
+    "test:kaka-move": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node kaka-move.e2e.mjs\"",
     "test:kaka-all": "bash ./kaka-all.sh"
   },
   "devDependencies": {
