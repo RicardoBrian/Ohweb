@@ -373,6 +373,7 @@
     <div class="login-card">
       <h1 style="display:flex;align-items:center;gap:7px;justify-content:center;"><svg width="19" height="19" style="color:var(--sub);"><use href="#ic-clipboard"/></svg><span id="ui-title0">시험 목록</span></h1>
       <div class="info-box" id="sessionInfo"></div>
+      <div id="lockBanner" class="hidden" style="margin:14px 0 0;padding:10px 12px;border-radius:10px;background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.35);font-size:0.84rem;line-height:1.5;"></div>
       <div id="examListArea" style="margin:14px 0;"></div>
       <div style="margin-top:16px;text-align:center;">
         <button class="btn ghost" onclick="goHome()" id="ui-back-btn" style="font-size:0.82rem;">← 홈으로</button>
@@ -406,7 +407,7 @@
       <div class="result-score" id="resultScore">0</div>
       <div class="result-total" id="resultTotal"></div>
       <div id="resultDetails" class="result-items"></div>
-      <button class="btn accent" style="margin-top:28px;" onclick="goHome()">홈으로</button>
+      <button class="btn accent" style="margin-top:28px;" onclick="goHome()" id="resultHomeBtn">홈으로</button>
     </div>
   </div>
 </div>
@@ -662,7 +663,41 @@ const UI = {
 
 // ── 유틸 ──
 function showLoading(v) { document.getElementById('loadingOverlay').style.display = v ? 'flex' : 'none'; }
-function goHome() { window.location.href = 'home.html'; }
+// 시험 시간(§8.32): 끝나는 시각까지는 홈 대신 시험 목록으로 돌아간다.
+// 다른 학생 화면은 exam-lock.js가 여기로 되돌려 보낸다.
+let examLock = null;
+const lockOn = () => !!examLock && examLock.endAt > Date.now();
+function goHome() {
+  if (!lockOn()) { window.location.href = 'home.html'; return; }
+  if (!document.getElementById('step2').classList.contains('hidden')) return; // 푸는 중
+  document.getElementById('step3').classList.add('hidden');
+  document.getElementById('step0').classList.remove('hidden');
+  loadMyExams();
+}
+const LOCK_TXT = {
+  ko: t => `<b>시험 시간입니다 · ${t}까지</b><br>끝날 때까지 다른 화면은 열리지 않습니다. 제출했으면 조용히 기다려 주세요.`,
+  zh: t => `<b>考试时间 · 到 ${t}</b><br>结束前不能打开其他页面。提交后请安静等待。`,
+  ru: t => `<b>Время теста · до ${t}</b><br>До конца другие страницы не открываются. После сдачи подождите тихо.`,
+  en: t => `<b>Exam time · until ${t}</b><br>Other pages stay closed until then. If you have submitted, please wait quietly.`,
+};
+function renderLock() {
+  const el = document.getElementById('lockBanner'); if (!el) return;
+  const on = lockOn();
+  el.classList.toggle('hidden', !on);
+  const back = document.getElementById('ui-back-btn'); if (back) back.classList.toggle('hidden', on);
+  const rb = document.getElementById('resultHomeBtn');
+  if (rb) rb.textContent = on ? (UI[currentLang].examList || '시험 목록') : (UI[currentLang].back || '홈으로').replace(/^←\s*/, '');
+  if (!on) return;
+  const d = new Date(examLock.endAt);
+  const t = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  el.innerHTML = (LOCK_TXT[currentLang] || LOCK_TXT.ko)(t);
+}
+async function refreshLock(fresh) {
+  try { const { currentLock } = await import('/exam-lock.js'); examLock = await currentLock({ fresh }); } catch { examLock = null; }
+  renderLock();
+}
+refreshLock(false);
+setInterval(() => refreshLock(true), 60 * 1000);
 function toggleDark() { document.body.classList.toggle('dark'); localStorage.setItem('dark', document.body.classList.contains('dark') ? '1' : '0'); }
 if (localStorage.getItem('dark') === '1') document.body.classList.add('dark');
 
@@ -719,6 +754,7 @@ function applyLangUI() {
   const mpN = document.getElementById('mpNewPw'); if (mpN) mpN.placeholder = t.mpNewPw;
   const mpN2 = document.getElementById('mpNewPw2'); if (mpN2) mpN2.placeholder = t.mpNewPw2;
   const mpSv = document.getElementById('mpSaveBtn'); if (mpSv) mpSv.innerText = t.mpSave;
+  renderLock();
   // re-render exam list with new language
   if (!document.getElementById('step0').classList.contains('hidden')) loadMyExams();
   // result score unit
