@@ -64,7 +64,7 @@ const isImg = n => /\.(jpe?g|png|gif|webp|bmp|heic|heif)$/i.test(String(n || '')
 function att(f) {
   const url = safeHttps(f?.url), id = driveId(url);
   if (!url) return `<span>${esc(f?.name || '파일')}</span>`;
-  if (isImg(f.name) && id) return `<img src="https://drive.google.com/thumbnail?id=${id}&sz=w400" data-big="https://drive.google.com/thumbnail?id=${id}&sz=w1600" alt="${esc(f.name)}" referrerpolicy="no-referrer">`;
+  if (isImg(f.name) && id) return `<img src="https://lh3.googleusercontent.com/d/${id}=w400" data-fid="${id}" data-big="https://lh3.googleusercontent.com/d/${id}=w1600" alt="${esc(f.name)}" referrerpolicy="no-referrer" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='https://drive.google.com/thumbnail?id='+this.dataset.fid+'&amp;sz=w400'}">`;
   return `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(f.name || '파일')} ↗</a>`;
 }
 
@@ -150,7 +150,7 @@ $('#list').addEventListener('click', e => { const b = e.target.closest('button[d
 $('#school').addEventListener('input', () => { fillFilters(); paintList(); });
 document.addEventListener('click', e => {
   const img = e.target.closest('.log img[data-big]'); if (!img) return;
-  const big = document.createElement('div'); big.className = 'big'; big.innerHTML = `<img src="${esc(img.dataset.big)}" alt="" referrerpolicy="no-referrer">`;
+  const big = document.createElement('div'); big.className = 'big'; big.innerHTML = `<img src="${esc(img.dataset.big)}" alt="" referrerpolicy="no-referrer" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='https://drive.google.com/thumbnail?id=${esc(img.dataset.fid)}&amp;sz=w1600'}">`;
   big.onclick = () => big.remove(); document.body.append(big);
 });
 addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelector('.big')?.remove(); });
