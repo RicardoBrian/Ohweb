@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>설문지 · kaká</title>
+<link rel="icon" href="https://kakainfo.com/kaka/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://kakainfo.com/kaka/kaka.css?v=1128">
+<link rel="stylesheet" href="k.css?v=1128">
+<style>
+  .lead { margin: 0; color: var(--ink-2); font: 400 15px/22px var(--font-sans); }
+  .filters { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: 0 0 var(--space-3); max-width: 760px; }
+  .filters .k-input { width: auto; min-width: 120px; }
+  .filters #q { width: 220px; }
+  .views { margin: 0 0 var(--space-4); max-width: 760px; }
+  .grp { margin: 0 0 var(--space-5); max-width: 760px; }
+  .grp > h2 { font: 600 16px/24px var(--font-sans); margin: 0 0 var(--space-1); display: flex; gap: var(--space-2); align-items: baseline; }
+  .grp > h2 span { font: 400 13px/18px var(--font-sans); color: var(--ink-3); }
+  .forms { list-style: none; margin: 0; padding: 0; }
+  .forms > li { border-bottom: 1px solid var(--line); }
+  .row { display: flex; flex-wrap: wrap; gap: 2px var(--space-2); align-items: center; padding: var(--space-2) 0; }
+  .row__t { font: 600 15px/22px var(--font-sans); overflow-wrap: anywhere; }
+  .row__m { flex-basis: 100%; font: 400 13px/18px var(--font-sans); color: var(--ink-2); }
+  .acts { display: flex; gap: 2px; }
+  .panel { padding: var(--space-2) 0 var(--space-5) var(--space-4); }
+  .panel .fc-block { margin-top: var(--space-4); }
+  .none { color: var(--ink-3); font: 400 14px/22px var(--font-sans); }
+</style>
+</head>
+<body>
+<div class="sk-head" aria-hidden="true"><span class="sk" style="width:92px;height:22px"></span><span class="sk" style="width:96px;height:16px"></span></div>
+<script type="module">
+// 학생 설문지 보기(옛 forms.html). 학생이 kakainfo.com/k/forms.html 에서 만든 설문(student_forms)과 응답(student_form_responses)을
+// 반별·학생별·최근 순으로 본다 — 주소 복사·응답 보기·CSV·마감/다시 열기·지우기. 데이터 그대로(PLATFORM-DESIGN §8.19).
+import { $, esc, chip, header, toast, requireAdmin, nv, skel, db, collection, getDocs, doc, deleteDoc, updateDoc, query, where } from './k.js?v=1128';
+import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1135';
+import { SAFE_ID, ms, titleOf, fillUrl, summaryHtml, downloadCsv, CSS } from 'https://kakainfo.com/kaka/forms-core.js?v=1135';
+
+await requireAdmin();
+document.head.insertAdjacentHTML('beforeend', `<style>${CSS}</style>`);
+document.body.innerHTML = header('tools') + `<main class="k-page"><div class="k-page__head"><span class="k-page__eyebrow"><a href="tools.html" style="color:inherit">도구</a></span><h1 class="t-display">설문지</h1><p class="lead" id="lead"></p></div><div id="body">${skel(4)}</div></main>`;
+
+let forms = [], byForm = {}, stu = {}, open = null;
+let view = (() => { try { return localStorage.getItem('forms_view') || 'class'; } catch { return 'class'; } })(); // 옛 화면과 같은 칸
+const p2 = v => { const n = parseInt(nv(v), 10); return isNaN(n) ? nv(v) : String(n).padStart(2, '0'); };
+const ownerKey = f => f.ownerId ? 'id:' + f.ownerId : 'nm:' + ((f.ownerName || f.createdBy || '').trim() || '?');
+const owner = f => { const s = f.ownerId && stu[f.ownerId]; return s ? [s.schoolName, `${nv(s.grade)}${p2(s.class)}${p2(s.number)}`, s.name || f.ownerName].filter(Boolean).join(' ') : (f.ownerName || f.createdBy || '').trim() || '만든 사람 모름'; };
+const cls = f => { const s = f.ownerId && stu[f.ownerId]; if (!s) return { school: '', g: '', c: '', key: '|?|?', label: '학생 명단에 없는 사람' };
+  const g = nv(s.grade), c = nv(s.class), sc = s.schoolName || ''; return { school: sc, g, c, key: `${sc}|${g}|${c}`, label: `${sc} ${g}학년 ${c}반`.trim() }; };
+const when = ts => ms(ts) ? new Date(ms(ts)).toLocaleString('ko-KR', { year: '2-digit', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+const ib = (act, ic, tip) => `<button class="k-ibtn" data-act="${act}" data-tip="${esc(tip)}" aria-label="${esc(tip)}">${icon(ic)}</button>`;
+
+async function load() {
+  try {
+    const [fs, rs, ss] = await Promise.all([getDocs(collection(db, 'student_forms')), getDocs(collection(db, 'student_form_responses')), getDocs(collection(db, 'students'))]);
+    // 설문·응답은 학생(비로그인 포함)이 쓴 값 — ID 는 우리 코드가 만드는 모양만(옛 화면과 같음)
+    forms = fs.docs.filter(d => SAFE_ID.test(d.id)).map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ms(b.createdAt) - ms(a.createdAt));
+    byForm = {}; rs.docs.forEach(d => { const r = d.data(); if (r.formId) (byForm[r.formId] = byForm[r.formId] || []).push({ id: d.id, ...r }); });
+    Object.values(byForm).forEach(a => a.sort((x, y) => ms(y.submittedAt) - ms(x.submittedAt)));
+    stu = {}; ss.docs.forEach(d => { stu[d.id] = d.data(); });
+  } catch (e) { $('#body').innerHTML = `<p class="none">불러오지 못했습니다: ${esc(e.message)}</p>`; return; }
+  const schools = [...new Set(forms.map(f => cls(f).school).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
+  $('#body').innerHTML = `<div class="filters"><input class="k-input" id="q" type="search" placeholder="제목·만든 학생 찾기" aria-label="제목·만든 학생 찾기">
+      <select class="k-input" id="school" aria-label="학교" ${schools.length > 1 ? '' : 'hidden'}><option value="">학교 전체</option>${schools.map(s => `<option>${esc(s)}</option>`).join('')}</select>
+      <select class="k-input" id="cls" aria-label="반"></select>
+      <select class="k-input" id="st" aria-label="상태"><option value="">상태 전체</option><option value="open">응답 받는 중</option><option value="closed">마감</option></select>
+      <button class="k-ibtn" id="reload" data-tip="새로 불러오기" aria-label="새로 불러오기">${icon('history')}</button></div>
+    <div class="k-tabs views" role="tablist">${[['class', '반별'], ['owner', '학생별'], ['recent', '최근 순']].map(([k, n]) => `<button class="k-tab" role="tab" data-view="${k}" aria-selected="${view === k}">${n}</button>`).join('')}</div>
+    <div id="list"></div>`;
+  fillCls();
+  $('#body').addEventListener('input', e => { if (e.target.id === 'school') fillCls(); if (['q', 'school', 'cls', 'st'].includes(e.target.id)) paint(); });
+  $('#reload').onclick = () => { $('#body').innerHTML = skel(4); load(); };
+  paint();
+}
+function fillCls() {
+  const sc = $('#school').value, m = new Map();
+  forms.forEach(f => { const o = cls(f); if (o.g && (!sc || o.school === sc)) m.set(`${o.g}|${o.c}`, `${o.g}학년 ${o.c}반`); });
+  const keys = [...m.keys()].sort((a, b) => { const [ga, ca] = a.split('|').map(Number), [gb, cb] = b.split('|').map(Number); return ga - gb || ca - cb; });
+  const cur = $('#cls').value;
+  $('#cls').innerHTML = '<option value="">반 전체</option>' + keys.map(k => `<option value="${k}">${m.get(k)}</option>`).join('');
+  $('#cls').value = keys.includes(cur) ? cur : '';
+}
+function shown() {
+  const q = $('#q').value.trim().toLowerCase(), sc = $('#school').value, c = $('#cls').value, st = $('#st').value;
+  return forms.filter(f => { const o = cls(f);
+    return (!sc || o.school === sc) && (!c || `${o.g}|${o.c}` === c) && (!st || (f.status === 'closed' ? 'closed' : 'open') === st)
+      && (!q || titleOf(f).toLowerCase().includes(q) || owner(f).toLowerCase().includes(q)); });
+}
+const n = f => (byForm[f.id] || []).length;
+function item(f) {
+  const closed = f.status === 'closed';
+  return `<li data-id="${f.id}"><div class="row"><span class="row__t">${esc(titleOf(f) || '(제목 없음)')}</span>${closed ? chip('', '마감') : ''}
+    <span class="acts">${ib('copy', 'link', '응답 주소 복사')}${ib('show', 'eye', open === f.id ? '응답 닫기' : '응답 보기')}${ib('csv', 'download', 'CSV 내려받기')}${ib('status', closed ? 'unlock' : 'lock', closed ? '다시 열기' : '마감하기')}${ib('del', 'trash', '지우기')}</span>
+    <span class="row__m">응답 ${n(f)}개 · ${esc(owner(f))} · ${esc(when(f.createdAt))}</span></div>
+    ${open === f.id ? `<div class="panel">${n(f) ? summaryHtml(f, byForm[f.id], { none: '응답 없음', who: r => r.respondentName || '익명', more: k => `${k}개 더 — CSV 로 모두 보기`, limit: 8 }) : '<p class="none">아직 응답이 없습니다.</p>'}</div>` : ''}</li>`;
+}
+function paint() {
+  const list = shown(), total = forms.reduce((s, f) => s + n(f), 0);
+  $('#lead').textContent = forms.length ? `학생이 만든 설문 ${forms.length}개, 응답 ${total}개, 만든 학생 ${new Set(forms.map(ownerKey)).size}명` : '';
+  if (!list.length) { $('#list').innerHTML = `<p class="none">${forms.length ? '맞는 설문이 없습니다.' : '학생이 만든 설문이 아직 없습니다.'}</p>`; return; }
+  let groups;
+  if (view === 'recent') groups = [{ items: list }];
+  else {
+    const m = new Map();
+    list.forEach(f => { const k = view === 'class' ? cls(f).key : ownerKey(f); if (!m.has(k)) m.set(k, { f, items: [] }); m.get(k).items.push(f); });
+    groups = [...m.values()].map(g => ({ ...g, title: view === 'class' ? cls(g.f).label : owner(g.f),
+      sub: `${view === 'class' ? `학생 ${new Set(g.items.map(ownerKey)).size}명 · ` : ''}설문 ${g.items.length}개 · 응답 ${g.items.reduce((s, f) => s + n(f), 0)}개` }));
+    if (view === 'class') groups.sort((a, b) => { const x = cls(a.f), y = cls(b.f); return (x.school || '￿').localeCompare(y.school || '￿', 'ko') || (+x.g || 99) - (+y.g || 99) || (+x.c || 0) - (+y.c || 0); });
+  }
+  $('#list').innerHTML = groups.map(g => `<section class="grp">${g.title ? `<h2>${esc(g.title)}<span>${esc(g.sub)}</span></h2>` : ''}<ul class="forms">${g.items.map(item).join('')}</ul></section>`).join('');
+}
+document.addEventListener('click', async e => {
+  const v = e.target.closest('[data-view]');
+  if (v) { view = v.dataset.view; try { localStorage.setItem('forms_view', view); } catch {} document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-selected', b === v)); return paint(); }
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const f = forms.find(x => x.id === b.closest('li[data-id]')?.dataset.id); if (!f) return;
+  const a = b.dataset.act;
+  if (a === 'copy') { await navigator.clipboard?.writeText(fillUrl(f.id)).catch(() => {}); toast('응답 주소를 복사했습니다.'); }
+  else if (a === 'show') { open = open === f.id ? null : f.id; paint(); }
+  else if (a === 'csv') { if (!n(f)) return toast('응답이 없습니다.'); downloadCsv(f, byForm[f.id], { who: '응답자', when: '낸 시각', file: '응답', name: r => r.respondentName || '익명' }); }
+  else if (a === 'status') {
+    const next = f.status === 'closed' ? 'open' : 'closed';
+    try { await updateDoc(doc(db, 'student_forms', f.id), { status: next }); f.status = next; toast(next === 'closed' ? '마감했습니다.' : '다시 열었습니다.'); paint(); } catch (er) { toast('바꾸지 못했습니다: ' + er.message); }
+  } else if (a === 'del') {
+    if (!confirm(`"${titleOf(f) || '(제목 없음)'}" 설문을 지울까요?\n응답 ${n(f)}개도 함께 지워집니다.`)) return;
+    try {
+      const rs = await getDocs(query(collection(db, 'student_form_responses'), where('formId', '==', f.id)));
+      await Promise.all(rs.docs.map(d => deleteDoc(d.ref)));
+      await deleteDoc(doc(db, 'student_forms', f.id));
+      forms = forms.filter(x => x !== f); delete byForm[f.id]; if (open === f.id) open = null;
+      toast('지웠습니다.'); paint();
+    } catch (er) { toast('지우지 못했습니다: ' + er.message); }
+  }
+});
+load();
+</script>
+</body>
+</html>

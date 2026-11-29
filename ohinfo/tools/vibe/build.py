@@ -115,7 +115,7 @@ def build_student():
     files += [p.name for p in src.glob('ai-*.js')]
     copy_tree(src, VIBE / 'student', include=files, keep=['firebase-config.js'])
     # 실제 사이트는 옛 화면을 kaká(/k/)로 보내지만 견본에는 kaká가 없다 — 보내는 줄을 빼서 옛 화면 그대로 쓴다
-    for name in ('home.html', 'qna.html'):
+    for name in ('home.html', 'qna.html', 'formlab.html', 'formfill.html'):
         f = VIBE / 'student' / name
         h = f.read_text(encoding='utf-8')
         h = re.sub(r"<script>[^<]*location\.replace\('/k/[^<]*</script>", '', h)
