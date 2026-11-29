@@ -52,7 +52,8 @@
 <body>
 <div class="sk-head" aria-hidden="true"><span class="sk" style="width:92px;height:22px"></span><span class="sk" style="width:96px;height:16px"></span></div><main class="k-page" aria-busy="true" aria-label="불러오는 중"><div class="k-page__head"><span class="sk" style="width:150px;height:14px"></span><span class="sk" style="width:240px;height:30px;margin-top:6px"></span></div><div class="row" style="margin-bottom:28px;gap:20px"><span class="sk" style="width:44px;height:16px"></span><span class="sk" style="width:44px;height:16px"></span><span class="sk" style="width:44px;height:16px"></span></div><div style="max-width:720px"><span class="sk sk-line" style="width:70%;max-width:720px"></span><span class="sk sk-line" style="width:92%;max-width:720px"></span><span class="sk sk-line" style="width:85%;max-width:720px"></span><span class="sk sk-line" style="width:40%;max-width:720px"></span><span class="sk sk-line" style="width:0%;height:0;max-width:720px"></span><span class="sk sk-line" style="width:60%;max-width:720px"></span><span class="sk sk-line" style="width:88%;max-width:720px"></span><span class="sk sk-line" style="width:76%;max-width:720px"></span></div></main>
 <script type="module">
-import { $, esc, chip, header, toast, dialog, requireAdmin, loadLessons, orderLessons, courseLabel, db, doc, getDoc, getDocs, addDoc, updateDoc, collection, serverTimestamp } from './k.js?v=1128';
+import { $, esc, chip, header, toast, dialog, requireAdmin, loadLessons, orderLessons, courseLabel, translateName, db, doc, getDoc, getDocs, addDoc, setDoc, updateDoc, deleteDoc, collection, query, where, serverTimestamp } from './k.js?v=1128';
+import { noteSlug, noteUrl, noteChip } from './notes-core.js?v=1129';
 import { trackedIds } from 'https://kakainfo.com/kaka/progress.js?v=1128';
 import { LANGS, fsEncode, fsDecode, textsOf, withTexts, needsTr, srcKey, localized, renderBlocks, blockHtml, DOC_CSS } from 'https://kakainfo.com/kaka/render.js?v=1139';
 import { Slide, Callout, Image, Embed, Toggle, Columns, Code, MathBlock, Bookmark, ColorInline, MathInline, Tool, Timer, Note, EDITOR_CSS } from './blocks.js?v=1134';
@@ -61,39 +62,52 @@ import { auth } from '../firebase-config.js';
 
 await requireAdmin();
 document.head.insertAdjacentHTML('beforeend', `<style>${DOC_CSS}${EDITOR_CSS}</style>`);
-const lessonId = new URLSearchParams(location.search).get('id');
-const lSnap = lessonId && await getDoc(doc(db, 'course_lessons', lessonId));
-if (!lSnap?.exists()) {
-  document.body.innerHTML = header('course') + `<main class="k-page"><div class="k-callout k-callout--warn"><span class="k-callout__label">차시를 찾지 못했습니다</span><span><a href="index.html">오늘 화면</a>에서 과목을 고르세요.</span></div></main>`;
-  throw new Error('no lesson');
-}
-const lesson = { id: lessonId, ...lSnap.data() };
-const course = { id: lesson.courseId, ...(await getDoc(doc(db, 'courses', lesson.courseId))).data() };
-const no = orderLessons(course, await loadLessons(course.id)).find(l => l.id === lessonId)?.no;
-const unit = (course.units || []).find(u => u.id === lesson.unitId);
+// ?id=차시 → 차시 문서, ?note=문서 → 설명글(연수·공지·안내, PLATFORM-DESIGN §3.1·§8.20). 편집기·번역·발표는 같다.
+const qs = new URLSearchParams(location.search);
+const lessonId = qs.get('id'), noteId = qs.get('note');
+const notFound = (t, html) => { document.body.innerHTML = header(noteId ? 'tools' : 'course') + `<main class="k-page"><div class="k-callout k-callout--warn"><span class="k-callout__label">${t}</span><span>${html}</span></div></main>`; throw new Error('not found'); };
+let lesson = null, course = null, no = 0, unit = null, note = null, docId = '';
 let cur = { blocks: [], tr: {} };
-if (lesson.docId) { const d = await getDoc(doc(db, 'docs', lesson.docId)); if (d.exists()) cur = { tr: {}, ...fsDecode(d.data()) }; }
+if (noteId) {
+  const nSnap = await getDoc(doc(db, 'docs', noteId));
+  if (!nSnap.exists() || nSnap.data().kind !== 'note') notFound('설명글을 찾지 못했습니다', '<a href="notes.html">설명글 목록</a>에서 고르세요.');
+  note = { id: noteId, ...nSnap.data() }; docId = noteId;
+  cur = { tr: {}, ...fsDecode(nSnap.data()) };
+} else {
+  const lSnap = lessonId && await getDoc(doc(db, 'course_lessons', lessonId));
+  if (!lSnap?.exists()) notFound('차시를 찾지 못했습니다', '<a href="index.html">오늘 화면</a>에서 과목을 고르세요.');
+  lesson = { id: lessonId, ...lSnap.data() };
+  course = { id: lesson.courseId, ...(await getDoc(doc(db, 'courses', lesson.courseId))).data() };
+  no = orderLessons(course, await loadLessons(course.id)).find(l => l.id === lessonId)?.no;
+  unit = (course.units || []).find(u => u.id === lesson.unitId);
+  docId = lesson.docId || '';
+  if (docId) { const d = await getDoc(doc(db, 'docs', docId)); if (d.exists()) cur = { tr: {}, ...fsDecode(d.data()) }; }
+}
 let mode = 'edit', trLang = 'zh', viewLang = 'ko';
 // 블록 넣기 막대: [종류, 이름, 처음 내용]
 const PALETTE = [
   ['header', '제목', { text: '', level: 2 }], ['paragraph', '글', { text: '' }], ['list', '목록', { style: 'unordered', meta: {}, items: [{ content: '', meta: {}, items: [] }] }],
   ['callout', '안내 상자', { tone: 'tip', text: '' }], ['image', '그림', {}], ['embed', '임베드', {}], ['toggle', '접기', { text: '', blocks: [] }], ['columns', '2단', { cols: [[], []] }], ['bookmark', '링크 카드', {}], ['table', '표', { withHeadings: true, content: [['', ''], ['', '']] }],
   ['code', '코드', { code: '' }], ['math', '수식', { tex: '' }], ['tool', '도구', {}], ['timer', '타이머', { minutes: 5, label: '' }], ['note', '발표자 메모', {}], ['slide', '슬라이드 나눔', {}],
-];
+].filter(([t]) => !(note && t === 'tool')); // 설명글에는 도구 블록을 넣지 않는다(§3.1 — 누구나 보는 글이라)
 
-document.title = `${no}차시 ${lesson.name} · kaká`;
-document.body.innerHTML = header('course') + `<main class="k-page">
-  <div class="k-page__head"><span class="k-page__eyebrow"><a href="course.html?id=${course.id}" style="color:inherit">${esc(courseLabel(course))}</a>${unit ? ' · ' + esc(unit.name) : ''}</span>
-    <h1 class="t-display">${no}차시 ${esc(lesson.name)}</h1></div>
+const headHtml = () => note
+  ? `<span class="k-page__eyebrow"><a href="notes.html" style="color:inherit">설명글</a>${note.category ? ' · ' + esc(note.category) : ''}</span><h1 class="t-display">${esc(note.title)}</h1>`
+  : `<span class="k-page__eyebrow"><a href="course.html?id=${course.id}" style="color:inherit">${esc(courseLabel(course))}</a>${unit ? ' · ' + esc(unit.name) : ''}</span>
+    <h1 class="t-display">${no}차시 ${esc(lesson.name)}</h1>`;
+const noteBtns = () => `<button class="k-ibtn" id="note-set" aria-label="제목·주소·공개" data-tip="제목·주소·공개">${icon('pencil')}</button><a class="k-ibtn" id="note-open" href="${esc(noteUrl(note))}" target="_blank" rel="noopener" aria-label="공개 화면 열기" data-tip="공개 화면 열기">${icon('eye')}</a><span id="note-chip">${noteChip(note)}</span>`;
+document.title = note ? `${note.title} · 설명글 · kaká` : `${no}차시 ${lesson.name} · kaká`;
+document.body.innerHTML = header(note ? 'tools' : 'course') + `<main class="k-page">
+  <div class="k-page__head" id="doc-head">${headHtml()}</div>
   <div class="bar"><div class="k-tabs" role="tablist">${[['edit', '편집'], ['tr', '번역'], ['view', '미리 보기']].map(([k, n]) => `<button class="k-tab" role="tab" data-mode="${k}" aria-selected="${k === mode}">${n}</button>`).join('')}</div>
-    <button class="k-btn k-btn--sm" id="tr-all">세 언어 번역</button><button class="k-ibtn" id="notion" aria-label="노션에서 가져오기" data-tip="노션에서 가져오기">${icon('import')}</button><button class="k-ibtn" id="present" aria-label="발표" data-tip="발표">${icon('present')}</button><a class="k-ibtn" href="live.html?lesson=${lessonId}" aria-label="현황판" data-tip="현황판">${icon('table')}</a><a class="k-ibtn" href="work.html?lesson=${lessonId}" aria-label="학생 작업" data-tip="학생 작업">${icon('users')}</a><span class="save" id="save" aria-live="polite"></span></div>
+    <button class="k-btn k-btn--sm" id="tr-all">세 언어 번역</button><button class="k-ibtn" id="notion" aria-label="노션에서 가져오기" data-tip="노션에서 가져오기">${icon('import')}</button><button class="k-ibtn" id="present" aria-label="발표" data-tip="발표">${icon('present')}</button>${note ? noteBtns() : `<a class="k-ibtn" href="live.html?lesson=${lessonId}" aria-label="현황판" data-tip="현황판">${icon('table')}</a><a class="k-ibtn" href="work.html?lesson=${lessonId}" aria-label="학생 작업" data-tip="학생 작업">${icon('users')}</a>`}<span class="save" id="save" aria-live="polite"></span></div>
   <div class="ed-wrap"><div><div class="palette" id="palette" role="toolbar" aria-label="블록 넣기">${PALETTE.map(([t, n], i) => `<button class="pal" data-ins="${i}" aria-label="${n} 넣기" data-tip="${n}">${icon(t)}</button>`).join('')}</div>
   <p class="k-hint palette__hint" id="palette-hint">글자를 드래그해서 고르면 굵게·기울임·링크·글자색·형광·수식을 고를 수 있습니다. 빈 줄에서 / 를 쳐도 넣을 블록 목록이 열립니다.</p>
   <div id="editor"></div></div><aside class="live" id="live" aria-label="학생 화면 미리 보기"></aside></div><div id="pane" hidden></div></main>`;
 
 // ── 편집기 ──
 const editor = new EditorJS({
-  holder: 'editor', data: { blocks: cur.blocks || [] }, autofocus: !cur.blocks?.length, placeholder: '여기에 수업 글을 씁니다.',
+  holder: 'editor', data: { blocks: cur.blocks || [] }, autofocus: !cur.blocks?.length, placeholder: note ? '여기에 글을 씁니다.' : '여기에 수업 글을 씁니다.',
   i18n: { messages: { ui: { blockTunes: { toggler: { 'Click to tune': '설정', 'or drag to move': '끌어서 옮기기' } }, toolbar: { toolbox: { Add: '넣기' } }, popover: { Filter: '찾기', 'Nothing found': '없습니다', 'Convert to': '바꾸기' } },
     toolNames: { Text: '글', Heading: '제목', 'Unordered List': '목록', 'Ordered List': '번호 목록', Checklist: '체크 목록', Code: '코드', Table: '표', Marker: '형광', InlineCode: '코드 글자', 글자색: '글자색', 수식: '수식', Bold: '굵게', Italic: '기울임', Link: '링크' },
     tools: { header: { 'Heading 1': '제목 1(새 슬라이드)', 'Heading 2': '제목 2', 'Heading 3': '제목 3' } },
@@ -102,7 +116,7 @@ const editor = new EditorJS({
     header: { class: Header, inlineToolbar: true, config: { levels: [1, 2, 3], defaultLevel: 2 } },
     list: { class: EditorjsList, inlineToolbar: true, config: { defaultStyle: 'unordered' } },
     callout: { class: Callout, inlineToolbar: true }, image: { class: Image, inlineToolbar: true }, embed: { class: Embed, inlineToolbar: true }, toggle: { class: Toggle, inlineToolbar: true }, columns: Columns,
-    tool: { class: Tool, config: { course } }, slide: Slide, timer: Timer, note: { class: Note, inlineToolbar: true },
+    tool: { class: Tool, config: { course: course || { classes: [], units: [] } } }, slide: Slide, timer: Timer, note: { class: Note, inlineToolbar: true },
     code: Code, math: MathBlock, bookmark: Bookmark, table: { class: Table, inlineToolbar: true }, marker: Marker, inlineCode: InlineCode, color: ColorInline, eq: MathInline,
   },
   inlineToolbar: ['bold', 'italic', 'link', 'color', 'marker', 'eq', 'inlineCode'],
@@ -114,7 +128,7 @@ await editor.isReady;
 let saveT, saving = null, isDirty = false;
 const status = (t, d) => { $('#save').textContent = t; $('#save').classList.toggle('is-dirty', !!d); };
 function dirty() { isDirty = true; status('바뀐 내용 저장 전', true); }
-status(lesson.docId ? `저장됨` : '아직 저장한 내용이 없습니다');
+status(docId ? `저장됨` : '아직 저장한 내용이 없습니다');
 addEventListener('beforeunload', e => { if (isDirty) e.preventDefault(); });
 
 async function save() {
@@ -123,13 +137,16 @@ async function save() {
     isDirty = false; status('저장 중');
     const { blocks } = await editor.save();
     try {
-      if (!lesson.docId) {
-        const r = await addDoc(collection(db, 'docs'), { kind: 'lesson', courseId: course.id, lessonId, blocks: fsEncode(blocks), tr: {}, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
-        lesson.docId = r.id;
-        await updateDoc(doc(db, 'course_lessons', lessonId), { docId: r.id, updatedAt: serverTimestamp() });
-      } else await updateDoc(doc(db, 'docs', lesson.docId), { blocks: fsEncode(blocks), updatedAt: serverTimestamp() });
-      const tools = trackedIds(blocks);
-      if (JSON.stringify(tools) !== JSON.stringify(lesson.tools || [])) { await updateDoc(doc(db, 'course_lessons', lessonId), { tools }); lesson.tools = tools; }
+      if (note) await updateDoc(doc(db, 'docs', docId), { blocks: fsEncode(blocks), updatedAt: serverTimestamp() });
+      else {
+        if (!docId) {
+          const r = await addDoc(collection(db, 'docs'), { kind: 'lesson', courseId: course.id, lessonId, blocks: fsEncode(blocks), tr: {}, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+          docId = r.id; lesson.docId = r.id;
+          await updateDoc(doc(db, 'course_lessons', lessonId), { docId: r.id, updatedAt: serverTimestamp() });
+        } else await updateDoc(doc(db, 'docs', docId), { blocks: fsEncode(blocks), updatedAt: serverTimestamp() });
+        const tools = trackedIds(blocks);
+        if (JSON.stringify(tools) !== JSON.stringify(lesson.tools || [])) { await updateDoc(doc(db, 'course_lessons', lessonId), { tools }); lesson.tools = tools; }
+      }
       cur.blocks = blocks; paintTrBtn(); paintLive();
       status('저장됨 ' + new Date().toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' }));
     } catch (err) { isDirty = true; status('저장하지 못했습니다: ' + (err.code || err.message), true); }
@@ -164,7 +181,7 @@ async function translateAll() {
       }
     } catch { failed.push(LANGS.find(l => l[0] === lang)[1]); }
   }));
-  if (Object.keys(patch).length) await updateDoc(doc(db, 'docs', lesson.docId), { ...patch, updatedAt: serverTimestamp() });
+  if (Object.keys(patch).length) await updateDoc(doc(db, 'docs', docId), { ...patch, updatedAt: serverTimestamp() });
   paintTrBtn(); renderPane();
   toast(failed.length ? `${failed.join(', ')} 번역을 하지 못했습니다. 다시 누르세요.` : '세 언어 번역 초안을 넣었습니다. 번역 탭에서 고칠 곳을 고치세요.');
 }
@@ -172,7 +189,7 @@ async function saveTr(id) {
   const b = cur.blocks.find(x => x.id === id), eds = [...document.querySelectorAll(`[data-tr="${id}"]`)];
   const v = { src: srcKey(b), data: withTexts(b, eds.map(e => e.innerHTML.trim())) };
   trOf(trLang)[id] = v;
-  await updateDoc(doc(db, 'docs', lesson.docId), { [`tr.${trLang}.${id}`]: fsEncode(v), updatedAt: serverTimestamp() });
+  await updateDoc(doc(db, 'docs', docId), { [`tr.${trLang}.${id}`]: fsEncode(v), updatedAt: serverTimestamp() });
   status('번역 저장됨'); paintTrBtn();
   eds[0]?.closest('.tr-out')?.querySelector('.k-chip')?.parentElement.remove();
 }
@@ -247,7 +264,7 @@ async function importNotion() {
       partial = d.partial; status(`노션에서 읽는 중 (묶음 ${d.done}개)`);
     }
     if (d.error || d.incomplete || !d.blocks) throw new Error(d.error || '페이지가 너무 큽니다');
-    if (!d.blocks.length) { status(lesson.docId ? '저장됨' : ''); return toast('가져올 내용이 없습니다.'); }
+    if (!d.blocks.length) { status(docId ? '저장됨' : ''); return toast('가져올 내용이 없습니다.'); }
     if (r.how === 'replace' || !hasText) await editor.render({ blocks: d.blocks });
     else editor.blocks.insertMany(d.blocks, editor.blocks.getBlocksCount());
     dirty(); clearTimeout(saveT); await save();
@@ -259,7 +276,7 @@ async function importNotion() {
 
 async function setMode(m) {
   if (m !== 'edit' && (isDirty || saving)) { clearTimeout(saveT); await save(); }
-  if (m !== 'edit' && !lesson.docId) return toast('먼저 글을 쓰세요.');
+  if (m !== 'edit' && !docId) return toast('먼저 글을 쓰세요.');
   mode = m;
   document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-selected', b.dataset.mode === m));
   $('#editor').hidden = $('#palette').hidden = $('#palette-hint').hidden = $('#live').hidden = m !== 'edit'; $('#pane').hidden = m === 'edit';
@@ -273,17 +290,48 @@ document.addEventListener('click', async e => {
   if (b.dataset.viewlang) { viewLang = b.dataset.viewlang; return renderPane(); }
   if (b.id === 'tr-all') {
     if (isDirty || saving) { clearTimeout(saveT); await save(); }
-    if (!lesson.docId) return toast('먼저 글을 쓰세요.');
+    if (!docId) return toast('먼저 글을 쓰세요.');
     b.disabled = true; try { await translateAll(); } catch (err) { paintTrBtn(); toast('번역하지 못했습니다: ' + (err.code || err.message)); }
   }
   if (b.dataset.ins) return insertBlock(PALETTE[b.dataset.ins]);
   if (b.id === 'notion') return importNotion();
+  if (b.id === 'note-set') return noteSettings();
   if (b.id === 'present') {
     if (isDirty || saving) { clearTimeout(saveT); await save(); }
-    if (!lesson.docId) return toast('먼저 글을 쓰세요.');
-    open(`present.html?doc=${lesson.docId}&lang=${mode === 'view' ? viewLang : 'ko'}`, '_blank');
+    if (!docId) return toast('먼저 글을 쓰세요.');
+    open(`present.html?doc=${docId}&lang=${mode === 'view' ? viewLang : 'ko'}`, '_blank');
   }
 });
+// ── 설명글 설정: 제목·주소·분류·공개·비밀번호 ──
+async function noteSettings() {
+  const all = (await getDocs(query(collection(db, 'docs'), where('kind', '==', 'note')))).docs.map(d => ({ id: d.id, ...d.data() }));
+  const cats = [...new Set(all.map(n => n.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
+  const radio = (v, label) => `<label class="row" style="gap:6px"><input type="radio" name="status" value="${v}" ${(note.status === 'public') === (v === 'public') ? 'checked' : ''}> ${label}</label>`;
+  const r = await dialog({
+    title: '제목·주소·공개', ok: '저장',
+    fields: [{ key: 'title', label: '제목', value: note.title }, { key: 'slug', label: '주소', value: note.slug, hint: 'kakainfo.com/n/ 뒤에 붙습니다. 띄어쓰기와 / ? # 는 쓸 수 없습니다.' }],
+    extra: `<label class="k-field"><span class="k-label">분류</span><input class="k-input" name="category" list="note-cats" value="${esc(note.category || '')}" placeholder="연수, 공지, 안내" autocomplete="off"><datalist id="note-cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
+      <div class="k-field"><span class="k-label">공개</span>${radio('draft', '초안 — 나만 봅니다')}${radio('public', '공개 — 주소를 아는 사람 누구나')}</div>
+      <div class="k-field"><span class="k-label">비밀번호</span><input class="k-input" name="pw" maxlength="100" autocomplete="off" placeholder="${note.locked ? '걸려 있음 — 바꿀 때만 적으세요' : '없음'}">
+        ${note.locked ? '<label class="row" style="gap:6px"><input type="checkbox" name="nopw"> 비밀번호 없애기</label>' : ''}<span class="k-hint">검정교과서 그림·내용이 든 글은 비밀번호를 거세요.</span></div>`,
+  });
+  if (!r) return;
+  const title = String(r.title || '').trim(), slug = noteSlug(r.slug);
+  if (!title) return toast('제목을 쓰세요.');
+  if (!slug) return toast('주소를 쓰세요. 띄어쓰기와 / ? # 는 쓸 수 없습니다.');
+  if (all.some(n => n.id !== note.id && (n.slug === slug || n.notionSlug === slug))) return toast(`주소 ${slug} 는 다른 설명글이 쓰고 있습니다.`);
+  const patch = { title, slug, category: String(r.category || '').trim(), status: r.status === 'public' ? 'public' : 'draft', updatedAt: serverTimestamp() };
+  const pw = String(r.pw || '').trim();
+  if (pw) { await setDoc(doc(db, 'note_secrets', note.id), { password: pw, updatedAt: serverTimestamp() }); patch.locked = true; }
+  else if (r.nopw) { await deleteDoc(doc(db, 'note_secrets', note.id)); patch.locked = false; }
+  if (title !== note.title || !note.i18n?.en) patch.i18n = await translateName(title);
+  await updateDoc(doc(db, 'docs', note.id), patch);
+  Object.assign(note, patch);
+  $('#doc-head').innerHTML = headHtml(); $('#note-chip').innerHTML = noteChip(note); $('#note-open').href = noteUrl(note);
+  document.title = `${note.title} · 설명글 · kaká`;
+  toast(note.status === 'public' ? `공개했습니다: ${noteUrl(note)}` : '저장했습니다. 초안이라 아직 아무도 못 봅니다.');
+}
+
 document.addEventListener('mousedown', e => { if (e.target.closest('#palette button')) e.preventDefault(); });
 document.addEventListener('focusout', e => { const id = e.target.dataset?.tr; if (id) saveTr(id).catch(err => toast('번역을 저장하지 못했습니다: ' + err.code)); });
 paintTrBtn();

@@ -467,6 +467,15 @@ service cloud.firestore {
     match /course_lessons/{id} { allow read, write: if isAdmin(); }
     // 차시 문서(편집기 블록 + 언어별 번역). 학생은 서버 함수로만.
     match /docs/{id}           { allow read, write: if isAdmin(); }
+    // 설명글 비밀번호(docs/{id}.locked 와 짝, PLATFORM-DESIGN §8.20). 관리자만 — 공개 화면은 서버(/api/note)가 서비스 계정으로 확인한다.
+    match /note_secrets/{id} {
+      allow read, delete: if isAdmin();
+      allow create, update: if isAdmin()
+          && request.resource.data.keys().hasOnly(['password', 'updatedAt'])
+          && request.resource.data.password is string
+          && request.resource.data.password.size() > 0
+          && request.resource.data.password.size() <= 100;
+    }
     // 학생 작업(차시 안 도구 블록) — 학생은 ohinfo /api/lesson 으로만 쓴다(본인 확인 후 서비스 계정).
     match /work/{id}           { allow read, write: if isAdmin(); }
     match /work_history/{id}   { allow read, write: if isAdmin(); }

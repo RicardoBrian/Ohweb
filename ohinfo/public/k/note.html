@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kaká</title>
+<link rel="icon" href="/kaka/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/kaka/kaka.css?v=1129">
+<style>
+  /* 설명글 공개 화면(PLATFORM-DESIGN §3.1, §8.20) — 로그인 없이 링크로. 주소: /n/{주소} (_redirects) 또는 /k/note.html?n={주소} */
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-sans); word-break: keep-all; }
+  .top { display: flex; align-items: center; gap: var(--space-4); height: var(--header-h); padding: 0 var(--space-5); border-bottom: 1px solid var(--line); }
+  .top .k-logo svg { height: 20px; }
+  .top__cat { font: 400 14px/20px var(--font-sans); color: var(--ink-3); }
+  .langs { margin-left: auto; display: flex; gap: var(--space-3); }
+  .langs button { padding: 2px 0; border: 0; border-bottom: 2px solid transparent; background: none; cursor: pointer; font: 500 13px/20px var(--font-sans); color: var(--ink-3); }
+  .langs button:hover { color: var(--ink); }
+  .langs button[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+  .page { max-width: var(--reading-w); margin: 0 auto; padding: var(--space-6) var(--space-5) var(--space-7); }
+  .page h1 { margin: 0 0 var(--space-6); }
+  .lock { max-width: 360px; margin: 12vh auto 0; padding: 0 var(--space-5); }
+  .lock p { margin: 0 0 var(--space-4); color: var(--ink-2); }
+  .lock .k-btn { width: 100%; margin-top: var(--space-3); }
+  .err { margin-top: var(--space-3); min-height: 20px; color: var(--danger); font: 500 14px/20px var(--font-sans); }
+  @media (max-width: 560px) { .top { padding: 0 var(--space-4); } .top__cat { display: none; } .page { padding: var(--space-5) var(--space-4) var(--space-7); } }
+</style>
+</head>
+<body>
+<div class="sk-head" aria-hidden="true"><span class="sk" style="width:92px;height:22px"></span></div>
+<script type="module">
+import { LANGS, fsDecode, localized, renderBlocks, DOC_CSS } from '/kaka/render.js?v=1139';
+import { LOGO_SVG } from '/kaka/logo.js';
+
+document.head.insertAdjacentHTML('beforeend', `<style>${DOC_CSS}</style>`);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const slug = location.pathname.startsWith('/n/') ? decodeURIComponent(location.pathname.slice(3).replace(/\/+$/, '')) : new URLSearchParams(location.search).get('n') || '';
+const PW_KEY = 'note_pw_' + slug;
+let lang = ['ko', 'zh', 'ru', 'en'].includes(localStorage.getItem('ohinfo_lang')) ? localStorage.getItem('ohinfo_lang') : 'ko';
+let note = null;
+
+const T = {
+  ko: { nf: '찾는 글이 없습니다', nfSub: '주소가 바뀌었거나 아직 공개하지 않은 글입니다.', lock: '비밀번호가 있는 글입니다', pw: '비밀번호', open: '열기', wrong: '비밀번호가 맞지 않습니다.', err: '글을 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.', empty: '아직 내용이 없습니다.' },
+  zh: { nf: '找不到该页面', nfSub: '地址可能已更改，或尚未公开。', lock: '此页面需要密码', pw: '密码', open: '打开', wrong: '密码不正确。', err: '无法加载页面，请稍后再试。', empty: '暂无内容。' },
+  ru: { nf: 'Страница не найдена', nfSub: 'Адрес изменился или страница ещё не опубликована.', lock: 'Страница защищена паролем', pw: 'Пароль', open: 'Открыть', wrong: 'Неверный пароль.', err: 'Не удалось загрузить страницу. Попробуйте позже.', empty: 'Пока пусто.' },
+  en: { nf: 'Page not found', nfSub: 'The address changed or the page is not published yet.', lock: 'This page needs a password', pw: 'Password', open: 'Open', wrong: 'Wrong password.', err: 'Could not load the page. Please try again later.', empty: 'Nothing here yet.' },
+};
+const t = () => T[lang];
+const top = () => `<header class="top"><a class="k-logo" href="/" aria-label="kaká">${LOGO_SVG}</a>${note?.category ? `<span class="top__cat">${esc(note.category)}</span>` : ''}
+  <div class="langs" role="group" aria-label="Language">${LANGS.map(([k, n]) => `<button lang="${k}" data-lang="${k}" aria-pressed="${k === lang}">${n}</button>`).join('')}</div></header>`;
+const title = () => (lang !== 'ko' && note.i18n?.[lang]) || note.title;
+
+function paint(state) {
+  document.documentElement.lang = lang;
+  if (state === 'note') {
+    document.title = `${title()} · kaká`;
+    const body = renderBlocks(localized(note, lang), { mode: 'read' });
+    document.body.innerHTML = top() + `<main class="page"><h1 class="t-display">${esc(title())}</h1>
+      <article class="kd" lang="${lang}">${body || `<p class="k-muted">${esc(t().empty)}</p>`}</article></main>`;
+  } else if (state === 'lock' || state === 'wrong') {
+    document.title = 'kaká';
+    document.body.innerHTML = top() + `<main class="lock"><h1 class="t-title" style="margin:0 0 var(--space-2)">${esc(t().lock)}</h1>
+      <form id="pwf"><label class="k-field"><span class="k-label">${esc(t().pw)}</span><input class="k-input" id="pw" type="password" maxlength="100" autocomplete="current-password" required autofocus></label>
+      <button class="k-btn k-btn--primary k-btn--lg">${esc(t().open)}</button><div class="err" role="alert">${state === 'wrong' ? esc(t().wrong) : ''}</div></form></main>`;
+  } else {
+    document.title = 'kaká';
+    document.body.innerHTML = top() + `<main class="page"><h1 class="t-display">${esc(state === 'err' ? t().err : t().nf)}</h1>${state === 'err' ? '' : `<p class="k-muted">${esc(t().nfSub)}</p>`}</main>`;
+  }
+  paint.state = state;
+}
+
+async function load(password = sessionStorage.getItem(PW_KEY) || '') {
+  try {
+    const d = await fetch('/api/note', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slug, password }) }).then(r => r.json());
+    if (d.note) { if (password) sessionStorage.setItem(PW_KEY, password); note = fsDecode(d.note); return paint('note'); }
+    if (d.locked) { sessionStorage.removeItem(PW_KEY); return paint(d.wrong && paint.state ? 'wrong' : 'lock'); }
+    paint(d.error === 'notfound' ? 'nf' : 'err');
+  } catch { paint('err'); }
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-lang]'); if (!b) return;
+  lang = b.dataset.lang; localStorage.setItem('ohinfo_lang', lang); paint(paint.state);
+});
+document.addEventListener('submit', e => { if (e.target.id === 'pwf') { e.preventDefault(); load(document.getElementById('pw').value); } });
+if (slug) load(); else paint('nf');
+</script>
+</body>
+</html>

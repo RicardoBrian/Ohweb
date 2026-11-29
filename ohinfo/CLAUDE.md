@@ -21,6 +21,7 @@
 | `k/me.html` | kaká 학생 **내 정보**(사진·비밀번호, 옛 마이페이지) — 옛 기능 옮기기는 `PLATFORM-DESIGN.md` §8.19 |
 | `qna.html` | 옛 질문 화면 — 들어오면 `k/qna.html`(kaká 질문하기, `qna_threads`)로 보낸다 |
 | `k/forms.html`, `k/form.html` (+ `kaka/forms-core.js`) | kaká **내 설문지**(만들기·결과)·**응답**(로그인 없이도) — `student_forms`·`student_form_responses`, §8.19 |
+| `k/note.html`, `functions/api/note.js`, `_redirects` | **설명글** 공개 화면 `kakainfo.com/n/{주소}`(로그인 없이, 비밀번호 선택, 네 언어) — `docs`(kind note)·`note_secrets`, §8.20 |
 | `formfill.html`, `formlab.html` | 옛 설문 화면 — 들어오면 `k/form.html?id=`·`k/forms.html`로 보낸다 |
 | `k/score.html` + `score-config.js` | kaká **내 점수**(옛 `score.html`은 여기로 보냄, §8.19): 수행평가 점수·항목별 점수·내 제출물 확인·이의신청(`score_results`, 본인·공개된 것만). 제출물은 Apps Script `score-drive.gs` 가 본인 확인 뒤 보내 줌. 홈 타일은 `appSettings` 의 `score` |
 | `ailab.html`·`ailab.js`, `aiapp.html`, `aicode.*`, `ai-*.js` | AI 실습실. `ai-i18n.js`(135KB)는 번역 문장 모음 — 통째로 읽지 말 것 |

@@ -5,6 +5,7 @@
 // 5) 관리: admin k/manage.html(학생: 명단 맞춤·잠금 풀기·고치기·더하기·CSV·지우기 / 학교 / 앱 공개) · 옛 admin.html#students → 새 화면
 // 6) 정보 게시판·AI 실험실: admin k/boards.html(묶음·켜고 끄기·만들기 여러 반·고치기·복사·학생 글 번역·지우기) · k/ailab.html(옛 admin-ailab.js에 kaká 모양) · 옛 admin.html#paddlet·#ailab → 새 화면
 // 7) 점수: 학생 k/score.html(공개된 것만·항목·감점·메모·이의신청·영어) · 옛 score.html → 새 화면 · 선생님 score.html은 모양만 kaká(동작은 test:score)
+// 9) 설명글: admin k/notes.html(노션에 남은 페이지·만들기) · 편집기 lesson.html?note=(도구 없음·공개·비밀번호) · 공개 화면 k/note.html(비밀번호·언어·없는 주소) · /api/note(초안·옛 노션 주소·메모 빼기)
 // 8) 시험: 선생님 admin.html(남은 구역 = 시험 관리) 모양만 kaká — 시험·문제 만들기, 탭. 학생 exam.html 모양은 test:exam
 // 2) 질문하기: 학생 k/qna.html(보내기·첨부·밤 잠금·선생님 답 읽음) · 선생님 admin k/qna.html(목록·새 질문·답장·알림 끄기·?student=) · 옛 qna.html·messages.html → 새 화면
 import { chromium } from 'playwright-core';
@@ -14,6 +15,7 @@ import path from 'node:path';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import { doc, setDoc, getDoc, getDocs, collection, Timestamp } from 'firebase/firestore';
 import { onRequest as lessonApi } from '../ohinfo/functions/api/lesson.js';
+import { onRequest as noteApi } from '../ohinfo/functions/api/note.js';
 
 const ROOT = new URL('../ohinfo/public', import.meta.url).pathname;
 const ADMIN_ROOT = new URL('../ohweb/public', import.meta.url).pathname;
@@ -100,6 +102,10 @@ const newCtx = async (stu, lang, at) => {
     const u = route.request().url();
     const g = u.match(/^https:\/\/www\.gstatic\.com\/firebasejs\/10\.12\.2\/([A-Za-z0-9_-]+\.js)$/);
     if (g) return route.fulfill({ status: 200, contentType: 'text/javascript', body: readFileSync(path.join(FB, g[1])) });
+    if (u.endsWith('/api/note')) {
+      const res = await noteApi({ request: new Request(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: route.request().postData() }), env: apiEnv });
+      return route.fulfill({ status: res.status, contentType: 'application/json', body: await res.text() });
+    }
     if (u.endsWith('/api/lesson')) {
       const res = await lessonApi({ request: new Request(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: route.request().postData() }), env: apiEnv });
       return route.fulfill({ status: res.status, contentType: 'application/json', body: await res.text() });
@@ -113,6 +119,7 @@ const newCtx = async (stu, lang, at) => {
     if (u.endsWith('/api/translate')) { const { texts, targetLang } = JSON.parse(route.request().postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ translations: texts.map(t => ({ text: '[' + targetLang + '] ' + t })) }) }); }
     if (u.startsWith('https://drive.google.com/thumbnail')) return route.fulfill({ status: 200, contentType: 'image/png', body: png });
     if (u.startsWith('https://lh3.googleusercontent.com/d/')) return /BADLH3/.test(u) ? route.fulfill({ status: 403, body: '' }) : route.fulfill({ status: 200, contentType: 'image/png', body: png });   // BADLH3 = lh3가 막힌 경우(thumbnail로 넘어가는지)
+    if (u.startsWith('https://cdn.jsdelivr.net/npm/@editorjs/') || u.startsWith('https://cdn.jsdelivr.net/npm/katex@') || u.startsWith('https://cdnjs.cloudflare.com/ajax/libs/prism/')) return route.continue(); // 설명글 편집기
     if (u.startsWith('http://localhost:8099') || u.startsWith('http://localhost:8098') || u.startsWith('http://127.0.0.1')) return route.continue();
     return route.abort();
   });
@@ -296,7 +303,7 @@ try {
   {
     const tctx = await newCtx(A); const tp = await tctx.newPage(); watch(tp);
     await tp.goto('http://localhost:8098/k/tools.html'); await tp.waitForSelector('.tools a');
-    ok('도구: 머리글 [도구], 타이머·공지 메모·자리 배치', (await tp.$$eval('.tools b', e => e.map(x => x.textContent))).join() === '타이머,공지 메모,자리 배치,정보 게시판,AI 실험실,시험,시험 점수 확인,세특,설문지' && await tp.evaluate(() => document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '도구'));
+    ok('도구: 머리글 [도구], 타이머·공지 메모·자리 배치', (await tp.$$eval('.tools b', e => e.map(x => x.textContent))).join() === '타이머,공지 메모,자리 배치,정보 게시판,AI 실험실,시험,시험 점수 확인,세특,설명글,설문지' && await tp.evaluate(() => document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '도구'));
     await tp.goto('http://localhost:8098/timer.html'); await tp.waitForURL('**/k/timer.html'); await tp.waitForSelector('.presets');
     ok('옛 timer.html → k/timer.html', true);
     await tp.fill('#title', '문제 풀기');
@@ -592,6 +599,62 @@ try {
     await xp.goto('http://localhost:8098/k/tools.html'); await xp.waitForSelector('.tools');
     ok('[도구]에 시험', await xp.evaluate(() => !!document.querySelector('.tools a[href="../admin.html#exam"]')));
     await xctx.close();
+  }
+  // ── 설명글(§8.20) ──
+  {
+    const fsGet = async p => { let d; await env.withSecurityRulesDisabled(async c => { const s = await getDoc(doc(c.firestore(), p)); d = s.exists() ? s.data() : null; }); return d; };
+    await env.withSecurityRulesDisabled(async c => { const db = c.firestore();
+      await setDoc(doc(db, 'notion_pages/메신저'), { title: '메신저 사용법', category: '교내연수자료', pageId: 'abc123', url: '' });
+      await setDoc(doc(db, 'notion_pages/수업1'), { title: '수업', category: '2026정보', pageId: 'def456' });
+      await setDoc(doc(db, 'appSettings/ohnotion_site'), { kaka: { 수업1: 'nt-def456' } }, { merge: true });
+    });
+    const nctx = await newCtx(A); const np = await nctx.newPage(); watch(np);
+    await np.goto('http://localhost:8098/k/notes.html'); await np.waitForSelector('#body .none, #body .grp');
+    ok('설명글 목록: 노션에 남은 페이지 1개(차시로 옮긴 것은 빠짐)', await np.evaluate(() => /남은 페이지가 1개/.test(document.getElementById('mig').textContent)));
+    await np.click('#new'); await np.waitForSelector('.k-dialog');
+    await np.fill('.k-dialog [name="title"]', '교내 와이파이 안내'); await np.fill('.k-dialog [name="slug"]', 'wifi 안내'); await np.fill('.k-dialog [name="category"]', '안내');
+    await np.click('.k-dialog .k-dialog__actions button:last-child');
+    await np.waitForURL(/lesson\.html\?note=/);
+    const nid = new URL(np.url()).searchParams.get('note');
+    const n = await fsGet('docs/' + nid);
+    ok('새 설명글: 초안, 주소 띄어쓰기→-, 제목 번역', n?.kind === 'note' && n.status === 'draft' && n.slug === 'wifi-안내' && n.i18n?.en === '[en] 교내 와이파이 안내', JSON.stringify(n));
+    await np.waitForSelector('.codex-editor .ce-paragraph');
+    ok('편집기: 머리 "설명글 · 안내", 도구 블록·현황판 없음, 설정 단추', await np.evaluate(() => document.querySelector('.k-page__eyebrow').textContent.includes('설명글 · 안내') && !document.querySelector('.pal[aria-label="도구 넣기"]')
+      && !!document.querySelector('.pal[aria-label="글 넣기"]') && !document.querySelector('a[href^="live.html"]') && !!document.getElementById('note-set')));
+    await np.click('.codex-editor .ce-paragraph'); await np.keyboard.type('비밀번호는 칠판에 있습니다.');
+    ok('글 저장(docs 블록)', await until(async () => JSON.stringify((await fsGet('docs/' + nid)).blocks || []).includes('칠판')));
+    await np.click('#note-set'); await np.waitForSelector('.k-dialog');
+    await np.check('.k-dialog [name="status"][value="public"]'); await np.fill('.k-dialog [name="pw"]', '1234');
+    await np.click('.k-dialog .k-dialog__actions button:last-child'); await np.waitForSelector('.k-dialog', { state: 'detached' });
+    ok('설정: 공개 + 비밀번호(note_secrets), 공개 표시', await until(async () => { const d = await fsGet('docs/' + nid), x = await fsGet('note_secrets/' + nid); return d.status === 'public' && d.locked === true && x?.password === '1234'; })
+      && await np.evaluate(() => document.getElementById('note-chip').textContent.includes('공개')));
+    await np.goto('http://localhost:8098/k/notes.html'); await np.waitForSelector('#body .grp');
+    ok('목록: 분류별, 공개·비밀번호 표시, 주소', await np.evaluate(() => { const g = document.querySelector('.grp'); return g.querySelector('h2').textContent === '안내' && /공개/.test(g.textContent) && /비밀번호/.test(g.textContent) && g.textContent.includes('kakainfo.com/n/wifi-안내'); }));
+    if (SHOT) await np.screenshot({ path: path.join(SHOT, 'notes-admin.png'), fullPage: true });
+    await np.goto('http://localhost:8098/k/tools.html'); await np.waitForSelector('.tools');
+    ok('[도구]에 설명글', await np.evaluate(() => !!document.querySelector('.tools a[href="notes.html"]')));
+    await nctx.close();
+    const sctx = await newCtx(null); const sp = await sctx.newPage(); watch(sp);
+    await sp.goto('http://localhost:8099/k/note.html?n=' + encodeURIComponent('wifi-안내')); await sp.waitForSelector('#pwf');
+    await sp.fill('#pw', '0000'); await sp.click('#pwf button');
+    ok('공개 화면: 틀린 비밀번호 → 안내', await until(() => sp.evaluate(() => /맞지 않/.test(document.querySelector('.err')?.textContent || ''))));
+    await sp.fill('#pw', '1234'); await sp.click('#pwf button'); await sp.waitForSelector('article.kd');
+    ok('맞는 비밀번호 → 제목·본문', await sp.evaluate(() => document.querySelector('h1').textContent === '교내 와이파이 안내' && document.querySelector('article.kd').textContent.includes('칠판')));
+    await sp.click('[data-lang="en"]');
+    ok('언어 바꾸기 → 제목 번역', await sp.evaluate(() => document.querySelector('h1').textContent === '[en] 교내 와이파이 안내'));
+    if (SHOT) await sp.screenshot({ path: path.join(SHOT, 'note-public.png'), fullPage: true });
+    await sp.goto('http://localhost:8099/k/note.html?n=' + encodeURIComponent('없는주소')); await sp.waitForSelector('main h1');
+    ok('없는 주소 → "찾는 글이 없습니다"', await sp.evaluate(() => /Page not found|찾는 글/.test(document.querySelector('h1').textContent)));
+    await sctx.close();
+    await env.withSecurityRulesDisabled(async c => { const db = c.firestore();
+      await setDoc(doc(db, 'docs/nn-x'), { kind: 'note', title: '초안', slug: 'draft1', status: 'draft', blocks: [] });
+      await setDoc(doc(db, 'docs/nn-y'), { kind: 'note', title: '연수', slug: 'new-slug', notionSlug: '옛주소', status: 'public', blocks: [{ id: 'a', type: 'paragraph', data: { text: '본문' } }, { id: 'b', type: 'note', data: { text: '메모' } }, { id: 'c', type: 'tool', data: { tool: 'python' } }], tr: { en: { a: { src: 'x', data: { text: 'Body' } }, b: { src: 'x', data: { text: 'Memo' } } } } });
+    });
+    const call = async body => (await noteApi({ request: new Request('http://x/api/note', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }), env: apiEnv })).json();
+    ok('/api/note: 초안은 없는 글', (await call({ slug: 'draft1' })).error === 'notfound');
+    const y = await call({ slug: '옛주소' });
+    ok('/api/note: 옛 노션 주소로 찾고, 메모·도구 블록과 그 번역은 뺌', y.note?.title === '연수' && y.note.blocks.length === 1 && !y.note.tr.en.b && y.note.tr.en.a.data.text === 'Body', JSON.stringify(y).slice(0, 300));
+    ok('/api/note: 비밀번호 글은 비밀번호 없이 본문 없음', (await call({ slug: 'wifi-안내' })).locked === true && !(await call({ slug: 'wifi-안내' })).note);
   }
   ok('화면 오류 없음(전체)', !errors.length, errors.join(' | '));
 } catch (e) { fails++; console.log('❌ 실패: ' + e.message); }

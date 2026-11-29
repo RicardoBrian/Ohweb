@@ -136,6 +136,7 @@ export function getPage(context, slug) {
 //   closedSlugs: [주소, …],                                   관리 페이지 목록의 ⏸
 //   langs: { 주소: [{ code: 'en', url, pageId }, …] },          다국어 학습지(언어별 노션 페이지)
 //   kaka: { 주소: 차시ID },                                    kaká로 옮긴 수업 페이지(tools/kaka-migrate --redirect) → kakainfo.com/k/#lesson=
+//         { 주소: 'note' }                                     설명글로 옮긴 연수·안내 페이지 → kakainfo.com/n/{주소}
 //   updatedAt }
 // 공개 읽기·관리자 쓰기(규칙의 appSettings 그대로 — notion_pages 규칙은 필드를 제한해서 여기에 둔다).
 // 숨긴 페이지를 연 학생 화면이 30초마다 /api/status 로 묻기 때문에, 문서 하나를 데이터센터당
