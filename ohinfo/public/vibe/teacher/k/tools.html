@@ -22,13 +22,14 @@
 <script type="module">
 // 선생님 도구 모음(§7.3 메뉴 '도구'). 옛 관리자 화면에서 옮긴 도구가 늘어날 때마다 여기에 더한다(PLATFORM-DESIGN §8.19).
 import { header, requireAdmin, esc } from './k.js?v=1128';
-import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1134';
+import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1135';
 
 await requireAdmin();
 const TOOLS = [
   ['timer.html', 'clock', '타이머', '제목을 네 언어로 띄우는 큰 숫자 타이머. 끝나면 소리'],
   ['notice.html', 'message', '공지 메모', '칠판(TV)에 한국어·중국어·러시아어 안내를 함께 띄우기'],
   ['../seats.html', 'users', '자리 배치', '교실 모양, 뽑기로 자리 정하기, 고정석·결석, 저장·인쇄'],
+  ['forms.html', 'form', '설문지', '학생이 만든 설문과 응답 보기 — 반별·학생별, CSV, 마감·지우기'],
 ];
 document.body.innerHTML = header('tools') + `<main class="k-page"><div class="k-page__head"><h1 class="t-display">도구</h1></div>
   <ul class="tools">${TOOLS.map(([h, ic, n, d]) => `<li><a href="${h}">${icon(ic, 20)}<b>${esc(n)}</b><span>${esc(d)}</span></a></li>`).join('')}</ul></main>`;

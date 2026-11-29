@@ -5,10 +5,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>설문지 만들기</title>
+  
   <script>
-    // 예전 공유 링크(formlab?id=…)로 들어온 응답자는 화면이 그려지기 전에
-    // 응답 페이지로 바로 넘긴다 — 모듈 스크립트에서 넘기면 그 사이 formlab
-    // 화면이 잠깐 그려지며 로그인 없이 목록을 불러오다 난 에러 문구가 보였다.
+    // (견본처럼 위 줄이 빠지면) 예전 공유 링크(formlab?id=…)로 들어온 응답자는 화면이 그려지기 전에 응답 페이지로 넘긴다.
     (function () {
       var id = new URLSearchParams(location.search).get('id');
       if (id) { document.documentElement.style.display = 'none'; location.replace('/formfill?id=' + encodeURIComponent(id)); }
