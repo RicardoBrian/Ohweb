@@ -130,6 +130,11 @@ try {
   d = await until(async () => { const x = (await docsAll())[0]; return x.blocks.length === 9 && x; }, 10000);
   ok('블록 8개(표 포함)가 저장된다', !!d, d ? '' : JSON.stringify((await docsAll())[0].blocks.map(b => b.type)));
   await page.hover('#palette [data-ins="3"]'); await page.waitForTimeout(200);
+  // 다듬기(2026-11-29): 도구 이름 칸이 [도구] 옆 한 줄, 블록 손잡이·/ 메뉴가 화면 안, 인라인 코드는 학생 화면과 같은 회색
+  ok('도구 블록 머리 줄: [도구] 고르기 + 할 일 이름', await page.evaluate(() => { const h = document.querySelector('.kb-tool .k-tool__head'); return !!h.querySelector('select.kb-tool__sel') && h.querySelector('input.kb-tool__title')?.value === '별 그리기'; }));
+  await page.click('.codex-editor .ce-paragraph');
+  ok('블록 손잡이 [+]가 화면 안(x ≥ 0)', await page.evaluate(() => { const r = document.querySelector('.ce-toolbar__plus')?.getBoundingClientRect(); return !!r && r.width > 0 && r.left >= 0; }));
+  ok('인라인 코드: 빨강 아님(학생 화면 회색과 같음)', await page.evaluate(() => { const c = document.createElement('code'); c.className = 'inline-code'; document.querySelector('.codex-editor .ce-paragraph').append(c); const col = getComputedStyle(c).color; c.remove(); return col !== 'rgb(180, 68, 55)' && !/^rgb\(2\d\d, \d{1,2}, /.test(col); }));
   if (SHOT) await page.screenshot({ path: SHOT + '/doc-edit.png', fullPage: true });
 
   ok('세 언어 번역 단추에 남은 블록 수', (await page.textContent('#tr-all')) === '세 언어 번역 (7개)', await page.textContent('#tr-all'));
