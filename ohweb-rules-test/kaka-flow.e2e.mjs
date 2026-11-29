@@ -170,7 +170,22 @@ try {
   ok('5. 영어로 바꾸면 번역된 차시', (await sp.textContent('main')).includes('[en] input() 으로 이름을'));
   await sp.evaluate(() => localStorage.setItem('ohinfo_lang', 'ko')); await sp.reload();
   await sp.waitForSelector('.kd-tool__slot a');
+  // [열기] → 노트 안에 펼쳐 열림(차시 화면 그대로, 도구 화면은 로고·돌아가기 숨김) · 크게 보기 · Esc · 접기
   await sp.click('.kd-tool__slot a');
+  await sp.waitForSelector('.kd-frame iframe');
+  const fr = sp.frameLocator('.kd-frame iframe');
+  await fr.locator('.cm-content').waitFor({ timeout: 15000 });
+  const inFrame = await sp.frames().find(f => f.url().includes('embed=1')).evaluate(() => ({ logo: getComputedStyle(document.querySelector('.k-header > .k-logo')).display, back: [...document.querySelectorAll('.k-header .back')].every(x => getComputedStyle(x).display === 'none') }));
+  ok('5. [열기] → 노트 안에 펼쳐 열림(주소 그대로, 도구 화면 로고·돌아가기 숨김)', sp.url().endsWith('/k/') && inFrame.logo === 'none' && inFrame.back && (await sp.textContent('.kd-tool__slot a')) === '접기', JSON.stringify(inFrame));
+  ok('5. 펼친 칸은 읽기 폭보다 넓다', await sp.evaluate(() => document.querySelector('.kd-frame').offsetWidth > document.querySelector('main').clientWidth));
+  if (process.env.SIDE_SHOT) { await sp.waitForTimeout(500); await sp.locator('.kd-frame').screenshot({ path: process.env.SIDE_SHOT + '/frame.png' }); }
+  await sp.click('[data-frame="big"]');
+  ok('5. [크게 보기] → 머리글 아래 화면 전체', await sp.evaluate(() => { const r = document.querySelector('.kd-frame').getBoundingClientRect(); return document.querySelector('.kd-frame').classList.contains('is-big') && r.left === 0 && Math.abs(r.width - innerWidth) < 2; }));
+  await sp.keyboard.press('Escape');
+  ok('5. Esc → 노트 안 크기로', await sp.evaluate(() => !document.querySelector('.kd-frame').classList.contains('is-big')));
+  await sp.click('[data-frame="close"]');
+  ok('5. 접기 → 칸 없어지고 [열기]로', await sp.evaluate(() => !document.querySelector('.kd-frame')) && (await sp.textContent('.kd-tool__slot a')) === '열기');
+  await sp.goto(new URL(await sp.getAttribute('.kd-tool__slot a', 'href'), sp.url()).href); // [열기]는 노트 안에 펼침 — 도구 화면은 주소로 직접
   await sp.waitForFunction(() => window.kCm);
   ok('5. IDE: 제목·처음 코드', (await sp.textContent('.task h1')) === '이름 받아 인사하기' && (await sp.evaluate(() => kCm.getValue())) === STARTER);
   await sp.click('.cm-content'); await sp.keyboard.press('Control+End');

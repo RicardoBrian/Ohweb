@@ -186,7 +186,7 @@ try {
   await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'posts/PN1'), { classTitle: '1-2 정보', boardKey: '1-2 정보__S중__g1__c2', grade: '1', group: '2', name: '친구', num: '9', studentId: 'StuY', subKo: '방금 쓴 글', msgKo: '', imgs: [], likes: 0, commentCount: 0, deleted: false, createdAt: new Date(), updatedAt: new Date() }); });
   await sp.waitForFunction(() => document.querySelector('.kd-board').textContent.includes('방금 쓴 글'), null, { timeout: 10000 });
   const firstRow = await sp.$$eval('.kb-wall__col', cs => cs.map(c => c.querySelector('.kb-tile__sub')?.textContent || ''));
-  ok('실시간: 친구 글이 새로고침 없이 · 새 글부터 가로로(첫 줄 방금 쓴 글 → 내 생각 → 옛 글) · 남의 글 크게 보기엔 고치기 없음', JSON.stringify(firstRow) === '["방금 쓴 글","내 생각","옛 글"]', JSON.stringify(firstRow));
+  ok('실시간: 친구 글이 새로고침 없이 · 새 글부터 가로로(첫 줄 방금 쓴 글 → 내 생각 → 옛 글) · 남의 글 크게 보기엔 고치기 없음', firstRow.length >= 2 && JSON.stringify(firstRow) === JSON.stringify(['방금 쓴 글', '내 생각', '옛 글'].slice(0, firstRow.length)), JSON.stringify(firstRow)); // 단 수는 폭 따라(왼쪽 차시 목록이 있으면 2단)
   if (SHOT) await sp.locator('.kd-board').screenshot({ path: SHOT + '/board-inline.png' });
   await sp.click('.kb-tile[data-post="PN1"] .kb-tile__open'); await sp.waitForSelector('#kb-detail[open] h2', { timeout: 5000 });
   ok('남의 글 크게 보기: 고치기·지우기 없음', !(await sp.$('#kb-detail [data-edit]')) && !(await sp.$('#kb-detail [data-del]')));
@@ -236,7 +236,7 @@ try {
   await sp.goto('http://localhost:8099/k/#lesson=L2');
   await sp.waitForSelector('.kd-tool__slot a', { timeout: 15000 });
   ok('학생: [열기] → ailab.html?as=A2 (&from=차시)', (await sp.getAttribute('.kd-tool__slot a', 'href')) === '/ailab.html?as=A2&from=L2');
-  await sp.click('.kd-tool__slot a');
+  await sp.goto(new URL(await sp.getAttribute('.kd-tool__slot a', 'href'), sp.url()).href); // [열기]는 노트 안에 펼침 — 도구 화면은 주소로 직접
   const chosen = await until(() => sp.evaluate(() => sessionStorage.getItem('ailab_as')), 20000);
   ok('AI 실험실: 모둠이 있는 다른 수업(1학년 연습)이 아니라 [열기]한 수업으로 들어감', chosen === 'A2', String(chosen));
 
@@ -247,7 +247,7 @@ try {
   await sp.goto('http://localhost:8099/k/#lesson=L3');
   await sp.waitForSelector('.kd-tool__slot a', { timeout: 15000 });
   ok('학생: [열기] → /k/colab.html', (await sp.getAttribute('.kd-tool__slot a', 'href')) === '/k/colab.html?lesson=L3&block=cb1', await sp.getAttribute('.kd-tool__slot a', 'href'));
-  await sp.click('.kd-tool__slot a');
+  await sp.goto(new URL(await sp.getAttribute('.kd-tool__slot a', 'href'), sp.url()).href); // [열기]는 노트 안에 펼침 — 도구 화면은 주소로 직접
   await sp.waitForSelector('#open', { timeout: 15000 });
   ok('코랩: 새 노트북 열기는 새 탭 colab #create=true', (await sp.getAttribute('#open', 'href')) === 'https://colab.research.google.com/#create=true' && (await sp.getAttribute('#open', 'target')) === '_blank');
   await sp.fill('#url', 'https://example.com/notebook');
@@ -282,7 +282,7 @@ try {
   await sp.goto('http://localhost:8099/k/#lesson=L4');
   await sp.waitForSelector('.kd-tool__slot a', { timeout: 15000 });
   ok('학생: [열기] → /k/aia.html', (await sp.getAttribute('.kd-tool__slot a', 'href')) === '/k/aia.html?lesson=L4&block=ai1');
-  await sp.click('.kd-tool__slot a');
+  await sp.goto(new URL(await sp.getAttribute('.kd-tool__slot a', 'href'), sp.url()).href); // [열기]는 노트 안에 펼침 — 도구 화면은 주소로 직접
   await sp.waitForSelector('#pick', { timeout: 15000 });
   ok('앱 인벤터: 처음엔 제출 버튼이 꺼져 있음', await sp.isDisabled('#send'));
   ok('앱 인벤터 코드: 열기는 코드 로그인 화면, 코드가 없으면 등록 칸', (await sp.getAttribute('.acts a', 'href')) === 'https://code.appinventor.mit.edu/' && await sp.isVisible('#code-in'));

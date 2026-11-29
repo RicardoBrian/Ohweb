@@ -139,7 +139,7 @@ try {
   await sp.goto('http://localhost:8099/k/#lesson=L1');
   await sp.waitForSelector('.kd-tool__slot a');
   ok('차시 화면: 스크래치 블록에 [열기] → scratch.html', (await sp.getAttribute('.kd-tool__slot a', 'href')).startsWith('/k/scratch.html?lesson=L1&block=sc1'));
-  await sp.click('.kd-tool__slot a');
+  await sp.goto(new URL(await sp.getAttribute('.kd-tool__slot a', 'href'), sp.url()).href); // [열기]는 노트 안에 펼침 — 도구 화면은 주소로 직접
   await sp.waitForFunction(() => window.kStu && !document.querySelector('#cover'), null, { timeout: 60000 });
   const names = () => sp.evaluate(() => kStu.S.vm.runtime.targets.filter(t => !t.isStage && t.isOriginal).map(t => t.sprite.name));
   ok('학생: 처음 열면 시작 파일(시작고양이)', (await names()).includes('시작고양이'), JSON.stringify(await names()));
