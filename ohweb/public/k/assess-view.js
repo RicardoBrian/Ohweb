@@ -1,6 +1,7 @@
 // 과목 [평가] 탭의 평가 계획 보기·고치기(PLATFORM-DESIGN §4.2·§8.27). 저장은 assess_plans/{과목ID} 배열을 통째로.
 // 계산(기본점수·나올 수 있는 점수·논술형)은 assess-plan.js — 저장하지 않는다.
-import { esc, chip, dialog, toast, newId, db, doc, getDoc, setDoc, updateDoc, serverTimestamp } from './k.js?v=1151';
+import { esc, chip, dialog, toast, newId, nv, classLabel, db, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, collection, query, where, serverTimestamp } from './k.js?v=1151';
+import { classKey } from '../score-core.js?v=1201';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import { subsOf, leavesOf, areaBase, essayPoints, itemPoints, possibleScores, planSummary, planIssues, levelsText, parseLevels, weekLabel, parseStds } from './assess-plan.js?v=1201';
 
@@ -15,6 +16,38 @@ const stdTip = (plan, code) => { const s = (plan.standards || []).find(x => x.co
 const whenText = w => w?.month ? weekLabel(w) : '';
 const AI = { allow: 'AI 허용', deny: 'AI 금지' };
 
+// ── 채점 잇기(§8.28): 영역.scoreId → score_assessments. 반별 채점 수는 score_results(점수가 들어간 학생) ──
+const termOf = c => `${c.year}-${c.semester}`;
+export async function loadScoreStatus(course, plan) {
+  const all = (await getDocs(collection(db, 'score_assessments'))).docs.map(d => ({ id: d.id, ...d.data() }));
+  const ids = [...new Set((plan?.areas || []).map(a => a.scoreId).filter(Boolean))];
+  const stu = (await getDocs(query(collection(db, 'students'), where('schoolName', '==', course.schoolName)))).docs.map(d => d.data());
+  const total = key => stu.filter(x => classKey(x.schoolName, x.grade, x.class) === key).length;
+  const byId = {};
+  await Promise.all(ids.map(async aid => {
+    const a = all.find(x => x.id === aid);
+    if (!a) return;
+    const rs = (await getDocs(query(collection(db, 'score_results'), where('assessmentId', '==', aid)))).docs.map(d => d.data());
+    byId[aid] = { a, rows: (a.classKeys || []).map(key => ({ key, cls: key.split('__c')[1] || key, total: total(key),
+      graded: rs.filter(r => r.classKey === key && typeof r.score === 'number').length, published: (a.publishedClasses || []).includes(key) })) };
+  }));
+  return { all: all.filter(a => a.term === termOf(course)), byId };
+}
+const scoreHref = (aid, key) => `../score.html#a=${encodeURIComponent(aid)}${key ? '&c=' + encodeURIComponent(key) : ''}`;
+function scoreLine(a, st) {
+  if (!a.scoreId) return `<p class="pa-meta">${chip('', '채점 연결 없음')} <button type="button" class="k-btn k-btn--sm" data-pstart="${a.id}">채점 시작</button> <button type="button" class="k-btn k-btn--sm k-btn--ghost" data-plink="${a.id}">있는 평가와 잇기</button></p>`;
+  const s = st.byId[a.scoreId];
+  if (!s) return `<p class="pa-meta">${chip('warn', '이은 평가를 찾지 못함')} ${ib(`data-plink="${a.id}"`, 'link', '다른 평가와 잇기')}</p>`;
+  const diff = [];
+  if (Number(s.a.maxScore) !== Number(a.max)) diff.push(`만점 ${s.a.maxScore} (계획 ${a.max})`);
+  if (s.a.baseScore != null && Number(s.a.baseScore) !== areaBase(a)) diff.push(`기본점수 ${s.a.baseScore} (계획 ${areaBase(a)})`);
+  const cls = s.rows.map(r => `<a href="${scoreHref(s.a.id, r.key)}">${esc(classLabel(r.cls))}</a> ${r.graded}${r.total ? '/' + r.total : ''}명${r.published ? ' ' + chip('done', '공개') : r.total && r.graded < r.total ? ' ' + chip('warn', `남음 ${r.total - r.graded}`) : ''}`).join(' · ');
+  return `<p class="pa-meta">채점 <a href="${scoreHref(s.a.id)}"><b>${esc(s.a.title)}</b></a> ${ib(`data-plink="${a.id}"`, 'link', '다른 평가와 잇기')}<br>${cls || '<span class="k-muted">대상 반 없음</span>'}</p>
+    ${diff.length ? `<p class="k-muted t-small pa-meta">계획과 다름: ${esc(diff.join(' · '))}</p>` : ''}`;
+}
+const gradedSum = (a, st) => { const s = st?.byId[a.scoreId]; if (!s) return ''; const g = s.rows.reduce((t, r) => t + r.graded, 0), n = s.rows.reduce((t, r) => t + r.total, 0); return ` · 채점 ${g}${n ? '/' + n : ''}`; };
+
+
 function levelRows(plan, l, head, editAttr) {
   const lv = l.levels || [];
   return lv.map((v, i) => `<tr>${i === 0 ? `<td rowspan="${lv.length}" class="pa-el">${head}${editAttr ? ' ' + ib(editAttr, 'pencil', '요소 고치기') : ''}</td>` : ''}
@@ -27,16 +60,17 @@ function itemRows(plan, a, s, it) {
   return `<tr><td colspan="3" class="pa-el">${tag} ${ib(`data-pitem="${it.id}" data-area="${a.id}" data-sub="${s.id}"`, 'pencil', '요소 고치기')}</td></tr>`
     + it.parts.map(p => levelRows(plan, p, `<span class="pa-part">${esc(p.name)} <span class="k-muted">${esc(p.points)}점</span></span>`, `data-ppart="${p.id}" data-item="${it.id}" data-area="${a.id}" data-sub="${s.id}"`)).join('');
 }
-function areaView(plan, a) {
+function areaView(plan, a, st) {
   const subs = subsOf(a), multi = !!a.subs?.length;
   const tables = subs.map(s => `${multi ? `<h4 class="t-small pa-sub">${esc(s.name)} <span class="k-muted">${esc(s.max)}점 · 기본 ${areaBase({ items: s.items })}</span></h4>` : ''}
     <table class="k-table pa-table"><thead><tr><th>평가 요소</th><th>수행 수준</th><th class="num">점수</th></tr></thead><tbody>
     ${(s.items || []).map(it => itemRows(plan, a, s, it)).join('')}</tbody></table>
     <button type="button" class="k-btn k-btn--sm k-btn--ghost" data-padd-item="${a.id}" data-sub="${s.id}">요소 넣기</button>`).join('');
   const ps = possibleScores(a);
-  return `<details class="pa-area" data-open-id="${a.id}"><summary><b>${esc(a.name)}</b> <span class="k-muted">${esc(a.max)}점 · 기본 ${areaBase(a)}${whenText(a.when) ? ' · ' + whenText(a.when) : ''}</span></summary>
+  return `<details class="pa-area" data-open-id="${a.id}"><summary><b>${esc(a.name)}</b> <span class="k-muted">${esc(a.max)}점 · 기본 ${areaBase(a)}${whenText(a.when) ? ' · ' + whenText(a.when) : ''}${gradedSum(a, st)}</span></summary>
     <div class="pa-body">
       <p class="pa-meta">${a.task ? esc(a.task) : '<span class="k-muted">수행과제 없음</span>'} ${ib(`data-parea="${a.id}"`, 'pencil', '영역 고치기')}</p>
+      ${st ? scoreLine(a, st) : ''}
       <p class="k-muted t-small pa-meta">성취기준 ${(a.standards || []).map(c => stdTip(plan, c)).join(' · ') || '없음'} · 평가 방법 ${esc((a.methods || []).join('·') || '없음')} · ${AI[a.ai] || 'AI 정하지 않음'}${a.aiNote ? ` (${esc(a.aiNote)})` : ''}</p>
       ${tables}
       <p class="k-muted t-small">나올 수 있는 점수 ${ps.join(' · ')}</p>
@@ -79,7 +113,7 @@ export const PLAN_CSS = `
   .pa-sum { margin: 0 0 var(--space-3); }
   .pa .k-callout { max-width: 560px; margin-bottom: var(--space-3); }`;
 
-export function planView(plan, lessons, open = new Set()) {
+export function planView(plan, lessons, open = new Set(), st = null) {
   if (!plan) return `<section class="pa"><div class="k-callout"><span class="k-callout__label">평가 계획이 없습니다</span>
     <span>학교 평가계획서를 받으면 Claude가 옮겨 넣습니다. 직접 만들려면 빈 계획에서 영역을 넣으세요.</span>
     <span><button type="button" class="k-btn k-btn--sm" id="pa-new">빈 평가 계획 만들기</button></span></div></section>`;
@@ -88,7 +122,7 @@ export function planView(plan, lessons, open = new Set()) {
     <p class="pa-sum">수행평가 ${sum.total}점 · 영역 ${plan.areas?.length || 0}개 · 논술형 ${sum.essayPct}%${sum.essay ? ` (${sum.essay}점)` : ''}. 성취도는 성취율 A ${cut[0]}% · B ${cut[1]}% · C ${cut[2]}% · D ${cut[3]}% 이상, 그 아래 E.
       ${plan.source ? `<br><span class="k-muted t-small">${esc(plan.source)}</span>` : ''}</p>
     ${issues.length ? `<div class="k-callout k-callout--warn"><span class="k-callout__label">앞뒤가 안 맞는 곳 ${issues.length}개</span><span>${issues.map(i => esc(i.msg)).join('<br>')}</span></div>` : ''}
-    ${(plan.areas || []).map(a => areaView(plan, a)).join('')}
+    ${(plan.areas || []).map(a => areaView(plan, a, st)).join('')}
     <p><button type="button" class="k-btn k-btn--sm" id="pa-add-area">영역 넣기</button></p>
     ${weeksView(plan, lessons)}${stdView(plan)}
     <p class="k-muted t-small">기본점수는 요소마다 가장 낮은 수준을 더한 값입니다(미제출 점수). 최하점(−1)은 쓰지 않습니다.</p></section>`;
@@ -179,6 +213,30 @@ export async function onPlanClick(b, ctx) {
     const np = { ...p, name: v.name.trim() || p.name, points: num(v.points), levels };
     const ni = { ...it, parts: it.parts.map(x => x.id === p.id ? np : x) };
     await save({ areas: putArea(putItems(a, d.sub, items.map(x => x.id === it.id ? ni : x))) }); return true;
+  }
+  if (d.pstart) {
+    const a = area(d.pstart), c = ctx.course;
+    const criteria = subsOf(a).flatMap(s => (s.items || []).flatMap(it => it.parts?.length
+      ? it.parts.map(p => ({ label: `${it.name} · ${p.name}`, max: Number(p.points) || 0, levels: (p.levels || []).map(v => ({ score: v.score, desc: v.text })) }))
+      : [{ label: it.name, max: Number(it.points) || 0, levels: (it.levels || []).map(v => ({ score: v.score, desc: v.text })) }]));
+    const v = await dialog({ title: '채점 시작', ok: '평가 만들기', body: `시험 점수 확인에 "${esc(a.name)}" 평가를 만듭니다 — 만점 ${a.max}점, 미제출 기본점수 ${areaBase(a)}점, 평가 요소 ${criteria.length}개(수행 수준 그대로), 대상 ${c.classes.map(classLabel).join(' ')}. 학생 공개는 채점 화면에서 반별로 합니다.`,
+      fields: [{ key: 'title', label: '평가 이름', value: a.name }] });
+    if (!v) return true;
+    const ref = await addDoc(collection(db, 'score_assessments'), { title: v.title.trim() || a.name, subject: c.name, term: termOf(c), maxScore: Number(a.max), baseScore: areaBase(a), criteria,
+      classKeys: c.classes.map(k => classKey(c.schoolName, c.grade, k)), publishedClasses: [], plan: { courseId: ctx.courseId, areaId: a.id }, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    ctx.dropStatus();
+    await save({ areas: putArea({ ...a, scoreId: ref.id }) });
+    toast('평가를 만들었습니다. 반 이름을 누르면 채점 화면이 열립니다.'); return true;
+  }
+  if (d.plink) {
+    const a = area(d.plink), list = ctx.status()?.all || [];
+    const v = await dialog({ title: '채점과 잇기', body: `"${esc(a.name)}" 영역을 시험 점수 확인의 평가와 잇습니다. 점수·공개는 그 평가 그대로입니다.`,
+      extra: `<label class="k-field"><span class="k-label">평가 (${esc(termOf(ctx.course))}학기)</span><select class="k-select" name="aid"><option value="">잇지 않음</option>
+        ${list.map(x => `<option value="${x.id}"${x.id === a.scoreId ? ' selected' : ''}>${esc(x.subject || '')} · ${esc(x.title)} (${esc(x.maxScore)}점)</option>`).join('')}</select></label>` });
+    if (!v) return true;
+    const na = { ...a }; if (v.aid) na.scoreId = v.aid; else delete na.scoreId;
+    ctx.dropStatus();
+    await save({ areas: putArea(na) }); return true;
   }
   if (d.pweek) {
     const w = plan.weeks.find(x => x.id === d.pweek);
