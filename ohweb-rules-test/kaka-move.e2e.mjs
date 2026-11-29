@@ -2,6 +2,7 @@
 // 1) 내 정보(k/me.html): 사진 바꾸기·지우기, 비밀번호 바꾸기, 체험 계정 막힘, 영어, kaká 메뉴·옛 마이페이지에서 들어가기
 // 3) 교사 도구: admin k/tools.html·k/timer.html·k/notice.html, 옛 timer.html·notice.html → 새 화면 (자리 배치는 test:seats)
 // 4) 설문지: 학생 k/forms.html(만들기·결과·응답 지우기·마감) · 응답 k/form.html(필수·쪽 넘기기·고치기·익명·영어·마감) · 선생님 admin k/forms.html · 옛 formlab·formfill·forms.html → 새 화면
+// 5) 관리: admin k/manage.html(학생: 명단 맞춤·잠금 풀기·고치기·더하기·CSV·지우기 / 학교 / 앱 공개) · 옛 admin.html#students → 새 화면
 // 2) 질문하기: 학생 k/qna.html(보내기·첨부·밤 잠금·선생님 답 읽음) · 선생님 admin k/qna.html(목록·새 질문·답장·알림 끄기·?student=) · 옛 qna.html·messages.html → 새 화면
 import { chromium } from 'playwright-core';
 import { readFileSync } from 'node:fs';
@@ -242,8 +243,7 @@ try {
   await ap.fill('#text', '어디가 어려운지 코드를 보여 줄래요?');
   await ap.press('#text', 'Enter');
   await ap.waitForFunction(() => document.querySelectorAll('#log .m--me').length === 1);
-  th = await thread('StuA');
-  ok('선생님 답장: sender admin', th.msgs[2]?.sender === 'admin');
+  ok('선생님 답장: sender admin', await until(async () => (th = await thread('StuA')).msgs[2]?.sender === 'admin'));
   // 학생 화면에 바로 보이고 읽음으로
   await page.waitForFunction(() => document.querySelector('.m:not(.m--me) .m__text')?.textContent.includes('코드를 보여'));
   ok('학생: 선생님 답이 바로 보임(선생님 이름표)', (await page.textContent('.m:not(.m--me) .m__who')) === '선생님');
@@ -411,6 +411,66 @@ try {
     await tp.click('[data-act="del"]');
     ok('지우기: 설문·응답 모두', await until(async () => { const d = await formDocs(); return !d.forms.length && !d.resps.length; }) && (await tp.textContent('#list')).includes('학생이 만든 설문이 아직 없습니다.'));
     await tctx.close();
+  }
+  // ── 관리(학교·학생·앱 공개) ──
+  {
+    const fsGet = async p => { let d; await env.withSecurityRulesDisabled(async c => { const s = await getDoc(doc(c.firestore(), p)); d = s.exists() ? s.data() : null; }); return d; };
+    const fsAll = async col => { let d; await env.withSecurityRulesDisabled(async c => { d = (await getDocs(collection(c.firestore(), col))).docs.map(x => ({ id: x.id, ...x.data() })); }); return d; };
+    await env.withSecurityRulesDisabled(async c => {
+      const db = c.firestore();
+      await setDoc(doc(db, 'schools/SC1'), { name: 'S중', code: 's', createdAt: Timestamp.now() });
+      await setDoc(doc(db, 'student_directory/StuB'), { schoolName: 'S중', grade: '1', class: '3', number: 4, registered: true, locked: true, failedAttempts: 5 });
+      await setDoc(doc(db, 'student_directory/Gone'), { schoolName: 'S중', grade: '1', class: '9', number: 1, registered: false });
+    });
+    const pwCalls = [];
+    const mctx = await newCtx(A); const mp = await mctx.newPage(); watch(mp);
+    await mctx.route('**/api/reset-student-password', async route => {
+      const b = JSON.parse(route.request().postData()); pwCalls.push(b);
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ results: b.studentDocIds.map(id => ({ id, ok: true })) }) });
+    });
+    const dlg = async (fill = {}) => { await mp.waitForSelector('.k-dialog'); for (const [k, v] of Object.entries(fill)) { if (typeof v === 'boolean') await mp.setChecked(`.k-dialog [name="${k}"]`, v); else await mp.fill(`.k-dialog [name="${k}"]`, v); } await mp.click('.k-dialog .k-dialog__actions button:last-child'); await mp.waitForSelector('.k-dialog', { state: 'detached' }); };
+    await mp.goto('http://localhost:8098/admin.html#students'); await mp.waitForURL('**/k/manage.html#students'); await mp.waitForSelector('.k-table tbody tr');
+    ok('옛 admin.html#students → k/manage.html, 머리글 [관리]', await mp.evaluate(() => document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '관리' && document.querySelector('[data-tab="students"]').getAttribute('aria-selected') === 'true'));
+    ok('공개 명단 맞춤: 빠진 학생 추가, 지워진 학생 정리', await until(async () => (await fsGet('student_directory/StuA'))?.schoolName === 'S중' && !(await fsGet('student_directory/Gone'))));
+    await mp.selectOption('#f-school', 'S중');
+    ok('학교 고르면 그 학교 학생만(이름 순서·잠김 표시)', (await mp.$$eval('.k-table tbody tr td b', e => e.map(x => x.textContent))).join() === '김학생,이학생' && (await mp.textContent('.sum')) === '2명, 잠김 1명');
+    await mp.click('tr:has-text("이학생") [data-act="unlock"]');
+    ok('잠금 풀기 → 명단·학생 문서 모두', await until(async () => (await fsGet('student_directory/StuB')).locked === false && (await fsGet('students/StuB')).failedAttempts === 0) && (await mp.textContent('.sum')) === '2명');
+    await mp.click('tr:has-text("김학생") td b');
+    await dlg({ name: '김학생', reset: true, master: true });
+    ok('고치기: 1234로 초기화(서버) + 마스터', await until(async () => { const s = await fsGet('students/StuA'); return s.isMaster === true && s.mustChangePassword === true && s.registered === true; }) && pwCalls.some(c => c.studentDocIds.join() === 'StuA' && c.newPassword === '1234'));
+    await mp.click('[data-act="add"]');
+    await dlg({ grade: '1', class: '2', number: '7', name: '박새로' });
+    let added;
+    ok('학생 더하기: 학생·명단 문서 + 계정', await until(async () => { added = (await fsAll('students')).find(s => s.name === '박새로'); return added && added.registered === true && (await fsGet('student_directory/' + added.id))?.class === '2'; }) && added.schoolName === 'S중');
+    await mp.setInputFiles('#csvfile', { name: 'm.csv', mimeType: 'text/csv', buffer: Buffer.from('학교,학년,반,번호,이름\nS중,2,1,1,최가람\nS중,2,1,2,"정나래"\n') });
+    await mp.waitForSelector('.csv');
+    ok('CSV 미리 보기', (await mp.textContent('.csv p')).startsWith('CSV에서 2명을 읽었습니다.'));
+    await mp.click('[data-act="csv-go"]');
+    ok('CSV 올리기 → 2명 + 계정', await until(async () => (await fsAll('students')).filter(s => s.grade === '2' && s.registered).length === 2) && pwCalls.some(c => c.studentDocIds.length === 2));
+    if (SHOT) await mp.screenshot({ path: path.join(SHOT, 'manage-students.png'), fullPage: true });
+    await mp.click('tr:has-text("박새로") [data-act="del"]');
+    await dlg();
+    ok('학생 지우기 → 학생·명단 문서', await until(async () => !(await fsGet('students/' + added.id)) && !(await fsGet('student_directory/' + added.id))));
+
+    await mp.click('[data-tab="schools"]'); await mp.waitForSelector('#addschool');
+    ok('학교: 목록·학생 수', (await mp.textContent('.k-table tbody')).includes('S중s4명'));
+    await mp.fill('#addschool [name="name"]', '새학교'); await mp.click('#addschool button');
+    await mp.waitForSelector('tr[data-name="새학교"]');
+    ok('학교 더하기', (await fsAll('schools')).some(s => s.name === '새학교'));
+    await mp.click('tr[data-name="새학교"] [data-act="delschool"]'); await dlg();
+    ok('학교 지우기', await until(async () => !(await fsAll('schools')).some(s => s.name === '새학교')));
+
+    await mp.click('[data-tab="apps"]'); await mp.waitForSelector('#a-school');
+    await mp.selectOption('#a-school', 'S중'); await mp.waitForSelector('tr[data-row]');
+    ok('앱 공개: 학생이 있는 반만(학년 묶음)', (await mp.$$eval('tr[data-row] b', e => e.map(x => x.textContent))).join() === '1학년 2반,1학년 3반,2학년 1반');
+    await mp.check('tr[data-row="S중__g1__c2"] [data-app="form"]');
+    ok('켜기 → appSettings/학교__g학년__c반', await until(async () => (await fsGet('appSettings/S중__g1__c2'))?.apps?.form === true));
+    await mp.selectOption('#a-grade', '1');
+    await mp.click('[data-col="ai"][data-on="1"]');
+    ok('열 모두 켜기 = 보이는 반만(1학년)', await until(async () => (await fsGet('appSettings/S중__g1__c3'))?.apps?.ai === true) && !(await fsGet('appSettings/S중__g2__c1')) && (await mp.textContent('th:has([data-col="ai"]) small')) === '2/2반');
+    if (SHOT) await mp.screenshot({ path: path.join(SHOT, 'manage-apps.png'), fullPage: true });
+    await mctx.close();
   }
   ok('화면 오류 없음(전체)', !errors.length, errors.join(' | '));
 } catch (e) { fails++; console.log('❌ 실패: ' + e.message); }

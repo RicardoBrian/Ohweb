@@ -89,6 +89,7 @@ await check('선생님 공지 메모', 'https://admin.kakainfo.com/k/notice.html
 await check('학생 내 설문지', 'https://kakainfo.com/k/forms.html#res=F1', () => document.querySelector('.fc-bar__val')?.textContent === '1 · 100%' && document.querySelector('[data-act="copy"] svg'));
 await check('설문 응답(옛 formfill → k/form)', 'https://kakainfo.com/formfill?id=F1', () => location.pathname.startsWith('/k/form') && document.querySelectorAll('.k-choice').length === 2);
 await check('선생님 설문지', 'https://admin.kakainfo.com/k/forms.html', () => document.querySelector('.forms [data-act="show"] svg') && document.querySelector('#lead').textContent.includes('응답 1개'));
+await check('선생님 관리', 'https://admin.kakainfo.com/k/manage.html', () => document.querySelector('.k-table tbody tr td b')?.textContent === '김학생' && document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '관리');
 await check('선생님 자리 배치(kaká 모양)', 'https://admin.kakainfo.com/seats.html', () => document.querySelector('.k-logo svg') && getComputedStyle(document.body).backgroundColor !== '' && document.body.classList.contains('kaka'));
 
 await browser.close(); await env.cleanup();
