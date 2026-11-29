@@ -38,6 +38,8 @@ await env.withSecurityRulesDisabled(async c => {
   await S('help_requests/S1_L1', { studentId: 'S1', courseId: 'C1', lessonId: 'L1', open: false, asks: 2, at: NOWISO, resolvedBy: 'teacher' });
   await S('observations/O1', { studentId: 'S1', classKey: 'S중__g1__c1', term: TERM, day: NOWISO.slice(0, 10), at: NOW.getTime(), tags: ['친구를 도움'], text: '짝에게 들여쓰기를 알려 줌', courseId: 'C1', subject: '정보', lessonId: 'L1', standards: ['9정03-05'] });
   await S('observations/O2', { studentId: 'S1', classKey: 'S중__g1__c1', term: '2020-1', day: '2020-04-01', at: Date.UTC(2020, 3, 1), tags: ['협력'], text: '옛 학기', subject: '정보' });
+  await S('observations/O3', { studentId: 'S1', classKey: 'S중__g1__c1', term: '2019-2', day: '2019-09-01', at: Date.UTC(2019, 8, 1), tags: ['끝까지 고침'], text: '과목이 적힌 관찰', courseId: 'C1', subject: '정보' });
+  await S('observations/O4', { studentId: 'S1', classKey: 'S중__g1__c1', term: TERM, day: NOWISO.slice(0, 10), at: NOW.getTime(), tags: ['협력'], text: '다른 과목 관찰', courseId: 'C2', subject: '다른 과목' });
   await S('posts/P1', { studentId: 'S1', classTitle: '1반 정보 게시판', srcLang: 'ru', subRu: 'Мой проект', msgRu: 'Я сделал игру с циклом', subKo: '내 프로젝트', msgKo: '반복문으로 게임을 만들었어요', createdAt: NOW, deleted: false });
   await S('posts/P0', { studentId: 'S1', classTitle: '1반', subKo: '지운 글', msgKo: '지움', createdAt: NOW, deleted: true });
   await S('qna_threads/S1', { studentName: '김하늘' });
@@ -117,13 +119,13 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('#ed .rc-e').length >= 8, null, { timeout: 15000 });
   ok('기록장: 학생 고름(이름·반)', /1반 1번 김하늘/.test(await page.textContent('#ed h2')) && (await page.getAttribute('tr[data-sid="S1"]', 'aria-selected')) === 'true');
   const sum = await page.textContent('.rc-sum');
-  ok('기록장: 원천별 줄 수', ['평가 1', '비고 1', '시험 답 1', '작업 1', '도움 요청 1', '관찰 1', '게시판 1', '질문 1', 'AI 실험실 2', '자기평가 1'].every(x => sum.includes(x)), sum);
+  ok('기록장: 원천별 줄 수', ['평가 1', '비고 1', '시험 답 1', '작업 1', '도움 요청 1', '관찰 2', '게시판 1', '질문 1', 'AI 실험실 2', '자기평가 1'].every(x => sum.includes(x)), sum);
   const r = await rows(), all = r.map(x => x.t).join(' | ');
   ok('평가: 점수·채점 사유·계획 영역', /스크래치 1차 · 22\/25점/.test(all) && /반복 횟수를 변수로 조절함/.test(all) && /계획: 프로그래밍/.test(all));
   ok('평가: 채점 화면 링크(반까지)', (await page.getAttribute('.rc-e[data-kind="평가"] .t a', 'href')) === '../score.html#a=SA1&c=S%EC%A4%91__g1__c1');
   ok('시험 서술 답·비고', /같은 명령을 여러 번/.test(all) && /4\/5점/.test(all) && /친구에게 반복문을 설명해 줌/.test(all));
   ok('도구 작업: 이 과목 것만(다른 과목 작업 뺌)', /파이썬 · 반복문/.test(all) && /저장 3번, 실행 5번, 2줄/.test(all) && !/저장 9번/.test(all));
-  ok('도움 요청·관찰(이 학기만)', /2번 요청 · 해결/.test(all) && /짝에게 들여쓰기를 알려 줌/.test(all) && !/옛 학기/.test(all));
+  ok('도움 요청·관찰(이 과목만 — 과목 없는 옛 관찰은 학기로)', /2번 요청 · 해결/.test(all) && /짝에게 들여쓰기를 알려 줌/.test(all) && /과목이 적힌 관찰/.test(all) && !/옛 학기/.test(all) && !/다른 과목 관찰/.test(all));
   ok('AI 실험실: 요약·분석·자기평가', /분리수거 판별기/.test(all) && /학습 사진 22장, 정확도 80%/.test(all) && /빛 반사 \/ 사진을 더 찍기/.test(all) && /별 4개/.test(all));
   ok('게시판: 지운 글은 뺌', !/지운 글/.test(all));
   await page.waitForFunction(() => /\[ko\] Как сделать/.test(document.querySelector('#ed').textContent), null, { timeout: 8000 });
@@ -133,7 +135,7 @@ try {
   ok('한국어 글은 번역 안 함', !(await page.$('.rc-e[data-kind="관찰"] .ko')));
   // ② 종류만 보기
   await page.click('.rc-sum button[data-kind="관찰"]');
-  ok('종류 누르면 그것만', (await rows()).every(x => x.kind === '관찰') && (await rows()).length === 1);
+  ok('종류 누르면 그것만', (await rows()).every(x => x.kind === '관찰') && (await rows()).length === 2);
   await page.click('.rc-sum button[data-kind=""]');
   // ③ 성취기준별
   await page.click('[data-view="std"]');
