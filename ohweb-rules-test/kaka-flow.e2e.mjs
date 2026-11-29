@@ -155,6 +155,16 @@ try {
   const art = await sp.textContent('main');
   ok('5. 학생 오늘 화면 = 방금 공개한 차시(글·도구)', art.includes('입력과 출력') && art.includes('이름을 받아 인사합니다') && art.includes('이름 받아 인사하기'), art.slice(0, 200));
   ok('5. 넓은 화면: 왼쪽에 내 차시 목록(지금 차시 표시)', await sp.isVisible('.side a[aria-current="page"]') && (await sp.textContent('.side a[aria-current="page"]')).includes('입력과 출력'));
+  ok('5. 차시 목록이 화면 왼쪽 끝에 붙음', await sp.evaluate(() => document.querySelector('.side').getBoundingClientRect().left === 0));
+  if (process.env.SIDE_SHOT) await sp.screenshot({ path: process.env.SIDE_SHOT + '/side-on.png', clip: { x: 0, y: 0, width: 1280, height: 420 } });
+  await sp.click('#side-btn');
+  ok('5. [목록] 단추로 숨김 → 본문 가운데', await sp.evaluate(() => !document.querySelector('.side').offsetWidth && document.getElementById('side-btn').getAttribute('aria-expanded') === 'false'
+    && Math.abs(document.querySelector('main').getBoundingClientRect().left + document.querySelector('main').getBoundingClientRect().right - innerWidth) < 30));
+  if (process.env.SIDE_SHOT) await sp.screenshot({ path: process.env.SIDE_SHOT + '/side-off.png', clip: { x: 0, y: 0, width: 1280, height: 420 } });
+  await sp.reload(); await sp.waitForSelector('.kd-tool__slot a');
+  ok('5. 숨긴 것을 기억(새로고침 뒤에도)', await sp.evaluate(() => !document.querySelector('.side').offsetWidth));
+  await sp.click('#side-btn');
+  ok('5. 다시 누르면 보임', await sp.isVisible('.side a[aria-current="page"]'));
   await sp.evaluate(() => localStorage.setItem('ohinfo_lang', 'en')); await sp.reload();
   await sp.waitForSelector('.kd-tool__slot a');
   ok('5. 영어로 바꾸면 번역된 차시', (await sp.textContent('main')).includes('[en] input() 으로 이름을'));
@@ -177,7 +187,12 @@ try {
   ok('5. 학생 계정에 저장(과목·반·번호·실행 1번)', !!w && w.courseId === courseId && w.class === '2' && w.number === 3 && w.runs === 1, JSON.stringify(w));
   if (SHOT) await sp.screenshot({ path: SHOT + '/flow-student.png' });
   await sp.setViewportSize({ width: 390, height: 800 }); await sp.goto('http://localhost:8099/k/'); await sp.waitForSelector('.kd-tool__slot a');
-  ok('5. 폰 너비: 가로 스크롤 없음·목록 숨김·머리글 한 줄', await sp.evaluate(() => document.documentElement.scrollWidth <= innerWidth && !document.querySelector('.side').offsetWidth && document.querySelector('.k-nav a').offsetHeight < 40));
+  ok('5. 폰 너비: 가로 스크롤 없음·목록 숨김·머리글 한 줄', await sp.evaluate(() => document.documentElement.scrollWidth <= innerWidth && !document.querySelector('.side').offsetWidth && document.querySelector('.k-nav a').offsetHeight < 40), await sp.evaluate(() => JSON.stringify([document.documentElement.scrollWidth, innerWidth, document.querySelector('.side').offsetWidth, document.querySelector('.k-nav a').offsetHeight, [...document.querySelector('.k-header').children].map(e => e.className + ':' + Math.round(e.getBoundingClientRect().right))])));
+  await sp.click('#side-btn');
+  ok('5. 폰 너비: [목록] 단추로 위에 덮어 열림', await sp.evaluate(() => { const r = document.querySelector('.side').getBoundingClientRect(); return r.left === 0 && r.width > 200 && getComputedStyle(document.querySelector('.side')).position === 'fixed'; }));
+  if (process.env.SIDE_SHOT) await sp.screenshot({ path: process.env.SIDE_SHOT + '/side-phone.png' });
+  await sp.click('.side a[aria-current="page"]');
+  ok('5. 폰 너비: 차시를 누르면 목록이 닫힘', await sp.evaluate(() => !document.querySelector('.side').offsetWidth));
 
   // ── 6. 선생님: 학생 작업 ──
   await tp.goto(`http://localhost:8098/k/lesson.html?id=${lesson0.id}`);

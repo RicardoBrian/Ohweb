@@ -23,11 +23,22 @@
   .layout { display: grid; grid-template-columns: minmax(0, 1fr); }
   .side { display: none; }
   .page--wide { max-width: var(--content-w); }
+  /* 넓은 화면: 차시 목록은 왼쪽 끝에 붙고, 머리글 [목록] 단추로 접고 편다(기억함 kaka_side). 좁은 화면: 단추로 위에 덮어 연다 */
   @media (min-width: 1100px) {
-    .layout { grid-template-columns: 240px minmax(0, var(--reading-w)); column-gap: var(--space-7); justify-content: center; padding: 0 var(--space-5); }
-    .layout > .page { padding-left: 0; padding-right: 0; }
-    .side { display: block; position: sticky; top: var(--header-h); align-self: start; max-height: calc(100vh - var(--header-h)); overflow: auto; padding: var(--space-6) 0; box-sizing: border-box; }
+    .layout { grid-template-columns: 264px minmax(0, 1fr); }
+    .layout > .page { justify-self: center; width: 100%; }
+    .side { display: block; position: sticky; top: var(--header-h); align-self: start; height: calc(100vh - var(--header-h)); overflow: auto; padding: var(--space-5) var(--space-4) var(--space-6) var(--space-5); border-right: 1px solid var(--line); box-sizing: border-box; }
+    body.side-off .layout { grid-template-columns: minmax(0, 1fr); }
+    body.side-off .side { display: none; }
   }
+  @media (max-width: 1099px) {
+    body.side-open .side { display: block; position: fixed; z-index: 15; top: var(--header-h); left: 0; bottom: 0; width: min(300px, 85vw); overflow: auto; padding: var(--space-5); box-sizing: border-box; background: var(--bg); border-right: 1px solid var(--line); box-shadow: var(--shadow-pop); }
+  }
+  .side-btn { margin-right: calc(var(--space-2) - var(--space-5)); }
+  .side-btn[data-tip]::after { left: 0; transform: none; }
+  body:not(:has(.side)) .side-btn { display: none; }
+  @media (max-width: 600px) { .side-btn { margin-right: calc(-1 * var(--space-2)); } }
+  .lang-short { display: none; }
   .help { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-top: var(--space-3); }
   .help .k-btn svg { margin-right: 6px; }
   .help__on { display: inline-flex; gap: 6px; align-items: center; font: 500 15px/22px var(--font-sans); color: var(--ink); }
@@ -44,7 +55,8 @@
   .side a:hover { background: var(--surface-2); color: var(--ink); }
   .side a[aria-current="page"] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
   .side .no { color: var(--ink-3); font-variant-numeric: tabular-nums; }
-  @media (max-width: 600px) { .k-header { gap: var(--space-3); padding: 0 var(--space-4); } .page { padding: var(--space-5) var(--space-4) var(--space-7); } .k-nav a { padding: 8px 6px; } }
+  @media (max-width: 600px) { .k-header { gap: var(--space-3); padding: 0 var(--space-3); } .page { padding: var(--space-5) var(--space-4) var(--space-7); } .k-nav a { padding: 8px 6px; } }
+  @media (max-width: 440px) { .lang-full { display: none; } .lang-short { display: inline; } .k-header { gap: var(--space-2); } }
 </style>
 </head>
 <body>
@@ -54,7 +66,7 @@
 <script type="module">
 import { session, api, getLang, setLang, esc, nameIn, stuNo, logout } from '/k/stu.js?v=1128';
 import { LOGO_SVG } from '/kaka/logo.js?v=1128';
-import { icon } from '/kaka/icons.js?v=1134';
+import { icon } from '/kaka/icons.js?v=1137';
 import { mountBoard, BOARD_CSS } from '/k/board.js?v=1128';
 import { LANGS, fsDecode, localized, renderBlocks, splitSlides, clean, DOC_CSS } from '/kaka/render.js?v=1134';
 import { openDeck, DECK_CSS } from '/kaka/deck.js?v=1134';
@@ -65,10 +77,10 @@ document.head.insertAdjacentHTML('beforeend', `<style>${DOC_CSS}${BOARD_CSS}
 
 // 화면 글(네 언어). 짧고 번역하기 쉽게.
 const T = {
-  ko: { board: '게시판', ailab: 'AI 실험실', form: '설문지', exam: '시험', score: '내 점수', qna: '질문하기', oldHome: '이전 첫 화면(마이페이지)', me: '내 정보', labGroup: '우리 모둠', labNone: '아직 모둠이 없습니다. 선생님이 모둠을 정하면 들어갈 수 있어요.', labSteps: ['문제 정의', '데이터 수집', '학습', '평가', '배포'], labTs2: '데이터 살펴보기', labStep: (n, s) => `${n}단계 ${s}`, wide: '게시판 넓게 보기', help: '도움 요청', helpOn: '선생님께 알렸습니다', helpCancel: '취소', helpSeen: '선생님이 확인했습니다', done: '끝', doing: '하는 중', check: '확인', run: '실행', input: '입력', running: '실행 중…', noOut: '(출력 없음)', passed: (a, b) => `테스트 ${a}/${b} 통과`, failCase: '처음 틀린 테스트', expected: '예상 출력', got: '내 출력', timeout: '시간 초과', runFail: '실행하지 못했어요. 다시 눌러 주세요.', right: '맞았습니다', wrong: '틀렸습니다', answerIs: '정답', tries: n => `${n}번째`, pick: '답을 고르거나 쓰세요.', today: '오늘 차시', list: '내 과목', no: n => `${n}차시`, none: '아직 열린 차시가 없습니다.', noneSub: '선생님이 차시를 열면 여기에 보입니다.', empty: '선생님이 아직 내용을 넣지 않았습니다.', closed: '열 수 없는 차시입니다.', fail: '불러오지 못했습니다. 새로고침하세요.', prev: '이전 차시', next: '다음 차시', lang: '언어', logout: '로그아웃', now: '지금', open: '열기' },
-  zh: { board: '留言板', ailab: 'AI实验室', form: '问卷', exam: '考试', score: '我的成绩', qna: '提问', oldHome: '旧主页（我的页面）', me: '我的信息', labGroup: '我们小组', labNone: '还没有小组。老师分好小组后就可以进入。', labSteps: ['定义问题', '收集数据', '训练', '评估', '发布'], labTs2: '查看数据', labStep: (n, s) => `第${n}步 ${s}`, wide: '全屏查看留言板', help: '请求帮助', helpOn: '已通知老师', helpCancel: '取消', helpSeen: '老师已经看到了', done: '完成', doing: '进行中', check: '检查', run: '运行', input: '输入', running: '运行中…', noOut: '（无输出）', passed: (a, b) => `通过测试 ${a}/${b}`, failCase: '第一个未通过的测试', expected: '预期输出', got: '我的输出', timeout: '超时', runFail: '无法运行，请再试一次。', right: '答对了', wrong: '答错了', answerIs: '正确答案', tries: n => `第${n}次`, pick: '请选择或填写答案。', today: '今天的课', list: '我的科目', no: n => `第${n}课时`, none: '还没有开放的课时。', noneSub: '老师开放课时后会显示在这里。', empty: '老师还没有添加内容。', closed: '无法打开这个课时。', fail: '加载失败。请刷新页面。', prev: '上一课时', next: '下一课时', lang: '语言', logout: '退出', now: '现在', open: '打开' },
-  ru: { board: 'Доска', ailab: 'AI-лаборатория', form: 'Анкеты', exam: 'Экзамен', score: 'Мои оценки', qna: 'Задать вопрос', oldHome: 'Старая главная (профиль)', me: 'Мой профиль', labGroup: 'Наша группа', labNone: 'Группы пока нет. Когда учитель составит группы, можно будет войти.', labSteps: ['Задача', 'Сбор данных', 'Обучение', 'Оценка', 'Публикация'], labTs2: 'Изучаем данные', labStep: (n, s) => `шаг ${n}: ${s}`, wide: 'Открыть доску на весь экран', help: 'Нужна помощь', helpOn: 'Учитель получил сигнал', helpCancel: 'Отменить', helpSeen: 'Учитель увидел', done: 'Готово', doing: 'В процессе', check: 'Проверить', run: 'Запустить', input: 'Ввод', running: 'Выполняется…', noOut: '(нет вывода)', passed: (a, b) => `Тесты: ${a}/${b}`, failCase: 'Первый непройденный тест', expected: 'Ожидаемый вывод', got: 'Мой вывод', timeout: 'Превышено время', runFail: 'Не удалось запустить. Попробуйте ещё раз.', right: 'Верно', wrong: 'Неверно', answerIs: 'Ответ', tries: n => `попытка ${n}`, pick: 'Выберите или напишите ответ.', today: 'Урок сегодня', list: 'Мои предметы', no: n => `Урок ${n}`, none: 'Открытых уроков пока нет.', noneSub: 'Когда учитель откроет урок, он появится здесь.', empty: 'Учитель ещё не добавил материал.', closed: 'Этот урок нельзя открыть.', fail: 'Не удалось загрузить. Обновите страницу.', prev: 'Предыдущий урок', next: 'Следующий урок', lang: 'Язык', logout: 'Выйти', now: 'Сейчас', open: 'Открыть' },
-  en: { board: 'Board', ailab: 'AI Lab', form: 'Forms', exam: 'Exam', score: 'My scores', qna: 'Ask a question', oldHome: 'Old home (my page)', me: 'My profile', labGroup: 'Our group', labNone: 'No group yet. You can join once your teacher sets up groups.', labSteps: ['Define', 'Collect', 'Train', 'Evaluate', 'Deploy'], labTs2: 'Explore data', labStep: (n, s) => `Step ${n}: ${s}`, wide: 'Open the board full width', help: 'Ask for help', helpOn: 'Your teacher has been told', helpCancel: 'Cancel', helpSeen: 'Your teacher saw it', done: 'Done', doing: 'In progress', check: 'Check', run: 'Run', input: 'Input', running: 'Running…', noOut: '(no output)', passed: (a, b) => `${a}/${b} tests passed`, failCase: 'First failed test', expected: 'Expected', got: 'My output', timeout: 'Timed out', runFail: 'Could not run. Please try again.', right: 'Correct', wrong: 'Not quite', answerIs: 'Answer', tries: n => `try ${n}`, pick: 'Choose or type an answer.', today: "Today's lesson", list: 'My subjects', no: n => `Lesson ${n}`, none: 'No lessons are open yet.', noneSub: 'When your teacher opens a lesson, it appears here.', empty: 'Your teacher has not added content yet.', closed: 'This lesson cannot be opened.', fail: 'Could not load. Please refresh.', prev: 'Previous lesson', next: 'Next lesson', lang: 'Language', logout: 'Log out', now: 'Now', open: 'Open' },
+  ko: { sideTip: '차시 목록 보이기·숨기기', board: '게시판', ailab: 'AI 실험실', form: '설문지', exam: '시험', score: '내 점수', qna: '질문하기', oldHome: '이전 첫 화면(마이페이지)', me: '내 정보', labGroup: '우리 모둠', labNone: '아직 모둠이 없습니다. 선생님이 모둠을 정하면 들어갈 수 있어요.', labSteps: ['문제 정의', '데이터 수집', '학습', '평가', '배포'], labTs2: '데이터 살펴보기', labStep: (n, s) => `${n}단계 ${s}`, wide: '게시판 넓게 보기', help: '도움 요청', helpOn: '선생님께 알렸습니다', helpCancel: '취소', helpSeen: '선생님이 확인했습니다', done: '끝', doing: '하는 중', check: '확인', run: '실행', input: '입력', running: '실행 중…', noOut: '(출력 없음)', passed: (a, b) => `테스트 ${a}/${b} 통과`, failCase: '처음 틀린 테스트', expected: '예상 출력', got: '내 출력', timeout: '시간 초과', runFail: '실행하지 못했어요. 다시 눌러 주세요.', right: '맞았습니다', wrong: '틀렸습니다', answerIs: '정답', tries: n => `${n}번째`, pick: '답을 고르거나 쓰세요.', today: '오늘 차시', list: '내 과목', no: n => `${n}차시`, none: '아직 열린 차시가 없습니다.', noneSub: '선생님이 차시를 열면 여기에 보입니다.', empty: '선생님이 아직 내용을 넣지 않았습니다.', closed: '열 수 없는 차시입니다.', fail: '불러오지 못했습니다. 새로고침하세요.', prev: '이전 차시', next: '다음 차시', lang: '언어', logout: '로그아웃', now: '지금', open: '열기' },
+  zh: { sideTip: '显示/隐藏课时列表', board: '留言板', ailab: 'AI实验室', form: '问卷', exam: '考试', score: '我的成绩', qna: '提问', oldHome: '旧主页（我的页面）', me: '我的信息', labGroup: '我们小组', labNone: '还没有小组。老师分好小组后就可以进入。', labSteps: ['定义问题', '收集数据', '训练', '评估', '发布'], labTs2: '查看数据', labStep: (n, s) => `第${n}步 ${s}`, wide: '全屏查看留言板', help: '请求帮助', helpOn: '已通知老师', helpCancel: '取消', helpSeen: '老师已经看到了', done: '完成', doing: '进行中', check: '检查', run: '运行', input: '输入', running: '运行中…', noOut: '（无输出）', passed: (a, b) => `通过测试 ${a}/${b}`, failCase: '第一个未通过的测试', expected: '预期输出', got: '我的输出', timeout: '超时', runFail: '无法运行，请再试一次。', right: '答对了', wrong: '答错了', answerIs: '正确答案', tries: n => `第${n}次`, pick: '请选择或填写答案。', today: '今天的课', list: '我的科目', no: n => `第${n}课时`, none: '还没有开放的课时。', noneSub: '老师开放课时后会显示在这里。', empty: '老师还没有添加内容。', closed: '无法打开这个课时。', fail: '加载失败。请刷新页面。', prev: '上一课时', next: '下一课时', lang: '语言', logout: '退出', now: '现在', open: '打开' },
+  ru: { sideTip: 'Показать или скрыть список уроков', board: 'Доска', ailab: 'AI-лаборатория', form: 'Анкеты', exam: 'Экзамен', score: 'Мои оценки', qna: 'Задать вопрос', oldHome: 'Старая главная (профиль)', me: 'Мой профиль', labGroup: 'Наша группа', labNone: 'Группы пока нет. Когда учитель составит группы, можно будет войти.', labSteps: ['Задача', 'Сбор данных', 'Обучение', 'Оценка', 'Публикация'], labTs2: 'Изучаем данные', labStep: (n, s) => `шаг ${n}: ${s}`, wide: 'Открыть доску на весь экран', help: 'Нужна помощь', helpOn: 'Учитель получил сигнал', helpCancel: 'Отменить', helpSeen: 'Учитель увидел', done: 'Готово', doing: 'В процессе', check: 'Проверить', run: 'Запустить', input: 'Ввод', running: 'Выполняется…', noOut: '(нет вывода)', passed: (a, b) => `Тесты: ${a}/${b}`, failCase: 'Первый непройденный тест', expected: 'Ожидаемый вывод', got: 'Мой вывод', timeout: 'Превышено время', runFail: 'Не удалось запустить. Попробуйте ещё раз.', right: 'Верно', wrong: 'Неверно', answerIs: 'Ответ', tries: n => `попытка ${n}`, pick: 'Выберите или напишите ответ.', today: 'Урок сегодня', list: 'Мои предметы', no: n => `Урок ${n}`, none: 'Открытых уроков пока нет.', noneSub: 'Когда учитель откроет урок, он появится здесь.', empty: 'Учитель ещё не добавил материал.', closed: 'Этот урок нельзя открыть.', fail: 'Не удалось загрузить. Обновите страницу.', prev: 'Предыдущий урок', next: 'Следующий урок', lang: 'Язык', logout: 'Выйти', now: 'Сейчас', open: 'Открыть' },
+  en: { sideTip: 'Show or hide the lesson list', board: 'Board', ailab: 'AI Lab', form: 'Forms', exam: 'Exam', score: 'My scores', qna: 'Ask a question', oldHome: 'Old home (my page)', me: 'My profile', labGroup: 'Our group', labNone: 'No group yet. You can join once your teacher sets up groups.', labSteps: ['Define', 'Collect', 'Train', 'Evaluate', 'Deploy'], labTs2: 'Explore data', labStep: (n, s) => `Step ${n}: ${s}`, wide: 'Open the board full width', help: 'Ask for help', helpOn: 'Your teacher has been told', helpCancel: 'Cancel', helpSeen: 'Your teacher saw it', done: 'Done', doing: 'In progress', check: 'Check', run: 'Run', input: 'Input', running: 'Running…', noOut: '(no output)', passed: (a, b) => `${a}/${b} tests passed`, failCase: 'First failed test', expected: 'Expected', got: 'My output', timeout: 'Timed out', runFail: 'Could not run. Please try again.', right: 'Correct', wrong: 'Not quite', answerIs: 'Answer', tries: n => `try ${n}`, pick: 'Choose or type an answer.', today: "Today's lesson", list: 'My subjects', no: n => `Lesson ${n}`, none: 'No lessons are open yet.', noneSub: 'When your teacher opens a lesson, it appears here.', empty: 'Your teacher has not added content yet.', closed: 'This lesson cannot be opened.', fail: 'Could not load. Please refresh.', prev: 'Previous lesson', next: 'Next lesson', lang: 'Language', logout: 'Log out', now: 'Now', open: 'Open' },
 };
 let lang = getLang(T);
 const t = () => T[lang];
@@ -91,9 +103,10 @@ const docCache = {};
 
 function header() {
   const route = location.hash.startsWith('#list') ? 'list' : 'today';
-  return `<header class="k-header"><a class="k-logo" href="#" aria-label="kaká">${LOGO_SVG}</a>
+  const wide = matchMedia('(min-width: 1100px)').matches, sideShown = wide ? !document.body.classList.contains('side-off') : document.body.classList.contains('side-open');
+  return `<header class="k-header"><button class="k-ibtn side-btn" id="side-btn" aria-label="${esc(t().sideTip)}" data-tip="${esc(t().sideTip)}" aria-expanded="${sideShown}">${icon('sidebar', 20)}</button><a class="k-logo" href="#" aria-label="kaká">${LOGO_SVG}</a>
     <nav class="k-nav"><a href="#" ${route === 'today' ? 'aria-current="page"' : ''}>${esc(t().today)}</a><a href="#list" ${route === 'list' ? 'aria-current="page"' : ''}>${esc(t().list)}</a>${apps.exam ? `<a href="/exam.html">${esc(t().exam)}</a>` : ''}</nav>
-    <div class="k-header__end"><div class="lang"><button class="k-select" id="lang-btn" aria-haspopup="menu" aria-expanded="${menuOpen}" aria-label="${esc(t().lang)}">${esc(LANGS.find(l => l[0] === lang)[1])}</button>
+    <div class="k-header__end"><div class="lang"><button class="k-select" id="lang-btn" aria-haspopup="menu" aria-expanded="${menuOpen}" aria-label="${esc(t().lang)}"><span class="lang-full">${esc(LANGS.find(l => l[0] === lang)[1])}</span><span class="lang-short">${lang.toUpperCase()}</span></button>
       ${menuOpen ? `<div class="k-menu" role="menu">${LANGS.map(([k, n]) => `<button role="menuitemradio" aria-checked="${k === lang}" data-lang="${k}"><span>${n}</span></button>`).join('')}${[apps.ohdlet && ['/ohdlet.html', t().board], apps.ai && ['/ailab.html', t().ailab], apps.form && ['/k/forms.html', t().form], apps.score && ['/k/score.html', t().score], ['/k/qna.html', t().qna], ['/k/me.html', t().me]].filter(Boolean).map(([h, n]) => `<button role="menuitem" data-go="${h}"><span>${esc(n)}</span></button>`).join('')}<button role="menuitem" id="logout"><span>${esc(t().logout)}</span></button></div>` : ''}</div>
     <a class="k-avatar" href="/k/me.html" title="${esc(t().me)} · ${esc(session.name || '')}" style="text-decoration:none">${esc(stuNo(session))}</a></div></header>`;
 }
@@ -328,13 +341,24 @@ async function route() {
 
 document.addEventListener('click', e => {
   const b = e.target.closest('button');
+  if (b?.id === 'side-btn') { toggleSide(); return; }
+  if (e.target.closest('.side a') && document.body.classList.contains('side-open')) document.body.classList.remove('side-open');
   if (b?.id === 'lang-btn') { menuOpen = !menuOpen; return rerender(); }
   if (b?.dataset.lang) { lang = b.dataset.lang; setLang(lang); menuOpen = false; return rerender(); }
   if (b?.id === 'logout') { logout(); return; }
   if (b?.dataset.go) { location.href = b.dataset.go; return; }
   if (menuOpen && !e.target.closest('.lang')) { menuOpen = false; rerender(); }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && menuOpen) { menuOpen = false; rerender(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('side-open')) toggleSide(); if (e.key === 'Escape' && menuOpen) { menuOpen = false; rerender(); } });
+// 차시 목록 보이기·숨기기(클로드 왼쪽 막대처럼). 넓은 화면은 기억하고, 좁은 화면은 덮어 열었다 닫는다.
+try { if (localStorage.getItem('kaka_side') === 'off') document.body.classList.add('side-off'); } catch {}
+function toggleSide() {
+  const c = document.body.classList;
+  if (matchMedia('(min-width: 1100px)').matches) { c.toggle('side-off'); try { localStorage.setItem('kaka_side', c.contains('side-off') ? 'off' : 'on'); } catch {} }
+  else c.toggle('side-open');
+  const btn = document.getElementById('side-btn');
+  if (btn) btn.setAttribute('aria-expanded', matchMedia('(min-width: 1100px)').matches ? !c.contains('side-off') : c.contains('side-open'));
+}
 function rerender() { const y = scrollY; (view === 'list' ? (showList(), Promise.resolve()) : showLesson(location.hash.startsWith('#lesson=') ? location.hash.slice(8) : today?.current)).then(() => scrollTo(0, y)); }
 addEventListener('hashchange', route);
 
