@@ -37,12 +37,13 @@ export function similarity(a, b) {
 }
 // 다른 학생과 겹치는 문장: texts = {학생ID: 글} → {학생ID: [{sentence, with:[학생ID]}]}
 // 짧은 문장(15자 미만)은 보지 않는다. 같은 문장이거나 비슷한 정도 0.6 이상이면 겹침.
-export function overlaps(texts, min = 0.6) {
+// only(학생ID Set)를 주면 그 학생이 낀 짝만 본다(다른 반 학생끼리는 안 봄 — 과목 전체를 볼 때 빠르게).
+export function overlaps(texts, min = 0.6, only = null) {
   const sents = Object.entries(texts).flatMap(([sid, t]) => splitSentences(t).filter(s => norm(s).length >= 15).map(s => ({ sid, s, n: norm(s), g: grams(norm(s)) })));
   const out = {};
   for (let i = 0; i < sents.length; i++) for (let j = i + 1; j < sents.length; j++) {
     const a = sents[i], b = sents[j];
-    if (a.sid === b.sid) continue;
+    if (a.sid === b.sid || (only && !only.has(a.sid) && !only.has(b.sid))) continue;
     let same = a.n === b.n;
     if (!same) { let n = 0; for (const x of a.g) if (b.g.has(x)) n++; same = n / (a.g.size + b.g.size - n) >= min; }
     if (!same) continue;
@@ -52,5 +53,24 @@ export function overlaps(texts, min = 0.6) {
       if (hit) { if (!hit.with.includes(y.sid)) hit.with.push(y.sid); } else list.push({ sentence: x.s, with: [y.sid] });
     }
   }
+  return out;
+}
+
+// 기재 요령 검사(금지어·겹침 말고) — 한 학생 글 → [{type, label, text}]
+//  name  : 학생 이름(본인·다른 학생 — 이름은 쓰지 않는다)
+//  score : 점수·등급·석차 표기(세특에는 점수·성취도 글자를 쓰지 않는다)
+//  ending: '~다.' '~요.'로 끝나는 문장(명사형 '~함.' '~임.'으로)
+//  char  : NEIS에 못 넣는 글자(이모지 등 4바이트 글자, 탭·제어 문자)
+//  space : 두 칸 띄어쓰기
+export const ISSUE_LABEL = { name: '이름', score: '점수 표기', ending: '문체', char: '못 쓰는 글자', space: '띄어쓰기' };
+export function styleIssues(text, { names = [] } = {}) {
+  const t = String(text || ''), out = [], add = (type, x) => out.push({ type, label: ISSUE_LABEL[type], text: x });
+  [...new Set(names.map(n => String(n || '').trim()).filter(n => n.length >= 2))].filter(n => t.includes(n)).forEach(n => add('name', n));
+  const sc = t.match(/\d+(?:\.\d+)?\s*점(?![검수화])|[A-E]\s*등급|성취도\s*[A-E]\b|\d+\s*등(?!분|변|식|호|장|산|고)|석차|\d+\s*위(?!치|원|해|로|에|한)/g) || [];
+  [...new Set(sc.map(x => x.trim()))].forEach(x => add('score', x));
+  splitSentences(t).filter(s => /(다|요)[.!?]?["')\]]?$/.test(s)).forEach(s => add('ending', s));
+  const bad = [...t].filter(ch => ch.codePointAt(0) > 0xffff || /[\t\u0000-\u0008\u000b-\u001f​﻿]/.test(ch));
+  if (bad.length) add('char', [...new Set(bad)].map(ch => ch === '\t' ? '탭' : ch.codePointAt(0) < 32 || ch === '​' || ch === '﻿' ? '보이지 않는 글자' : ch).join(' '));
+  if (/ {2,}/.test(t)) add('space', `${(t.match(/ {2,}/g) || []).length}곳`);
   return out;
 }
