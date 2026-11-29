@@ -1,5 +1,6 @@
 // 옛 kakainfo 화면을 kaká로 옮긴 것(PLATFORM-DESIGN §8.19) e2e — 기능을 옮길 때마다 여기에 늘린다.
 // 1) 내 정보(k/me.html): 사진 바꾸기·지우기, 비밀번호 바꾸기, 체험 계정 막힘, 영어, kaká 메뉴·옛 마이페이지에서 들어가기
+// 3) 교사 도구: admin k/tools.html·k/timer.html·k/notice.html, 옛 timer.html·notice.html → 새 화면 (자리 배치는 test:seats)
 // 2) 질문하기: 학생 k/qna.html(보내기·첨부·밤 잠금·선생님 답 읽음) · 선생님 admin k/qna.html(목록·새 질문·답장·알림 끄기·?student=) · 옛 qna.html·messages.html → 새 화면
 import { chromium } from 'playwright-core';
 import { readFileSync } from 'node:fs';
@@ -43,7 +44,10 @@ await env.withSecurityRulesDisabled(async c => {
   await setDoc(doc(db, 'qna_threads/StuB/messages/m2'), { sender: 'admin', text: '게시판에 있어요', attachments: [], createdAt: at(60), readAt: at(59) });
   await setDoc(doc(db, 'qna_threads/bad"id'), { studentName: '나쁜 ID', lastMessageAt: at(1) });
 });
-const thread = async id => { let d; await env.withSecurityRulesDisabled(async c => { const db = c.firestore(); d = { ...(await getDoc(doc(db, 'qna_threads/' + id))).data(), msgs: (await getDocs(collection(db, `qna_threads/${id}/messages`))).docs.map(x => x.data()).sort((a, b) => a.createdAt?.toMillis() - b.createdAt?.toMillis()) }; }); return d; };
+const thread = async id => { for (let i = 0; ; i++) { try { return await thread1(id); } catch (e) { if (i > 3) throw e; await new Promise(r => setTimeout(r, 500)); } } };
+// 테스트 쪽 Firestore 가 가끔 "offline" 으로 끊겨 다시 읽는다
+const until = async f => { for (let i = 0; i < 25; i++) { if (await f()) return true; await new Promise(r => setTimeout(r, 200)); } return false; };
+const thread1 = async id => { let d; await env.withSecurityRulesDisabled(async c => { const db = c.firestore(); d = { ...(await getDoc(doc(db, 'qna_threads/' + id))).data(), msgs: (await getDocs(collection(db, `qna_threads/${id}/messages`))).docs.map(x => x.data()).sort((a, b) => a.createdAt?.toMillis() - b.createdAt?.toMillis()) }; }); return d; };
 const stuDoc = async id => { let d; await env.withSecurityRulesDisabled(async c => { d = (await getDoc(doc(c.firestore(), 'students/' + id))).data(); }); return d; };
 
 let fails = 0;
@@ -99,6 +103,7 @@ const newCtx = async (stu, lang, at) => {
       const b = JSON.parse(route.request().postData()); gas.push(b);
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(b.action === 'notify' ? { ok: true } : { url: 'https://drive.google.com/file/d/UP' + gas.length + '/view' }) });
     }
+    if (u.endsWith('/api/translate')) { const { texts, targetLang } = JSON.parse(route.request().postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ translations: texts.map(t => ({ text: '[' + targetLang + '] ' + t })) }) }); }
     if (u.startsWith('https://drive.google.com/thumbnail')) return route.fulfill({ status: 200, contentType: 'image/png', body: png });
     if (u.startsWith('http://localhost:8099') || u.startsWith('http://localhost:8098') || u.startsWith('http://127.0.0.1')) return route.continue();
     return route.abort();
@@ -228,7 +233,7 @@ try {
   await ap.click('.threads button[data-id="StuA"]');
   await ap.waitForFunction(() => document.querySelectorAll('#log .m').length === 2);
   await ap.waitForFunction(() => !document.querySelector('.threads .k-chip'));
-  ok('열면 읽음(새 질문 표시 사라짐), 주소에 ?student=', (await thread('StuA')).unreadByAdmin === false && ap.url().endsWith('?student=StuA'));
+  ok('열면 읽음(새 질문 표시 사라짐), 주소에 ?student=', await until(async () => (await thread('StuA')).unreadByAdmin === false) && ap.url().endsWith('?student=StuA'));
   if (SHOT) await ap.screenshot({ path: path.join(SHOT, 'qna-teacher.png') });
   await ap.fill('#text', '어디가 어려운지 코드를 보여 줄래요?');
   await ap.press('#text', 'Enter');
@@ -240,15 +245,15 @@ try {
   ok('학생: 선생님 답이 바로 보임(선생님 이름표)', (await page.textContent('.m:not(.m--me) .m__who')) === '선생님');
   if (SHOT) await page.screenshot({ path: path.join(SHOT, 'qna-student.png') });
   await ap.waitForFunction(() => document.querySelector('#log .m--me .m__time')?.textContent.includes('· 읽음'));
-  ok('학생이 보면 선생님 화면에 읽음', (await thread('StuA')).unreadByStudent === false);
+  ok('학생이 보면 선생님 화면에 읽음', await until(async () => (await thread('StuA')).unreadByStudent === false));
   // 학생이 또 보내면 보고 있는 선생님 화면은 바로 읽음
   await page.fill('#text', '여기요'); await page.press('#text', 'Enter');
   await ap.waitForFunction(() => document.querySelectorAll('#log .m').length === 4);
   await ap.waitForFunction(() => document.querySelector('#sum').textContent === '대화 2개');
-  ok('보고 있는 대화에 온 질문은 바로 읽음', (await thread('StuA')).unreadByAdmin === false);
+  ok('보고 있는 대화에 온 질문은 바로 읽음', await until(async () => (await thread('StuA')).unreadByAdmin === false));
   await ap.click('#notify');
   await ap.waitForFunction(() => document.querySelector('#notify').textContent === '알림 끔');
-  ok('알림 끄기 → emailNotify false', (await thread('StuA')).emailNotify === false);
+  ok('알림 끄기 → emailNotify false', await until(async () => (await thread('StuA')).emailNotify === false));
   const before = gas.filter(g => g.action === 'notify').length;
   await page.fill('#text', '알림 없이'); await page.press('#text', 'Enter');
   await page.waitForFunction(() => document.querySelectorAll('.m--me').length === 4 && !document.querySelector('#send').disabled);
@@ -275,6 +280,45 @@ try {
   await page.goto('http://localhost:8099/k/qna.html'); await page.waitForSelector('.log .m');
   ok('밤 10시~아침 7시: 안내, 칸·보내기 막힘', await page.isVisible('#lock') && await page.isDisabled('#text') && await page.isDisabled('#send'));
   await ctx.close();
+
+  // ── 교사 도구 ──
+  {
+    const tctx = await newCtx(A); const tp = await tctx.newPage(); watch(tp);
+    await tp.goto('http://localhost:8098/k/tools.html'); await tp.waitForSelector('.tools a');
+    ok('도구: 머리글 [도구], 타이머·공지 메모·자리 배치', (await tp.$$eval('.tools b', e => e.map(x => x.textContent))).join() === '타이머,공지 메모,자리 배치' && await tp.evaluate(() => document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '도구'));
+    await tp.goto('http://localhost:8098/timer.html'); await tp.waitForURL('**/k/timer.html'); await tp.waitForSelector('.presets');
+    ok('옛 timer.html → k/timer.html', true);
+    await tp.fill('#title', '문제 풀기');
+    await tp.click('[data-min="1"]');
+    await tp.waitForFunction(() => document.querySelector('#run.is-on') && /^00:5\d$/.test(document.querySelector('#num').textContent), null, { timeout: 4000 });
+    ok('타이머: 1분 누르면 바로 시작, 줄어듦', true);
+    await tp.waitForFunction(() => document.querySelector('#runTr')?.textContent.includes('[en] 문제 풀기'));
+    ok('제목을 세 언어로 번역해 함께', (await tp.textContent('#runTr')).includes('[zh-cn] 문제 풀기') && (await tp.textContent('.run__ko')) === '문제 풀기');
+    await tp.keyboard.press('Space');
+    ok('Space → 멈춤', (await tp.textContent('#label')) === '멈춤');
+    await tp.click('[data-adj="60"]');
+    ok('+1분', /^01:5\d$/.test(await tp.textContent('#num')));
+    if (SHOT) await tp.screenshot({ path: path.join(SHOT, 'timer-run.png') });
+    await tp.click('#back');
+    ok('돌아가기 → 최근 쓴 타이머에 남음(번역도)', (await tp.textContent('#recent')).includes('문제 풀기 · 1분') && await tp.evaluate(() => JSON.parse(localStorage.getItem('timerRecent'))[0].en === '[en] 문제 풀기'));
+
+    await tp.goto('http://localhost:8098/notice.html'); await tp.waitForURL('**/k/notice.html'); await tp.waitForSelector('#t-ko');
+    ok('옛 notice.html → k/notice.html', true);
+    await tp.fill('#t-ko', '내일은 교과서를 가져오세요');
+    await tp.click('#tr');
+    await tp.waitForFunction(() => document.querySelector('#t-zh').value && document.querySelector('#t-ru').value);
+    ok('공지: 번역 → 중국어·러시아어(영어는 고를 때만)', (await tp.inputValue('#t-zh')) === '[zh-cn] 내일은 교과서를 가져오세요' && !(await tp.$('#t-en')));
+    await tp.fill('#t-ru', '고친 러시아어');
+    await tp.click('#show'); await tp.waitForSelector('#view.is-on .v-cell');
+    ok('띄우기: 위 한국어, 아래 중국어·러시아어(고친 번역)', (await tp.$$eval('.v-cell .v-text', e => e.map(x => x.textContent))).join('|') === '[zh-cn] 내일은 교과서를 가져오세요|고친 러시아어' && (await tp.textContent('.v-top .v-text')) === '내일은 교과서를 가져오세요');
+    const fs0 = await tp.$eval('.v-top .v-text', e => parseFloat(e.style.fontSize));
+    await tp.mouse.move(400, 400); await tp.click('[data-act="bigger"]');
+    ok('글자 크게', (await tp.$eval('.v-top .v-text', e => parseFloat(e.style.fontSize))) === fs0 + 4);
+    if (SHOT) await tp.screenshot({ path: path.join(SHOT, 'notice-view.png') });
+    await tp.keyboard.press('Escape');
+    ok('Esc → 고치기로', !(await tp.$('#view.is-on')) && (await tp.inputValue('#t-ko')) === '내일은 교과서를 가져오세요');
+    await tctx.close();
+  }
   ok('화면 오류 없음(전체)', !errors.length, errors.join(' | '));
 } catch (e) { fails++; console.log('❌ 실패: ' + e.message); }
 await browser.close(); srv.close(); asrv.close(); await env.cleanup();

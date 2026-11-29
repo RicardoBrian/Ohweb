@@ -82,6 +82,9 @@ await check('학생 파이썬', 'https://kakainfo.com/k/py.html?lesson=L1&block=
 await check('학생 내 정보', 'https://kakainfo.com/k/me.html', () => document.querySelector('#pwform') && document.querySelector('#pick svg') && document.querySelector('#photo').textContent === '김');
 await check('학생 질문하기', 'https://kakainfo.com/k/qna.html', () => document.querySelector('#form #send svg') && document.querySelector('.log .empty'));
 await check('선생님 질문', 'https://admin.kakainfo.com/k/qna.html', () => document.querySelector('.threads') && document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '질문');
+await check('선생님 도구·타이머', 'https://admin.kakainfo.com/k/timer.html', () => document.querySelector('.presets [data-min]') && document.querySelector('#run'));
+await check('선생님 공지 메모', 'https://admin.kakainfo.com/k/notice.html', () => document.querySelector('#t-ko') && document.querySelector('#pick svg'));
+await check('선생님 자리 배치(kaká 모양)', 'https://admin.kakainfo.com/seats.html', () => document.querySelector('.k-logo svg') && getComputedStyle(document.body).backgroundColor !== '' && document.body.classList.contains('kaka'));
 
 await browser.close(); await env.cleanup();
 console.log(fails ? `\n${fails}개 실패` : '\n모두 통과');

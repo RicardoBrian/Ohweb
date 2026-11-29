@@ -52,6 +52,9 @@ await ctx.route('**/*', route => {
   const u = route.request().url();
   const m = u.match(/^https:\/\/www\.gstatic\.com\/firebasejs\/10\.12\.2\/([A-Za-z0-9_-]+\.js)$/);
   if (m) return route.fulfill({ status: 200, contentType: 'text/javascript', body: readFileSync(path.join(FB, m[1])) });
+  // kaká 모양(seats-kaka.css 가 쓰는 kakainfo.com/kaka/kaka.css·logo.js)은 이 레포 파일로
+  const k = u.match(/^https:\/\/kakainfo\.com\/kaka\/([a-z-]+\.(css|js))(?:\?v=\w+)?$/);
+  if (k) return route.fulfill({ status: 200, contentType: k[2] === 'css' ? 'text/css' : 'text/javascript', body: readFileSync(new URL('../ohinfo/public/kaka/' + k[1], import.meta.url)) });
   if (u.startsWith('http://localhost:') || u.startsWith('http://127.0.0.1')) return route.continue();
   return route.abort();
 });
