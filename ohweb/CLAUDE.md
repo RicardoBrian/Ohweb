@@ -14,6 +14,7 @@
 | `public/admin-ailab.js` | AI 실습실 관리 |
 | `public/exam-score-sync.js` | 시험 → 시험 점수 확인 연결: 문항별 채점 [공개]·채점 모달·공개 후 수정이 `score_assessments`(source.examId)·`score_results` 를 만들고 맞춤. 시험지 유형(A/B/C)은 같은 번째 문항끼리 항목. 점수 확인에서 직접 고친 점수(examSync 와 다름)는 안 덮음, 이탈 2회↑·시간 초과는 비고에 ⚠. score.html 가져오기도 같은 규칙 |
 | `public/exam-qcsv.js` | 시험 문항 CSV(단답·서술은 `채점기준` 열 = exam_answers.rubric) |
+| `public/k/notes.html` (+ `k/notes-core.js`) | kaká **설명글** 목록([도구] — 만들기·공개·지우기, 노션에서 옮기기). 편집은 `k/lesson.html?note=` — §8.20 |
 | `public/forms.html` | 옛 설문 관리(들어오면 `k/forms.html`로 보냄). kaká 선생님 **설문지** `k/forms.html`([도구] — 학생 설문·응답 보기·CSV·마감·지우기), 결과 그리기는 `kakainfo.com/kaka/forms-core.js` — §8.19 |
 | `public/k/setuk.html` | kaká 선생님 **세특**([도구]) — 학기·과목·반 학생마다 맥 AI 초안(근거 번호), 다듬기·확정·복사·CSV, 바이트·금지어·겹침 검사(`public/setuk-core.js`). 초안은 `tools/ai-grading/setuk-job.mjs` |
 | `public/score.html` + `score-core.js` + `score-config.js` + `score-kaka.css` | 수행평가(모양은 kaká 한 겹 `score-kaka.css` + kaká 머리글, [도구]에서 엶 — §8.19): 감점사유 템플릿·평가 항목(①②③)·점수 입력(CSV/엑셀, 채점 시트 상세 탭 그대로·학번 가능)·비고(선생님만)·반별 공개·이의신청 확인·수정 이력·제출물 연결(드라이브 폴더 → 학번으로 학생)·시험에서 가져오기(exam 결과 → 평가, 문항 = 항목, 다시 가져오기)·학기 성적(같은 학기·과목·학교 학년 평가 합계 → A~E 등급, 기준 바꾸기, CSV). `score-core.js` 는 화면 없는 순수 함수(테스트 `npm run test:score`), `score-auto.js` 는 자동 확인·수행 수준 제안 순수 함수(앱 센서·요소, AI 실험실, 스크래치, 체크 항목 — SCORE-DESIGN 추가 2026-11-29), `score-sources.js` 는 제출물 창 + 옆 채점 칸, `score-config.js` 는 Apps Script 주소 |
