@@ -736,6 +736,50 @@ await shot(P, '10-week-dark');
   await O.ctx.close();
 }
 
+// 9b) kaká 차시 = 진도 계획(만든 사람 계정만, §8.25): 단원-차시 번호, 그 반에 kaká 에서 마지막으로 연 차시를 '다음'으로 권함
+{
+  await env.withSecurityRulesDisabled(async (c) => {
+    const db = c.firestore();
+    await db.doc('courses/KC').set({ name: '정보', schoolName: '관산중학교', grade: '3', classes: ['1', '2'], year: 2026, semester: 2, status: 'active', units: [{ id: 'u1', name: '알고리즘' }, { id: 'u2', name: '자료' }] });
+    await db.doc('courses/KX').set({ name: '남의 학교', schoolName: '다른중', grade: '3', classes: ['1'], year: 2026, semester: 2, status: 'active', units: [{ id: 'x', name: 'x' }] });
+    await db.doc('course_lessons/K1').set({ courseId: 'KC', unitId: 'u1', order: 1, name: '순차', openTo: ['1'] });
+    await db.doc('course_lessons/K2').set({ courseId: 'KC', unitId: 'u1', order: 2, name: '반복', openTo: [] });
+    await db.doc('course_lessons/K3').set({ courseId: 'KC', unitId: 'u2', order: 1, name: '리스트', openTo: [] });
+    await db.doc('course_lessons/KX1').set({ courseId: 'KX', unitId: 'x', order: 1, name: '남의 차시', openTo: ['1'] });
+  });
+  await P.click('.side-item[data-go="week"]');
+  await P.selectOption('#weekSel', '1');
+  const slot = P.locator('#weekGrid .slot', { hasText: /^3-1/ }).first();
+  await slot.waitFor();
+  await slot.click();
+  await P.waitForSelector('#logModal.show');
+  await P.waitForFunction(() => document.querySelector('#lmSuggest .suggest')?.textContent.includes('1-1 순차'));
+  ok('kaká: 비어 있는 일지에 그 반에서 마지막으로 연 kaká 차시를 다음 차시로 권함', true);
+  await P.click('#lmUnitBtn');
+  await P.waitForSelector('#lmUnitMenu .combo-opt');
+  const opts = await P.locator('#lmUnitMenu .combo-opt .tx').allTextContents();
+  const secs = await P.locator('#lmUnitMenu .combo-sec').allTextContents();
+  ok('kaká: 진도 목록에 우리 학교 kaká 차시가 단원-차시 번호로(남의 학교 과목은 없음)', ['1-1 순차', '1-2 반복', '2-1 리스트'].every((t) => opts.includes(t)) && !opts.some((t) => t.includes('남의')) && secs.some((t) => t.includes('kaká 차시에서 고르기')), JSON.stringify({ opts, secs }));
+  await P.click('#lmUnitMenu .combo-opt[data-plan="k:K2"]');
+  await P.click('#lmSave');
+  await P.waitForFunction(() => !document.querySelector('#logModal').classList.contains('show'));
+  let saved = null;
+  for (let i = 0; i < 30 && !saved; i++) {
+    await env.withSecurityRulesDisabled(async (c) => { saved = (await c.firestore().collectionGroup('logs').get()).docs.map((d) => d.data()).find((d) => d.planItem === 'k:K2'); });
+    if (!saved) await new Promise((r) => setTimeout(r, 200));
+  }
+  ok('kaká: 고른 차시가 일지 진도로 저장(planItem=k:차시ID, 진도 글 = "1-2 반복")', saved?.unit === '1-2 반복' && saved.grade === 3 && saved.cls === 1, JSON.stringify(saved));
+  // 다른 선생님(관리자 아님)은 kaká 를 못 읽고, 목록에도 없다
+  await p.click('.side-item[data-go="week"]');
+  await p.selectOption('#weekSel', '1');
+  await p.locator('#weekGrid .slot', { hasText: /^3-/ }).first().click();
+  await p.waitForSelector('#logModal.show');
+  await p.click('#lmUnitBtn');
+  await p.waitForFunction(() => !document.querySelector('#lmUnitMenu').classList.contains('hidden'));
+  ok('kaká: 다른 선생님 일지 창에는 kaká 차시가 없음', !(await p.textContent('#lmUnitMenu')).includes('kaká'));
+  await p.click('#lmCancel');
+}
+
 // 10) 해상도별 화면(SHOTS 를 줄 때만): 휴대폰·태블릿·노트북·큰 모니터
 if (SHOTS) {
   for (const [w, h] of [[390, 844], [1024, 768], [1440, 900], [1920, 1080]]) {

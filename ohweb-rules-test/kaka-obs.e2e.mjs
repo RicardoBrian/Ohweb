@@ -90,7 +90,7 @@ try {
   const ctx = await newCtx(), page = await ctx.newPage(); watch(page);
   await page.goto(URL_);
   await page.waitForSelector('.k-seat[data-sid="StuA"]', { timeout: 15000 });
-  ok('PC: 머리글·반 고르기, 오늘 차시(마지막으로 연 차시)', await page.locator('.k-header').count() === 1 && (await page.textContent('#sub')).includes('1차시 반복문'));
+  ok('PC: 머리글·반 고르기, 오늘 차시(마지막으로 연 차시)', await page.locator('.k-header').count() === 1 && (await page.textContent('#sub')).includes('1-1 반복문'));
   ok('PC: 마지막 자리 배치 모양(2×2, 통로 하나), 배치에 없는 학생은 따로', await page.evaluate(() => {
     const g = document.querySelector('.k-seats'); return g.style.getPropertyValue('--cols') === '2' && g.querySelectorAll('.k-seat.is-empty').length === 1 && g.querySelector('.k-seat[data-sid="StuA"]') && !g.querySelector('[data-sid="StuD"]')
       && document.querySelector('.ob-rest') && document.querySelectorAll('.k-seats')[1].querySelector('[data-sid="StuD"]');
@@ -98,7 +98,7 @@ try {
   ok('관찰 기간 띠: 이름·아직 기록 없는 학생 3명, 자리마다 "기록 없음"', /인공지능 윤리 관찰 기간.*아직 기록 없는 학생 3명/.test(await page.textContent('#band')) && await page.locator('.k-seat.ob-none').count() === 3);
   if (SHOT) await page.screenshot({ path: `${SHOT}/obs-pc.png`, fullPage: true });
   await page.click('.k-seat[data-sid="StuA"]');
-  ok('학생 누르면 빠른 문구·한 줄·저절로 붙는 차시와 성취기준', await page.locator('#tags [data-tag]').count() === 2 && /1차시 반복문 · \[9정04-02\]/.test(await page.textContent('.ob-auto')) && await page.isChecked('#aff'));
+  ok('학생 누르면 빠른 문구·한 줄·저절로 붙는 차시와 성취기준', await page.locator('#tags [data-tag]').count() === 2 && /1-1 반복문 · \[9정04-02\]/.test(await page.textContent('.ob-auto')) && await page.isChecked('#aff'));
   await page.click('#tags [data-tag="협력"]'); await page.fill('#txt', '친구에게 반복 블록 설명');
   await page.click('[data-act="save"]');
   const o1 = await until(async () => (await obsDocs()).find(o => o.studentId === 'StuA'));

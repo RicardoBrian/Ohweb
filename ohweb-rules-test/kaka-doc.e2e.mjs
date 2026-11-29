@@ -99,7 +99,7 @@ const saved = () => page.waitForFunction(() => /^저장됨/.test(document.queryS
 try {
   await page.goto('http://localhost:8099/k/lesson.html?id=L1');
   await page.waitForFunction(() => window.kEditor && document.querySelector('.ce-paragraph'), null, { timeout: 20000 });
-  ok('편집기가 열린다(빈 차시)', (await page.textContent('h1')).includes('1차시 반복문'));
+  ok('편집기가 열린다(빈 차시)', (await page.textContent('h1')).includes('1-1 반복문'));
   ok('로고 커서가 계속 깜빡인다', await page.evaluate(() => getComputedStyle(document.querySelector('.k-logo .k-cursor')).animationIterationCount === 'infinite'));
   const raw = await (await fetch('http://localhost:8099/k/lesson.html')).text();
   ok('불러오는 동안 스켈레톤', raw.includes('class="sk ') && !raw.includes('불러오는 중입니다'));

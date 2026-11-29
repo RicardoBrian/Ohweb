@@ -3,7 +3,7 @@
 // 편집기 [노션에서 가져오기]와 같은 note.kakainfo.com/api/import 로 읽어 문서로 저장하고,
 // 편집기 [세 언어 번역]과 같은 /api/translate 로 번역 초안·이름 번역을 채운다.
 // 다시 눌러도 안전: 문서 ID = 차시 ID(setDoc), 본문이 있는 차시(docId)는 건너뛴다.
-import { db, doc, setDoc, updateDoc, serverTimestamp, translateName } from './k.js?v=1128';
+import { db, doc, setDoc, updateDoc, serverTimestamp, translateName } from './k.js?v=1150';
 import { fsEncode, textsOf, withTexts, needsTr, srcKey } from 'https://kakainfo.com/kaka/render.js?v=1141';
 import { trackedIds } from 'https://kakainfo.com/kaka/progress.js?v=1128';
 import { auth } from '../firebase-config.js';

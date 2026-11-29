@@ -52,11 +52,11 @@ const ok = (label, cond, extra = '') => { if (cond) console.log('✅ ' + label);
 // ── 서버 함수 ──
 const a = await call({ action: 'today', idToken: tok.StuA, studentDocId: 'StuA' });
 ok('내 과목만(다른 학교·지난 학기 빠짐)', a.courses?.map(c => c.id).join() === 'C1', JSON.stringify(a));
-ok('내 반에 공개된 차시만, 번호는 선생님 화면과 같게', a.courses?.[0]?.lessons.map(l => `${l.id}:${l.no}`).join() === 'L1:1,L2:2');
+ok('내 반에 공개된 차시만, 번호는 선생님 화면과 같게', a.courses?.[0]?.lessons.map(l => `${l.id}:${l.no}`).join() === 'L1:1-1,L2:1-2');
 ok('지금 차시 = 가장 최근에 공개된 것', a.current === 'L2');
 ok('CORS 는 kakainfo.com', a.cors === 'https://kakainfo.com');
 const d1 = await call({ action: 'doc', idToken: tok.StuA, studentDocId: 'StuA', lessonId: 'L1' });
-ok('차시 문서를 받는다', d1.doc?.blocks?.length === 2 && d1.lesson?.no === 1);
+ok('차시 문서를 받는다', d1.doc?.blocks?.length === 2 && d1.lesson?.no === '1-1');
 ok('발표자 메모는 원문·번역 모두 빠진다', !JSON.stringify(d1).includes('메모비밀') && !JSON.stringify(d1).includes('secret note'));
 ok('닫힌 차시는 못 연다', (await call({ action: 'doc', idToken: tok.StuA, studentDocId: 'StuA', lessonId: 'L3' })).closed === true);
 ok('다른 학교 차시는 못 연다', (await call({ action: 'doc', idToken: tok.StuA, studentDocId: 'StuA', lessonId: 'X1' })).closed === true);
@@ -114,7 +114,7 @@ try {
   const raw = await (await fetch('http://localhost:8099/k/')).text();
   ok('불러오는 동안 스켈레톤', raw.includes('class="sk '));
   await page.goto('http://localhost:8099/k/');
-  ok('처음엔 지금 차시(2차시)', (await h1()).includes('2차시 조건문'));
+  ok('처음엔 지금 차시(2차시)', (await h1()).includes('1-2 조건문'));
   ok('로고·번호 아바타', await page.evaluate(() => !!document.querySelector('.k-logo svg') && document.querySelector('.k-avatar').textContent === '10203'));
   await page.click('text=이전 차시');
   await page.waitForFunction(() => document.querySelector('main h1')?.textContent.includes('반복문'));
@@ -124,7 +124,7 @@ try {
   if (SHOT) await page.screenshot({ path: path.join(SHOT, 'student-lesson.png'), fullPage: true });
   await page.click('#lang-btn');
   await page.click('[data-lang="en"]');
-  await page.waitForFunction(() => document.querySelector('main h1')?.textContent.includes('Lesson 1 Loops'));
+  await page.waitForFunction(() => document.querySelector('main h1')?.textContent.includes('Lesson 1-1 Loops'));
   ok('영어로: 차시 이름·과목·단원', (await page.textContent('.k-page__eyebrow')).includes('Informatics · Algorithms'));
   ok('영어로: 번역된 블록, 번역 없는 블록은 원문', await page.evaluate(() => document.querySelector('.kd .kd-h')?.textContent === 'What is a loop' && document.querySelector('.kd').textContent.includes('같은 일을')));
   ok('영어로: 화면 글', (await page.textContent('.k-nav')).includes("Today's lesson"));

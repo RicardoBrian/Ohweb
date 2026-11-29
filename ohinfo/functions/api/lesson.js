@@ -33,11 +33,12 @@ const isOpen = (lesson, student) => student.isMaster || (lesson.openTo || []).in
 const pickCourse = c => ({ id: c.id, name: c.name, i18n: c.i18n || {}, grade: c.grade, units: (c.units || []).map(u => ({ id: u.id, name: u.name, i18n: u.i18n || {} })) });
 const pickLesson = l => ({ id: l.id, no: l.no, unitId: l.unitId, name: l.name, i18n: l.i18n || {}, hasDoc: !!l.docId });
 
-// 단원 순서 → 단원 안 순서. 번호(no)는 과목 전체 차시 기준(닫힌 차시 포함)이라 선생님 화면 번호와 같다.
+// 단원 순서 → 단원 안 순서. 번호(no)는 '단원-차시'(예: 2-1, 닫힌 차시 포함)라 선생님 화면(ohweb/public/k/k.js orderLessons) 번호와 같다.
 function ordered(course, lessons) {
   const u = Object.fromEntries((course.units || []).map((x, i) => [x.id, i]));
   const list = [...lessons].sort((a, b) => ((u[a.unitId] ?? 1e9) - (u[b.unitId] ?? 1e9)) || ((a.order || 0) - (b.order || 0)));
-  list.forEach((l, i) => { l.no = i + 1; });
+  const seen = {};
+  list.forEach(l => { const k = u[l.unitId]; seen[k] = (seen[k] || 0) + 1; l.no = `${k == null ? '' : k + 1}-${seen[k]}`; });
   return list;
 }
 async function myCourses(db, student) {
