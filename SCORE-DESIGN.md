@@ -89,3 +89,8 @@ score_results/{id}/history/{id}
 - 과목 평가 계획(`assess_plans`, PLATFORM-DESIGN §8.27)의 영역마다 `scoreId` 로 이 화면의 평가 하나를 가리킨다. 채점·공개·이의신청·이력은 그대로 여기서.
 - kaká [평가] 탭 [채점 시작]으로 만든 평가: 제목 = 영역 이름, `subject` = 과목 이름, `term` = `학년도-학기`, `maxScore` = 영역 만점, `baseScore` = 계획의 기본점수, `criteria` = 평가 요소(하위 요소는 "요소 · 하위 요소")와 수행 수준(`levels [{score, desc}]`) 그대로, `classKeys` = 과목의 반, `plan {courseId, areaId}`.
 - 주소 `score.html#a=평가ID&c=반키` 는 그 반을 골라 연다.
+
+## 추가 (2026-11-30) — kaká 채점 화면
+- 같은 데이터를 쓰는 새 채점 화면 `ohweb/public/k/grade.html`(PLATFORM-DESIGN §8.31). 이 화면(score.html)은 그대로 두고, 파일 올리기·제출물 연결·이의신청·학기 성적은 계속 여기서.
+- `score-sources.js`에 `renderSource(body, 출처, 학생)`(창 없이 그리기)를 더했고, 작업 화면·AI 실험실 주소를 모듈 위치 기준으로 바꿨다(/k/ 아래에서 열어도 맞게).
+

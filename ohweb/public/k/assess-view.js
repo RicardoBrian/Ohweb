@@ -33,7 +33,8 @@ export async function loadScoreStatus(course, plan) {
   }));
   return { all: all.filter(a => a.term === termOf(course)), byId };
 }
-const scoreHref = (aid, key) => `../score.html#a=${encodeURIComponent(aid)}${key ? '&c=' + encodeURIComponent(key) : ''}`;
+// 채점은 kaká 채점 화면(k/grade.html, §8.31)으로. 옛 화면(score.html)은 거기서 링크.
+const scoreHref = (aid, key) => `grade.html?a=${encodeURIComponent(aid)}${key ? '&c=' + encodeURIComponent(key) : ''}`;
 function scoreLine(a, st) {
   if (!a.scoreId) return `<p class="pa-meta">${chip('', '채점 연결 없음')} <button type="button" class="k-btn k-btn--sm" data-pstart="${a.id}">채점 시작</button> <button type="button" class="k-btn k-btn--sm k-btn--ghost" data-plink="${a.id}">있는 평가와 잇기</button></p>`;
   const s = st.byId[a.scoreId];

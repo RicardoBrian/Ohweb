@@ -163,20 +163,20 @@ try {
   ok('채점 잇기: 이 학기 평가만', opts.includes('SA1') && !opts.includes('SA0'), opts.join());
   await page.selectOption('.k-dialog select[name="aid"]', 'SA1');
   await page.click('.k-dialog .k-dialog__actions button:last-child');
-  await page.waitForSelector('details[data-open-id="a1"] a[href*="score.html#a=SA1"]');
+  await page.waitForSelector('details[data-open-id="a1"] a[href*="grade.html?a=SA1"]');
   const line = await page.textContent('details[data-open-id="a1"] .pa-body');
   ok('채점 현황: 반별 채점 수·남음', /1반 1\/2명/.test(line) && /남음 1/.test(line), line.slice(0, 300));
   ok('채점 현황: 계획과 다른 기본점수 알림', /계획과 다름: 기본점수 12/.test(line));
   ok('채점 현황: 요약 줄에 채점 수', /채점 1\/2/.test(await page.textContent('details[data-open-id="a1"] summary')));
   ok('채점 잇기: DB', (await readDoc('assess_plans/BWlWY7L3740zvSTOFYHB')).areas[0].scoreId === 'SA1');
   const href = await page.getAttribute('details[data-open-id="a1"] .pa-body a[href*="&c="]', 'href');
-  ok('반 이름 = 그 반 채점 화면', href === '../score.html#a=SA1&c=' + encodeURIComponent('S중__g1__c1'), href);
+  ok('반 이름 = 그 반 채점 화면', href === 'grade.html?a=SA1&c=' + encodeURIComponent('S중__g1__c1'), href);
   if (hasTxt) {
     await page.click('details.pa-area[data-open-id="a2"] > summary');
     await page.click('[data-pstart="a2"]');
     await page.waitForSelector('.k-dialog [name="title"]');
     await page.click('.k-dialog .k-dialog__actions button:last-child');
-    await page.waitForSelector('details[data-open-id="a2"] a[href*="score.html#a="]');
+    await page.waitForSelector('details[data-open-id="a2"] a[href*="grade.html?a="]');
     const p2 = await readDoc('assess_plans/BWlWY7L3740zvSTOFYHB');
     const sa = await readDoc('score_assessments/' + p2.areas[1].scoreId);
     ok('채점 시작: 계획대로 평가 만듦', sa && sa.maxScore === 30 && sa.baseScore === 10 && sa.criteria.length === 3 && sa.criteria[0].levels.length === 5 && sa.criteria[0].levels[0].desc && sa.classKeys.join() === 'S중__g1__c1' && sa.plan.areaId === 'a2' && sa.term === '2026-2', JSON.stringify(sa).slice(0, 200));

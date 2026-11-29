@@ -122,7 +122,7 @@ try {
   ok('기록장: 원천별 줄 수', ['평가 1', '비고 1', '시험 답 1', '작업 1', '도움 요청 1', '관찰 2', '게시판 1', '질문 1', 'AI 실험실 2', '자기평가 1'].every(x => sum.includes(x)), sum);
   const r = await rows(), all = r.map(x => x.t).join(' | ');
   ok('평가: 점수·채점 사유·계획 영역', /스크래치 1차 · 22\/25점/.test(all) && /반복 횟수를 변수로 조절함/.test(all) && /계획: 프로그래밍/.test(all));
-  ok('평가: 채점 화면 링크(반까지)', (await page.getAttribute('.rc-e[data-kind="평가"] .t a', 'href')) === '../score.html#a=SA1&c=S%EC%A4%91__g1__c1');
+  ok('평가: 채점 화면 링크(반까지)', (await page.getAttribute('.rc-e[data-kind="평가"] .t a', 'href')) === 'grade.html?a=SA1&c=S%EC%A4%91__g1__c1&s=S1');
   ok('시험 서술 답·비고', /같은 명령을 여러 번/.test(all) && /4\/5점/.test(all) && /친구에게 반복문을 설명해 줌/.test(all));
   ok('도구 작업: 이 과목 것만(다른 과목 작업 뺌)', /파이썬 · 반복문/.test(all) && /저장 3번, 실행 5번, 2줄/.test(all) && !/저장 9번/.test(all));
   ok('도움 요청·관찰(이 과목만 — 과목 없는 옛 관찰은 학기로)', /2번 요청 · 해결/.test(all) && /짝에게 들여쓰기를 알려 줌/.test(all) && /과목이 적힌 관찰/.test(all) && !/옛 학기/.test(all) && !/다른 과목 관찰/.test(all));
