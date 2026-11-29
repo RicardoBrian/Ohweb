@@ -303,7 +303,7 @@ try {
   {
     const tctx = await newCtx(A); const tp = await tctx.newPage(); watch(tp);
     await tp.goto('http://localhost:8098/k/tools.html'); await tp.waitForSelector('.tools a');
-    ok('도구: 머리글 [도구], 타이머·공지 메모·자리 배치', (await tp.$$eval('.tools b', e => e.map(x => x.textContent))).join() === '타이머,공지 메모,자리 배치,정보 게시판,AI 실험실,시험,시험 점수 확인,세특,설명글,설문지' && await tp.evaluate(() => document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '도구'));
+    ok('도구: 머리글 [도구], 타이머·공지 메모·자리 배치', (await tp.$$eval('.tools b', e => e.map(x => x.textContent))).join() === '타이머,공지 메모,자리 배치,정보 게시판,AI 실험실,시험,시험 점수 확인,관찰 기록,세특,설명글,설문지' && await tp.evaluate(() => document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '도구'));
     await tp.goto('http://localhost:8098/timer.html'); await tp.waitForURL('**/k/timer.html'); await tp.waitForSelector('.presets');
     ok('옛 timer.html → k/timer.html', true);
     await tp.fill('#title', '문제 풀기');

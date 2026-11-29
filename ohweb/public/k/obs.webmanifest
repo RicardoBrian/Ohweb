@@ -1,0 +1,13 @@
+{
+  "name": "kaká 관찰 기록",
+  "short_name": "kaká 관찰",
+  "start_url": "/k/obs.html",
+  "scope": "/k/",
+  "display": "standalone",
+  "background_color": "#f4f6f4",
+  "theme_color": "#f4f6f4",
+  "icons": [
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
