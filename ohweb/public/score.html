@@ -160,6 +160,43 @@
     td.crit-cell { min-width: 130px; }
     td.crit-cell .f-item { width: 64px; text-align: right; margin-bottom: 4px; display: block; }
     td.crit-cell .f-reason { font-size: 0.78rem; padding: 4px 8px; }
+    /* 수행 수준 고르기: 점수 단추. 점선 = 자동 확인 제안 */
+    .lv-row { display: flex; gap: 3px; flex-wrap: wrap; margin: 0 0 4px; }
+    .lv { font: inherit; font-size: 0.74rem; font-weight: 700; min-width: 26px; height: 24px; padding: 0 6px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; font-variant-numeric: tabular-nums; }
+    .lv:hover { border-color: var(--accent); }
+    .lv.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .lv.sug:not(.on) { border: 1.5px dashed var(--accent); color: var(--accent); }
+    .lv-legend { font-size: 0.78rem; color: var(--sub); display: inline-flex; align-items: center; gap: 5px; }
+    .lv-legend i { display: inline-block; width: 18px; height: 14px; border-radius: 5px; border: 1.5px dashed var(--accent); }
+    /* 제출물 창 옆 채점 칸 */
+    .gp-top { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 0.92rem; }
+    .gp-top .gp-tot { margin-left: auto; font-variant-numeric: tabular-nums; }
+    .gp-sum { list-style: none; margin: 0 0 10px; padding: 8px 10px; border-radius: 10px; background: var(--surface, #f5f5f7); border: 1px solid var(--border); font-size: 0.8rem; }
+    .gp-sum li { margin: 2px 0; } .gp-sum b { margin-right: 6px; }
+    .gp-c { padding: 10px 0 12px; border-top: 1px solid var(--border); }
+    .gp-ct { display: flex; align-items: baseline; gap: 6px; font-weight: 800; font-size: 0.9rem; margin-bottom: 6px; }
+    .gp-ct .mx { color: var(--sub); font-weight: 600; font-size: 0.8rem; }
+    .gp-ct .gp-cur { margin-left: auto; font-variant-numeric: tabular-nums; }
+    .gp-chk { list-style: none; margin: 0 0 6px; padding: 0; font-size: 0.8rem; }
+    .gp-chk li { display: flex; gap: 6px; align-items: baseline; margin: 2px 0; }
+    .gp-chk li::before { content: '·'; width: 12px; flex-shrink: 0; text-align: center; font-weight: 900; color: var(--sub); }
+    .gp-chk li.ok::before { content: '✓'; color: #2b8a3e; } .gp-chk li.no::before { content: '✗'; color: var(--danger, #d6336c); } .gp-chk li.q::before { content: '?'; }
+    .gp-chk li.tk::before { content: none; width: 0; }
+    .gp-chk span { color: var(--sub); }
+    .gp-chk label { display: flex; gap: 6px; align-items: baseline; cursor: pointer; }
+    .gp-lvs { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
+    .gp-lv { all: unset; box-sizing: border-box; display: flex; gap: 8px; align-items: baseline; padding: 6px 9px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface, #f5f5f7); cursor: pointer; font-size: 0.82rem; line-height: 1.35; }
+    .gp-lv:hover { border-color: var(--accent); }
+    .gp-lv:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .gp-lv b { min-width: 22px; text-align: right; font-variant-numeric: tabular-nums; }
+    .gp-lv span { flex: 1; }
+    .gp-lv em { font-style: normal; font-size: 0.72rem; font-weight: 800; color: var(--accent); white-space: nowrap; }
+    .gp-lv.sug:not(.on) { border: 1.5px dashed var(--accent); }
+    .gp-lv.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .gp-lv.on em { color: #fff; }
+    .gp-c .f-inp { font-size: 0.8rem; padding: 5px 8px; }
+    .gp-foot { position: sticky; bottom: -16px; display: flex; gap: 6px; justify-content: flex-end; padding: 10px 0 2px; background: var(--bg-elevated, #fff); border-top: 1px solid var(--border); }
+    .gp-hint { color: var(--sub); font-size: 0.8rem; margin: 0 0 8px; }
     td.total { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .f-note { background: var(--sky-chip); }
     .file-box { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
@@ -302,6 +339,9 @@
       <button class="btn primary" id="btnScoreUpload"><svg><use href="#ic-upload"/></svg>점수 파일 올리기</button>
       <button class="btn" id="btnFiles"><svg><use href="#ic-folder"/></svg>제출물 연결</button>
       <button class="btn hidden" id="btnResync"><svg><use href="#ic-refresh"/></svg>시험 결과 다시 가져오기</button>
+      <button class="btn hidden" id="btnAuto" title="이 반 제출물을 세어 수행 수준을 미리 골라 둡니다(제안)"><svg><use href="#ic-check"/></svg>자동 확인</button>
+      <button class="btn hidden" id="btnAutoFill" title="점수가 빈 칸에만 제안을 넣습니다. 저장해야 반영됩니다">빈 칸에 제안 넣기</button>
+      <span class="lv-legend hidden" id="lvLegend"><i></i>자동 확인 제안</span>
       <div class="grow"></div>
       <label class="chk" style="border:none;padding:4px"><input type="checkbox" id="onlyDisputes"> 이의신청만</label>
       <button class="btn sm" id="btnPubAll">전체 공개</button>
@@ -328,7 +368,8 @@ if (!window.AdminAuth.isValid()) { location.href = 'index.html'; throw new Error
 import { db, auth } from './firebase-config.js';
 import { SCORE_GAS_URL } from './score-config.js';
 import { openViewer, fileKind, objectUrl } from './score-viewer.js';
-import { openSources, sourcesOf, sourceLabel } from './score-sources.js?v=20261129a';
+import { openSources, sourcesOf, sourceLabel, autoData, clearAutoCache } from './score-sources.js?v=20261129b';
+import { autoAll, ruleOf, summaryOf } from './score-auto.js?v=20261129b';
 import {
   collection, getDocs, getDoc, doc, updateDoc, deleteDoc, addDoc, setDoc, query, where, orderBy,
   writeBatch, serverTimestamp, arrayUnion, arrayRemove,
@@ -731,6 +772,7 @@ async function openDetail(aid) {
   results = {}; snap.docs.forEach(d => { results[d.data().studentId] = d.data(); });
   notes = (nSnap.exists() && nSnap.data().notes) || {};
   drafts.clear(); bad.clear(); noteDrafts.clear();
+  if (autoFor !== aid) { auto.clear(); ticks.clear(); clearAutoCache(); autoFor = aid; }
   if (!curClass || !(cur.classKeys || []).includes(curClass)) curClass = (cur.classKeys || [])[0] || null;
   renderDetail();
 }
@@ -748,6 +790,9 @@ const assessStudents = () => (cur.classKeys || []).flatMap(k => classByKey[k]?.s
 function renderDetail() {
   $('dTitle').textContent = cur.title;
   $('btnResync').classList.toggle('hidden', cur.source?.type !== 'exam');
+  $('btnAuto').classList.toggle('hidden', !canAutoLoad());
+  $('btnAutoFill').classList.toggle('hidden', !crits().some(c => c.levels?.length) || !canAutoLoad());
+  $('lvLegend').classList.toggle('hidden', !crits().some(c => c.levels?.length && ruleOf(c, srcTypes())));
   $('dMeta').textContent = `${cur.subject || '과목 없음'} · ${cur.term || ''} · 만점 ${cur.maxScore}` + (SC.hasBase(cur.baseScore) ? ` · 기본점수 ${cur.baseScore}(미제출)` : '') + (crits().length ? ` · 항목 ${crits().map((c, i) => `${SC.circled(i)}${c.label}(${c.max})`).join(' ')}` : '')
     + (hasSrc() ? ` · 제출물: ${sourcesOf(cur).map(sourceLabel).join(', ')} (이름을 누르면 보기)` : '');
   const pubs = new Set(cur.publishedClasses || []);
@@ -778,9 +823,10 @@ function rowHtml(s) {
   const nFiles = (saved?.files || []).length;
   const noteVal = noteDrafts.has(s.id) ? noteDrafts.get(s.id) : (notes[s.id] || '');
   const missBase = v.status === 'missing' && v.score != null && v.score === base() && !(v.items || []).some(i => i.score != null);
+  const ar = crits().length ? autoRes(s.id) : [];
   const scoreCells = crits().length
     ? crits().map((c, i) => { const k = `${s.id}#${i}`, it = v.items[i];
-        return `<td class="crit-cell"><input class="f-inp f-item ${bad.has(k) ? 'bad' : ''}" data-f="item" data-i="${i}" inputmode="decimal" value="${esc(bad.has(k) ? bad.get(k) : (it.score ?? ''))}" placeholder="-">
+        return `<td class="crit-cell">${lvRow(c, i, it, ar[i])}<input class="f-inp f-item ${bad.has(k) ? 'bad' : ''}" data-f="item" data-i="${i}" inputmode="decimal" value="${esc(bad.has(k) ? bad.get(k) : (it.score ?? ''))}" placeholder="-">
           <input class="f-inp f-reason" data-f="reason" data-i="${i}" maxlength="500" value="${esc(it.reason)}" placeholder="사유"></td>`; }).join('')
       + `<td class="total"><span data-total>${esc(v.score ?? '-')}</span>${missBase ? '<span class="base-tag">기본</span>' : ''}</td>`
     : `<td style="white-space:nowrap"><input class="f-inp f-score ${bad.has(s.id) ? 'bad' : ''}" data-f="score" inputmode="decimal" value="${esc(bad.has(s.id) ? bad.get(s.id) : (v.score ?? ''))}" placeholder="-">${missBase ? '<span class="base-tag">기본</span>' : ''}</td>`;
@@ -883,7 +929,8 @@ $('dTable').addEventListener('click', e => {
   if (b.dataset.act === 'hist') showHistory(sid);
   if (b.dataset.act === 'disp') showDispute(sid);
   if (b.dataset.act === 'files') showFiles(sid);
-  if (b.dataset.act === 'src') { const i = shownList.findIndex(x => x.id === sid); if (i >= 0) openSources(cur, shownList, i); }
+  if (b.dataset.act === 'src') { const i = shownList.findIndex(x => x.id === sid); if (i >= 0) openSrc(i); }
+  if (b.dataset.act === 'lv') pickLevel(sid, +b.dataset.i, +b.dataset.k);
 });
 $('onlyDisputes').onchange = renderTable;
 $('dClasses').addEventListener('click', async e => {
@@ -892,6 +939,156 @@ $('dClasses').addEventListener('click', async e => {
   const c = e.target.closest('[data-cls]');
   if (c && c.dataset.cls !== curClass) { curClass = c.dataset.cls; renderDetail(); }
 });
+
+// ── 수행 수준 고르기 · 자동 확인 (PLATFORM-DESIGN §4.4) ──
+// 요소마다 수준(levels) 단추를 누르면 items[i].score = 수준 점수, reason = 수준 설명. 저장은 위의 saveResults(이력 그대로, 공개는 안 건드림).
+// 자동 확인은 제출물을 세어 수준 하나를 "제안"(점선)만 한다 — 고르는 건 선생님. 체크 항목(앱 과제 checks)은 선생님이 체크하면 개수로 수준을 고른다.
+const srcTypes = () => sourcesOf(cur).map(s => s.type);
+const auto = new Map();  // 학생ID → 자동 확인 데이터(score-sources autoData)
+const ticks = new Map(); // 학생ID → {요소 번호: [체크한 확인 항목 번호]} — 화면에서만(저장 안 함)
+let autoFor = null, sideRepaint = null;
+const canAutoLoad = () => crits().some(c => { const r = ruleOf(c, srcTypes()); return r && r !== 'checks'; });
+function autoRes(sid) {
+  const t = ticks.get(sid) || {};
+  return autoAll(cur, srcTypes(), { ...(auto.get(sid) || {}), ticks: crits().map((c, i) => t[i]) })
+    .map(r => (r.rule && r.rule !== 'checks' && !auto.has(sid)) ? { ...r, checks: [], suggest: null, pending: true } : r);
+}
+function chosenLevel(c, it) {
+  const L = c.levels || [];
+  if (it?.score == null) return -1;
+  const k = L.findIndex(l => Number(l.score) === Number(it.score) && l.desc === it.reason);
+  return k >= 0 ? k : L.findIndex(l => Number(l.score) === Number(it.score));
+}
+function lvRow(c, i, it, r) {
+  if (!c.levels?.length) return '';
+  const on = chosenLevel(c, it), sug = r?.suggest ?? -1;
+  return `<div class="lv-row">${c.levels.map((l, k) => `<button type="button" class="lv${k === on ? ' on' : ''}${k === sug ? ' sug' : ''}" data-act="lv" data-i="${i}" data-k="${k}" title="${esc(`${l.score}점 · ${l.desc}${k === sug ? ' — 자동 확인 제안' : ''}`)}">${esc(l.score)}</button>`).join('')}</div>`;
+}
+function refreshRow(sid, side = true) {
+  const tr = $('dTable').querySelector(`tr[data-sid="${CSS.escape(sid)}"]`), s = shownList.find(x => x.id === sid);
+  if (tr && s) tr.outerHTML = rowHtml(s);
+  if (side) sideRepaint?.();
+}
+function setItem(sid, i, patch, side = true) {
+  const items = rowValue(sid).items.map(x => ({ ...x }));
+  Object.assign(items[i], patch);
+  bad.delete(`${sid}#${i}`);
+  setDraft(sid, { items });
+  refreshRow(sid, side);
+}
+// 같은 수준을 다시 누르면 비운다
+function pickLevel(sid, i, k) {
+  const c = crits()[i], lv = c.levels[k], it = rowValue(sid).items[i];
+  const same = chosenLevel(c, it) === k && it.reason === lv.desc;
+  setItem(sid, i, same ? { score: null, reason: '' } : { score: Number(lv.score), reason: lv.desc });
+}
+async function loadAuto(list, onEach) {
+  const need = list.filter(s => !auto.has(s.id));
+  for (let j = 0; j < need.length; j += 6) {
+    await Promise.all(need.slice(j, j + 6).map(async s => {
+      try { auto.set(s.id, await autoData(cur, s.id)); } catch (e) { console.error(e); }
+      onEach?.();
+    }));
+  }
+  return need.length;
+}
+$('btnAuto').onclick = async () => {
+  const b = $('btnAuto'), list = shownList.slice(), aid = cur.id;
+  b.disabled = true;
+  let done = 0;
+  list.forEach(s => auto.delete(s.id)); clearAutoCache(); // 누를 때마다 새로 읽는다(학생이 그새 다시 냈을 수 있음)
+  try {
+    await loadAuto(list, () => { b.lastChild.textContent = `자동 확인 ${++done}/${list.length}`; });
+    if (cur?.id !== aid) return;
+    renderTable();
+    const n = list.filter(s => autoRes(s.id).some(r => r.suggest != null)).length;
+    toast(`${n}명에게 제안을 골라 두었습니다(점선). 확인하고 고르세요.`, 3500);
+  } finally { b.disabled = false; b.lastChild.textContent = '자동 확인'; }
+};
+// 점수가 빈 칸에만 제안을 넣는다(미제출 등 상태가 있는 학생은 건너뜀). 저장은 선생님이.
+$('btnAutoFill').onclick = () => {
+  if (!shownList.some(s => auto.has(s.id))) return toast('먼저 [자동 확인]을 누르세요.');
+  let n = 0;
+  for (const s of shownList) {
+    const v = rowValue(s.id); if (v.status !== 'normal') continue;
+    const items = v.items.map(x => ({ ...x })); let ch = false;
+    autoRes(s.id).forEach((r, i) => {
+      if (r.suggest == null || items[i].score != null) return;
+      const lv = crits()[i].levels[r.suggest]; items[i].score = Number(lv.score); items[i].reason = lv.desc; ch = true; n++;
+    });
+    if (ch) setDraft(s.id, { items });
+  }
+  renderTable();
+  toast(n ? `${n}칸에 제안을 넣었습니다. 확인하고 저장하세요.` : '넣을 빈 칸이 없습니다.', 3500);
+};
+
+// 제출물 창(+ 옆 채점 칸). 항목이 있는 평가만 채점 칸을 붙인다.
+function openSrc(index) {
+  if (!crits().length) { openSources(cur, shownList, index); return; }
+  let curSt = null, aside = null;
+  const paint = () => { if (aside?.isConnected && curSt) drawSide(aside, curSt); else if (aside && !aside.isConnected) sideRepaint = null; };
+  sideRepaint = paint;
+  openSources(cur, shownList, index, 0, (el, st) => {
+    aside = el; curSt = st; sideRepaint = paint;
+    if (!el.dataset.bound) bindSide(el, () => curSt);
+    paint();
+    if (canAutoLoad() && !auto.has(st.id)) loadAuto([st]).then(() => { if (curSt === st) paint(); if (cur) refreshRow(st.id, false); });
+  });
+}
+function drawSide(el, st) {
+  const sid = st.id, v = rowValue(sid), ar = autoRes(sid), data = auto.get(sid);
+  const n = new Set([...drafts.keys(), ...noteDrafts.keys()]).size;
+  const t = ticks.get(sid) || {};
+  const anySug = ar.some(r => r.suggest != null);
+  const keep = el.scrollTop;
+  el.innerHTML = `<div class="gp-top"><b>채점</b>${v.status !== 'normal' ? `<span class="pill warn">${esc(SC.STATUSES.find(x => x.id === v.status)?.label || v.status)}</span>` : ''}<span class="gp-tot">합계 <b>${esc(v.score ?? '-')}</b> / ${esc(cur.maxScore)}</span></div>
+    ${canAutoLoad() && !data ? '<p class="gp-hint">자동 확인 불러오는 중…</p>' : ''}
+    ${data ? (s => s.length ? `<ul class="gp-sum">${s.map(x => `<li><b>${esc(x.item)}</b>${esc(x.note)}</li>`).join('')}</ul>` : '')(summaryOf(data)) : ''}
+    ${crits().map((c, i) => {
+      const it = v.items[i], r = ar[i], on = chosenLevel(c, it), k = `${sid}#${i}`;
+      const chk = r.checks.length ? `<ul class="gp-chk">${r.checks.map((x, j) => r.rule === 'checks'
+        ? `<li class="tk"><label><input type="checkbox" data-tick="${j}" ${(t[i] || []).includes(j) ? 'checked' : ''}>${esc(x.item)}</label></li>`
+        : `<li class="${x.pass === true ? 'ok' : x.pass === false ? 'no' : 'q'}"><b>${esc(x.item)}</b>${x.note ? `<span>${esc(x.note)}</span>` : ''}</li>`).join('')}</ul>` : '';
+      const lvs = c.levels?.length ? `<div class="gp-lvs">${c.levels.map((l, kk) => `<button type="button" class="gp-lv${kk === on ? ' on' : ''}${kk === r.suggest ? ' sug' : ''}" data-lv="${kk}"><b>${esc(l.score)}</b><span>${esc(l.desc)}</span>${kk === r.suggest ? '<em>제안</em>' : ''}</button>`).join('')}</div>`
+        : `<input class="f-inp ${bad.has(k) ? 'bad' : ''}" data-gp="score" inputmode="decimal" style="width:80px;margin-bottom:4px" value="${esc(bad.has(k) ? bad.get(k) : (it.score ?? ''))}" placeholder="점수">`;
+      return `<section class="gp-c" data-i="${i}"><div class="gp-ct">${SC.circled(i)} ${esc(c.label)} <span class="mx">/${esc(c.max)}</span><span class="gp-cur">${esc(it.score ?? '-')}</span></div>
+        ${chk}${lvs}<input class="f-inp" data-gp="reason" maxlength="500" value="${esc(it.reason)}" placeholder="사유 (수준을 고르면 그 설명)"></section>`;
+    }).join('')}
+    <div class="gp-foot"><button type="button" class="btn sm" data-gp-sug ${anySug ? '' : 'disabled'} title="제안이 있는 요소를 모두 제안대로">제안대로 고르기</button><button type="button" class="btn sm primary" data-gp-save ${n || bad.size ? '' : 'disabled'}>저장${n ? ` (${n}명)` : ''}</button></div>`;
+  el.scrollTop = keep;
+}
+function bindSide(el, who) {
+  el.dataset.bound = '1';
+  el.addEventListener('click', e => {
+    const st = who(); if (!st) return;
+    const lv = e.target.closest('[data-lv]');
+    if (lv) return pickLevel(st.id, +lv.closest('[data-i]').dataset.i, +lv.dataset.lv);
+    if (e.target.closest('[data-gp-save]')) return saveAll();
+    if (e.target.closest('[data-gp-sug]')) {
+      const items = rowValue(st.id).items.map(x => ({ ...x }));
+      autoRes(st.id).forEach((r, i) => { if (r.suggest != null) { const l = crits()[i].levels[r.suggest]; items[i].score = Number(l.score); items[i].reason = l.desc; } });
+      setDraft(st.id, { items }); refreshRow(st.id);
+    }
+  });
+  el.addEventListener('change', e => {
+    const st = who(), tk = e.target.closest('[data-tick]'); if (!st || !tk) return;
+    const i = +tk.closest('[data-i]').dataset.i, t = { ...(ticks.get(st.id) || {}) };
+    t[i] = [...el.querySelectorAll(`[data-i="${i}"] [data-tick]`)].filter(x => x.checked).map(x => +x.dataset.tick);
+    ticks.set(st.id, t);
+    // 체크는 선생님이 한 것이라 그 개수의 수준을 바로 고른다
+    const k = autoRes(st.id)[i].suggest, c = crits()[i];
+    if (k != null) setItem(st.id, i, { score: Number(c.levels[k].score), reason: c.levels[k].desc });
+    else refreshRow(st.id);
+  });
+  el.addEventListener('input', e => {
+    const st = who(), f = e.target.dataset.gp; if (!st || !f) return;
+    const i = +e.target.closest('[data-i]').dataset.i;
+    if (f === 'reason') return setItem(st.id, i, { reason: e.target.value.trim() }, false);
+    const raw = e.target.value.trim(), n = raw === '' ? null : Number(raw), ok = n === null || (Number.isFinite(n) && n >= 0 && n <= Number(crits()[i].max));
+    e.target.classList.toggle('bad', !ok);
+    if (ok) setItem(st.id, i, { score: n }, false); else { bad.set(`${st.id}#${i}`, raw); renderSavebar(); }
+  });
+}
 
 // 감점사유 고르기
 function pickDeductions(sid) {
@@ -947,7 +1144,7 @@ async function saveResults(changes, noteMap, extraNew = {}) {
   if (ops.length) await commitOps(ops);
   return { n, notes: nm.length };
 }
-$('btnSave').onclick = async () => {
+async function saveAll() {
   if (bad.size) return toast('빨간 칸의 점수를 고쳐 주세요 (0 ~ 배점).', 3500);
   $('btnSave').disabled = true;
   try {
@@ -956,7 +1153,9 @@ $('btnSave').onclick = async () => {
     await openDetail(cur.id);
   } catch (e) { toast('저장 실패: ' + e.message, 4000); }
   $('btnSave').disabled = false;
-};
+  sideRepaint?.();
+}
+$('btnSave').onclick = saveAll;
 $('btnRevert').onclick = () => { drafts.clear(); bad.clear(); noteDrafts.clear(); renderTable(); renderSavebar(); };
 
 // 공개·비공개 — 평가의 publishedClasses 와 그 반 결과들의 published 를 같이 바꾼다.

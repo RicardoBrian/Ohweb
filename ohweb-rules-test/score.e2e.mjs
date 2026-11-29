@@ -437,6 +437,41 @@ try {
   const srcA = await read(async db => (await getDoc(doc(db, 'score_assessments', 'SRC'))).data());
   ok(srcA.sources.length === 3 && srcA.criteria[0].levels.length === 2, '교사: 평가를 고쳐 저장해도 출처·수행 수준(levels)은 그대로');
 
+  // 수행 수준 고르기 + 자동 확인: 앱 인벤터 센서 수 → 수준 제안(점선), 선생님이 골라 저장(사유 = 수준 설명, 공개는 그대로)
+  await env.withSecurityRulesDisabled(async c => {
+    const db = c.firestore();
+    await setDoc(doc(db, 'work/StuA_L1_B1'), { studentId: 'StuA', lessonId: 'L1', blockId: 'B1', tool: 'appinventor', stats: { app: 'water', screens: 1, components: 4, blocks: 30, sensors: ['Clock', 'AccelerometerSensor'], types: { Button: 1, Label: 1, Clock: 1, AccelerometerSensor: 1 } } });
+    await setDoc(doc(db, 'score_assessments/CHK'), { title: '체크 평가', subject: '정보', term: '2099-2', maxScore: 10, baseScore: 2, classKeys: ['S중__g1__c2'], publishedClasses: [],
+      criteria: [{ label: '화면 디자인', max: 10, checks: ['문제 레이블', '점수 레이블', 'O·X 버튼', '수평배치'], levels: [{ score: 10, desc: '4개 충족' }, { score: 8, desc: '3개 충족' }, { score: 6, desc: '2개 충족' }, { score: 4, desc: '1개 충족' }, { score: 2, desc: '0개' }] }],
+      sources: [{ type: 'work', lessonId: 'L1', blockId: 'B1', label: '앱' }] });
+  });
+  await T.click('#btnAuto');
+  await T.waitForSelector('#dTable tr:has-text("김학생") .lv.sug[data-k="0"]', { timeout: 10000 });
+  ok(await T.locator('#dTable tr:has-text("박학생") .lv.sug').count() === 0, '교사: 자동 확인 — 센서 2개면 "2개 이상" 수준을 제안(점선), 제출 없으면 제안 없음');
+  await T.click('#dTable tr:has-text("김학생") .name-btn');
+  await T.waitForSelector('.ss-side .gp-lv.sug em', { timeout: 10000 });
+  ok(/센서 2개/.test(await T.innerText('.ss-side')) && /블록에서 쓰는지/.test(await T.innerText('.ss-side')), '교사: 제출물 창 옆 채점 칸 — 자동 확인 결과(통과·확인 필요)');
+  await T.click('.ss-side .gp-lv[data-lv="0"]');
+  await T.waitForSelector('#dTable tr:has-text("김학생") .lv.on[data-k="0"]');
+  await T.click('.ss-side [data-gp-save]');
+  await T.waitForFunction(() => !document.querySelector('.ss-side [data-gp-save]:not([disabled])'), null, { timeout: 10000 });
+  const lvR = await read(async db => (await getDoc(doc(db, 'score_results', 'SRC_StuA'))).data());
+  ok(lvR?.items?.[0]?.score === 10 && lvR.items[0].reason === '2개 이상' && lvR.score === 10 && lvR.published === false, '교사: 수준 고르기 → 항목 점수·사유(수준 설명) 저장, 공개 안 함');
+  await T.click('.ss-x');
+  await T.goto('about:blank'); await T.goto('http://localhost:8098/score.html#a=CHK');
+  await T.waitForSelector('#dTable .name-btn', { timeout: 10000 });
+  ok(await T.locator('#btnAuto').isHidden(), '교사: 체크 항목만 있는 평가는 [자동 확인] 단추 없음');
+  await T.click('#dTable tr:has-text("박학생") .name-btn');
+  await T.waitForSelector('.ss-side [data-tick="1"]');
+  await T.check('.ss-side [data-tick="0"]'); await T.check('.ss-side [data-tick="2"]');
+  await T.waitForSelector('#dTable tr:has-text("박학생") .lv.on[data-k="2"]');
+  ok(/2개 충족/.test(await T.inputValue('#dTable tr:has-text("박학생") input[data-f="reason"]')), '교사: 확인 항목 체크 2개 → "2개 충족" 수준·사유');
+  await T.click('.ss-side [data-gp-save]');
+  await T.waitForFunction(() => !document.querySelector('.ss-side [data-gp-save]:not([disabled])'), null, { timeout: 10000 });
+  const ckR = await read(async db => (await getDoc(doc(db, 'score_results', 'CHK_StuB'))).data());
+  ok(ckR?.items?.[0]?.score === 6 && ckR.score === 6, '교사: 체크로 고른 수준 저장');
+  await T.click('.ss-x');
+
   ok(errors.length === 0, '페이지 오류 없음' + (errors.length ? ' — ' + errors.join(' | ') : ''));
 } catch (e) {
   fails++; console.log('❌ 중단: ' + e.message);
