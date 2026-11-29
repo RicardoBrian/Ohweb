@@ -163,7 +163,7 @@ function vStudents() {
   const by = course.classes.map(c => [c, students.filter(s => nv(s.class) === c)]);
   return `<p class="k-muted" style="margin:0 0 12px">${by.map(([c, l]) => `${classLabel(c)} ${l.length}명`).join(' · ')}</p>
     <div style="overflow-x:auto"><table class="k-table"><thead><tr><th>반</th><th class="num">번호</th><th>이름</th><th>계정</th></tr></thead><tbody>
-    ${students.map(s => `<tr><td>${classLabel(s.class)}</td><td class="num">${esc(s.number)}</td><td>${esc(s.name)}</td><td>${s.registered ? '가입함' : chip('warn', '가입 전')}</td></tr>`).join('')}
+    ${students.map(s => `<tr><td>${classLabel(s.class)}</td><td class="num">${esc(s.number)}</td><td><a href="record.html?course=${encodeURIComponent(id)}&s=${encodeURIComponent(s.id)}">${esc(s.name)}</a></td><td>${s.registered ? '가입함' : chip('warn', '가입 전')}</td></tr>`).join('')}
     </tbody></table></div>`;
 }
 
