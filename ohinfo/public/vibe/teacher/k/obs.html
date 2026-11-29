@@ -67,7 +67,7 @@
 // 저장은 이 기기(localStorage obs_queue)에 먼저 두고 올린다 — 교실 와이파이가 약해도 잃지 않게. 다 올라가면 줄에서 지운다.
 // 데이터: observations/{id}, 설정 observation_settings/main {tags, periods:[{id,name,start,end,classKeys}]} — 모두 선생님만.
 import { header, requireAdmin, esc, toast, $, db, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where, serverTimestamp,
-  loadCourses, loadLessons, orderLessons, lastOpenFor, newId } from './k.js?v=1150';
+  loadCourses, loadLessons, orderLessons, lastOpenFor, newId, loadNowClass, hm } from './k.js?v=1151';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import { classKey, classLabel, nv } from '../score-core.js';
 import { DEFAULT_TAGS, termOf, dayOf, dayLabel, periodNow, seatLayout, obsText } from './obs-core.js?v=1';
@@ -100,8 +100,13 @@ Object.values(S.classes).forEach(c => c.students.sort((a, b) => numOf(a.number) 
 // 수업하는 반(진행 중인 과목의 반)을 먼저
 const mine = new Set(courses.flatMap(c => (c.classes || []).map(x => classKey(c.schoolName, c.grade, x))));
 S.order = Object.values(S.classes).sort((a, b) => (mine.has(b.key) - mine.has(a.key)) || a.school.localeCompare(b.school) || a.grade - b.grade || a.cls - b.cls).map(c => c.key);
-// 지금 반: 시간표가 아직 없어 이 기기에서 마지막으로 연 반(주소 ?class= 가 먼저)
-S.key = [P.get('class'), LS.get('obs_class', ''), S.order[0]].find(k => k && S.classes[k]) || '';
+// 지금 반(§8.26): 주소 ?class=(세특 링크) → 시간표의 지금 교시 반(수업일지) → 이 기기에서 마지막으로 연 반.
+// 이 교시에 손으로 다른 반을 골랐으면(obs_pick) 그 반. 주소에는 반을 남기지 않는다(다시 열면 시간표대로).
+const NOW = S.offline ? null : await loadNowClass(courses);
+const nowKey = NOW ? classKey(NOW.course.schoolName, NOW.course.grade, NOW.cls) : '';
+const slotId = NOW ? `${NOW.date}|${NOW.period}` : '';
+const pick = LS.get('obs_pick', null);
+S.key = [P.get('class'), pick && pick.slot === slotId ? pick.key : '', nowKey, LS.get('obs_class', ''), S.order[0]].find(k => k && S.classes[k]) || '';
 
 const stu = id => S.classes[S.key]?.students.find(s => s.id === id);
 const queue = () => LS.get('obs_queue', []);
@@ -111,7 +116,6 @@ const timeOf = ms => new Date(ms).toLocaleTimeString('ko-KR', { hour: 'numeric',
 async function loadClass() {
   const key = S.key; S.sel = null; S.filter = null; S.editing = null; S.plan = null; S.obs = []; S.lesson = null; S.course = null;
   LS.set('obs_class', key);
-  if (P.get('class') !== key) history.replaceState(null, '', `?class=${encodeURIComponent(key)}`);
   S.period = periodNow(S.settings.periods, key);
   const cache = LS.get('obs_cache', {});
   try {
@@ -121,7 +125,7 @@ async function loadClass() {
     S.plan = p ? { room: p.room, seats: (p.seats || []).map(s => ({ no: s.no, sid: s.sid })), title: p.title || '' } : null;
     S.obs = obs.docs.map(d => ({ id: d.id, ...d.data() }));
     // 오늘 차시: 이 반을 듣는 과목에서 마지막으로 공개한 차시 → 차시·성취기준이 저절로 붙는다
-    const c = courses.find(c => (c.classes || []).some(x => classKey(c.schoolName, c.grade, x) === key));
+    const c = (key === nowKey && NOW.course) || courses.find(c => (c.classes || []).some(x => classKey(c.schoolName, c.grade, x) === key));
     if (c) {
       const cls = c.classes.find(x => classKey(c.schoolName, c.grade, x) === key);
       const l = lastOpenFor(orderLessons(c, await loadLessons(c.id)), cls);
@@ -159,7 +163,7 @@ function paint() {
   const list = allObs(), today = dayOf(), studs = S.classes[S.key]?.students || [];
   const q = queue().length;
   $('#q').innerHTML = q ? `<span class="k-chip k-chip--warn">보낼 기록 ${q}</span>` : S.offline ? '<span class="k-chip k-chip--warn">연결 안 됨</span>' : '';
-  $('#sub').textContent = S.lesson ? `${S.lesson.no} ${S.lesson.name}` : '';
+  $('#sub').textContent = [S.key === nowKey ? `${NOW.period}교시 ${hm(NOW.start)}~${hm(NOW.end)}` : '', S.lesson ? `${S.lesson.no} ${S.lesson.name}` : ''].filter(Boolean).join(' · ');
   const none = S.period ? studs.filter(s => !list.some(o => o.studentId === s.id && inPeriod(o))) : [];
   $('#band').innerHTML = S.period ? `<div class="ob-band" id="period"><b>${esc(S.period.name)} 관찰 기간</b> · ${esc(dayLabel(S.period.end))}까지 · ${none.length ? `아직 기록 없는 학생 ${none.length}명` : '모두 기록함'}</div>` : '';
   // 자리판
@@ -291,7 +295,7 @@ document.addEventListener('click', async e => {
     } catch (err) { toast('지우지 못했습니다: ' + err.message); }
   }
 });
-document.addEventListener('change', e => { if (e.target.id === 'cls') { S.key = e.target.value; loadClass(); } });
+document.addEventListener('change', e => { if (e.target.id === 'cls') { S.key = e.target.value; if (slotId) LS.set('obs_pick', { slot: slotId, key: S.key }); loadClass(); } });
 
 // ── 관찰 설정: 빠른 문구, 관찰 기간(정의적 능력 평가 시기) ──
 function settings() {
