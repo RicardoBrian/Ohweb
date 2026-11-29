@@ -37,7 +37,7 @@ import {
 import { pendingNotion, importAll } from './notion-batch.js?v=1132';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import { examGradeRows } from './exam-status.js?v=1137';
-import { loadPlan, planView, openAreas, onPlanClick, weekSelect, loadScoreStatus, PLAN_CSS } from './assess-view.js?v=1202';
+import { loadPlan, planView, openAreas, onPlanClick, weekSelect, loadScoreStatus, PLAN_CSS } from './assess-view.js?v=1203';
 import { weekLabel } from './assess-plan.js?v=1201';
 document.head.insertAdjacentHTML('beforeend', `<style>${PLAN_CSS}</style>`);
 
@@ -137,7 +137,7 @@ function vExams() {
     return `<td>${r.left ? chip('warn', left) : left}${ai}${r.published ? ` · 공개 ${r.published}명` : ''}</td>`;
   };
   return exams.map(x => `<section class="unit"><div class="unit__head"><h2 class="t-heading">${esc(x.title)}</h2>
-      ${x.open ? chip('live', '시험 중') : ''}${ib(`../admin.html#grade=${encodeURIComponent(x.examId)}`, 'pencil', '이 시험 전체 채점')}${x.scoreId ? ib(`../score.html#a=${encodeURIComponent(x.scoreId)}`, 'check', '시험 점수 확인에서 보기') : ''}</div>
+      ${x.open ? chip('live', '시험 중') : ''}${ib(`../admin.html#grade=${encodeURIComponent(x.examId)}`, 'pencil', '이 시험 전체 채점')}${x.scoreId ? ib(`grade.html?a=${encodeURIComponent(x.scoreId)}`, 'check', '채점·점수 보기') : ''}</div>
       <table class="k-table gtable"><thead><tr><th>반</th><th>제출</th><th>채점</th><th><span class="k-sr">채점 열기</span></th></tr></thead><tbody>
       ${x.rows.map(r => `<tr><td>${esc(classLabel(r.cls))}${r.open ? ' ' + chip('live', '열림') : ''}</td>
         <td class="num">${r.submitted}${r.total ? `/${r.total}` : ''}명 ${bar(r.submitted, r.total)}</td>${cell(r)}

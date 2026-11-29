@@ -49,7 +49,7 @@ export function buildEntries(src) {
       const text = [items.join('\n'), txt(r.memo) && `메모: ${txt(r.memo)}`, (r.deductions || []).length && `감점: ${r.deductions.map(d => d.label).join(', ')}`].filter(Boolean).join('\n');
       add({ id: 'sr_' + a.id, at: toMs(r.updatedAt) || toMs(a.date) || toMs(a.updatedAt), kind: '평가', free: false,
         title: `${txt(a.title)}${r.score != null ? ` · ${r.score}/${a.maxScore ?? ''}점` : ' · 채점 전'}`, text, standards: stds,
-        sub: area ? `계획: ${txt(area.name)}` : '', href: `../score.html#a=${encodeURIComponent(a.id)}${r.classKey ? '&c=' + encodeURIComponent(r.classKey) : ''}` });
+        sub: area ? `계획: ${txt(area.name)}` : '', href: `grade.html?a=${encodeURIComponent(a.id)}${r.classKey ? '&c=' + encodeURIComponent(r.classKey) : ''}&s=${encodeURIComponent(r.studentId || '')}` });
     }
     const n = (src.notes || {})[a.id];
     if (txt(n)) add({ id: 'sn_' + a.id, at: toMs(r?.updatedAt) || toMs(a.updatedAt), kind: '비고', title: `선생님 비고 · ${txt(a.title)}`, text: n, standards: stds });

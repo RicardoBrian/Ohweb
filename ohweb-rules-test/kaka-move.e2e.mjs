@@ -618,7 +618,7 @@ try {
     await gp.goto('http://localhost:8098/k/course.html?id=C1#assess'); await gp.waitForSelector('.gtable');
     ok('평가 탭: 이 과목 반 배정만, 제출 1/1명·채점할 답 1개·AI 제안(확인 필요)', await gp.evaluate(() => { const t = document.querySelector('#body').textContent;
       return document.querySelectorAll('.gtable tbody tr').length === 1 && t.includes('중간 서술 시험') && t.includes('1/1명') && t.includes('채점할 답 1개') && t.includes('AI 제안 1개(확인 필요 1)')
-        && !!document.querySelector('a.k-ibtn[href="../score.html#a=SAG1"]') && document.querySelector('.k-tab[aria-selected="true"]').textContent.startsWith('평가'); }));
+        && !!document.querySelector('a.k-ibtn[href="grade.html?a=SAG1"]') && document.querySelector('.k-tab[aria-selected="true"]').textContent.startsWith('평가'); }));
     if (SHOT) await gp.screenshot({ path: path.join(SHOT, 'course-assess.png'), clip: { x: 0, y: 0, width: 900, height: 420 } });
     await gp.click('a.k-ibtn[href*="as=ASG1"]');
     await gp.waitForSelector('#examTab-results:not(.hidden) #qGradeBoard:not(.hidden) .qg-card');
