@@ -295,8 +295,9 @@ export class Tool {
     const sel = el('select', 'k-input kb-tool__sel');
     this.sel = sel;
     sel.innerHTML = Object.entries(TOOLS).map(([k, v]) => `<option value="${k}" ${k === this.data.tool ? 'selected' : ''}>${v}</option>`).join('');
-    const title = el('input', 'k-input'); title.placeholder = '할 일 이름(예: 별 그리기)'; title.value = this.data.title;
-    head.append(sel);
+    const title = el('input', 'k-input kb-tool__title'); title.placeholder = '할 일 이름(예: 별 그리기)'; title.value = this.data.title;
+    sel.setAttribute('aria-label', '도구'); title.setAttribute('aria-label', '할 일 이름');
+    head.append(sel, title);   // 학생 화면과 같은 줄: [도구] 할 일 이름
     this.desc = editable('k-tool__desc kb-tool__desc', this.data.desc, '학생에게 보일 설명');
     // 파이썬: 학생이 처음 열 때 들어 있을 코드. 학생 작업은 학생 계정에 저장되고 '학생 작업'에서 본다.
     const starter = el('textarea', 'k-textarea kb-tool__starter'); starter.placeholder = '처음 코드(비워도 됨)'; starter.value = this.data.starter; starter.spellcheck = false;
@@ -412,7 +413,7 @@ export class Tool {
         : '이 도구 연결은 다음 단계에서 붙입니다.';
     };
     sel.addEventListener('change', sync); sync();
-    w.append(head, title, this.desc, starter, sb, file, bd, qz, hint);
+    w.append(head, this.desc, starter, sb, file, bd, qz, hint);
     Object.assign(this, { sel, title, starter });
     return watch(this, w);
   }
@@ -477,7 +478,9 @@ export const EDITOR_CSS = `
 .kb-image img { max-width: 100%; border-radius: var(--radius-md); }
 .kb-image__cap { color: var(--ink-2); font-size: 14px; outline: none; }
 .kb-tool { margin: 8px 0; }
-.kb-tool__sel { width: auto; height: 30px; font-size: 14px; }
+.kb-tool__sel { width: auto; height: 28px; padding: 0 26px 0 10px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23666' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 9px center; appearance: none; -webkit-appearance: none; font: 500 13px/28px var(--font-sans); color: var(--ink-2); cursor: pointer; }
+.kb-tool__title { flex: 1; min-width: 160px; height: 32px; font-weight: 600; }
+.codex-editor .inline-code { font: 400 .88em var(--font-mono); color: inherit; background: var(--surface-2); padding: 1px 5px; border-radius: var(--radius-sm); letter-spacing: 0; }
 .kb-tool__desc { outline: none; min-height: 22px; }
 .kb-timer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; }
 .kb-timer .k-input { width: 220px; }
