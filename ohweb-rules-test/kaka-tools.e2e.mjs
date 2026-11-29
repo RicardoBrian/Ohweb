@@ -326,6 +326,11 @@ try {
   ok('선생님 학생 작업: 코드 고쳐 저장(by teacher)', tc?.by === 'teacher', JSON.stringify(tc));
   ok('선생님 학생 작업: 학생 앱을 실행기에서 바로 실행', (await tp.frameLocator('#aed').locator('#phone-screen button').count()) > 0);
   if (SHOT) await tp.locator('#view').screenshot({ path: SHOT + '/aia-teacher.png' });
+  // 시험 점수 확인의 제출물 창: 한 학생만 끼워 보기(머리·반·학생 목록 없이 바로 실행)
+  await tp.goto('http://localhost:8098/k/work.html?lesson=L4&block=ai1&stu=StuA&embed=1');
+  await tp.waitForFunction(() => /실행 중/.test(document.getElementById('astate')?.textContent || ''), null, { timeout: 20000 });
+  ok('끼워 보기(embed): 머리·학생 목록 숨김, 그 학생 앱 바로 실행', !(await tp.isVisible('.k-header')) && !(await tp.isVisible('.who')) && (await tp.frameLocator('#aed').locator('#phone-screen button').count()) > 0);
+  if (SHOT) await tp.screenshot({ path: SHOT + '/aia-embed.png' });
 
   // ── 확인 문제 ──
   await tp.goto('http://localhost:8098/k/lesson.html?id=L5');

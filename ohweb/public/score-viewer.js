@@ -3,7 +3,7 @@
 //   글(txt·구글 문서): 본문
 //   스크래치(.sb3): TurboWarp 스캐폴딩으로 바로 실행(초록 깃발·멈춤)
 // 학생 화면(ohinfo/public)과 교사 화면(ohweb/public)이 같은 파일을 쓴다 — 두 벌을 같게 유지한다.
-// d = Apps Script(score-drive.gs) 'file' 응답 { name, mimeType, text? , data?(base64) }
+// d = Apps Script(score-drive.gs) 'file' 응답 { name, mimeType, text? , data?(base64) } — 또는 그림 주소 { name, url } (설문 사진 등)
 
 const SCAFFOLDING = 'https://cdn.jsdelivr.net/npm/@turbowarp/scaffolding@0.4.0/dist/scaffolding-min.js';
 let scaffoldingLoad = null;
@@ -78,8 +78,8 @@ export function openViewer(d, T = {}) {
   back.addEventListener('click', e => { if (e.target === back || e.target.closest('.sv-x')) close(); });
 
   if (kind === 'image') {
-    const u = objectUrl(d); urls.push(u);
-    body.innerHTML = `<img src="${u}" alt="">`;
+    const u = d.url || objectUrl(d); if (!d.url) urls.push(u);
+    body.innerHTML = `<img src="${esc(u)}" alt="" referrerpolicy="no-referrer">`;
     body.querySelector('img').onclick = e => { e.target.classList.toggle('full'); body.classList.toggle('top', e.target.classList.contains('full')); };
   } else if (kind === 'text') {
     body.classList.add('top');
