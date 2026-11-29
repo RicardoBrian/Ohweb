@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kaká</title>
+<link rel="icon" href="/kaka/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/kaka/kaka.css?v=1128">
+<style>
+  .k-header { position: sticky; top: 0; z-index: 10; }
+  .back { font: 500 15px/20px var(--font-sans); color: var(--ink-2); text-decoration: none; white-space: nowrap; }
+  .back:hover { color: var(--ink); }
+  .page { max-width: 560px; padding: var(--space-6) var(--space-5) var(--space-7); box-sizing: border-box; }
+  .page h1 { margin: 4px 0 var(--space-6); }
+  .me { display: flex; align-items: center; gap: var(--space-4); margin: 0 0 var(--space-2); }
+  .photo { width: 88px; height: 88px; flex: none; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--surface-2); color: var(--ink-2); font: 600 32px/1 var(--font-sans); }
+  .photo img { width: 100%; height: 100%; object-fit: cover; }
+  .me__name { font: 600 17px/24px var(--font-sans); margin: 0 0 4px; }
+  .me__acts { display: flex; gap: 2px; margin-left: -8px; }
+  .me__acts [hidden] { display: none; }
+  h2 { font: 600 16px/24px var(--font-sans); margin: var(--space-7) 0 var(--space-3); }
+  form { display: grid; gap: var(--space-3); max-width: 360px; }
+  form .k-btn { justify-self: start; }
+  .msg { margin: var(--space-2) 0 0; min-height: 20px; font: 400 14px/20px var(--font-sans); color: var(--ink-2); }
+  .msg.is-err { color: var(--danger); }
+  .msg.is-ok { color: var(--accent-ink); }
+  @media (max-width: 600px) { .page { padding: var(--space-5) var(--space-4) var(--space-7); } .k-header { gap: var(--space-3); padding: 0 var(--space-4); } }
+</style>
+</head>
+<body>
+<div class="sk-head" aria-hidden="true"><span class="sk" style="width:92px;height:22px"></span><span class="sk" style="width:120px;height:16px"></span></div>
+<main class="page" aria-busy="true"><span class="sk" style="width:160px;height:14px"></span><span class="sk" style="display:block;width:140px;height:28px;margin:10px 0 28px"></span><span class="sk" style="display:block;width:88px;height:88px;border-radius:50%"></span></main>
+<script type="module">
+// 내 정보(옛 첫 화면 home.html 의 마이페이지): 사진 바꾸기·지우기, 비밀번호 바꾸기.
+// 데이터는 그대로 — 사진은 students/{id}.photoUrl(JPEG data URL, 규칙: 본인만·400KB 아래), 비밀번호는 Firebase Auth.
+import { LOGO_SVG } from '/kaka/logo.js?v=1128';
+import { icon } from '/kaka/icons.js?v=1134';
+import { session, getLang, esc, stuNo } from '/k/stu.js?v=1128';
+import { saveSession, authReady } from '/session.js';
+import { safePhotoUrl } from '/escape.js';
+
+const T = {
+  ko: { title: '내 정보', back: '수업으로', photo: '사진 바꾸기', delPhoto: '사진 지우기', saved: '저장했습니다.', delConfirm: '사진을 지울까요?', pw: '비밀번호 바꾸기', cur: '지금 비밀번호', nw: '새 비밀번호', nw2: '새 비밀번호 한 번 더', hint: '4자 이상', change: '바꾸기', changing: '바꾸는 중…', pwOk: '비밀번호를 바꿨습니다. 다음 로그인부터 새 비밀번호로 들어오세요.', errCur: '지금 비밀번호를 쓰세요.', errWrong: '지금 비밀번호가 맞지 않습니다.', errShort: '새 비밀번호는 4자 이상이어야 합니다.', errSame: '새 비밀번호 두 칸이 다릅니다.', errMany: '너무 많이 시도했습니다. 잠시 뒤에 다시 하세요.', fail: '저장하지 못했습니다. 다시 해 보세요.', badImg: '사진 파일을 열지 못했습니다.', trial: '체험 계정은 사진과 비밀번호를 바꿀 수 없습니다.', cls: (s) => `${s.schoolName || ''} ${s.grade}학년 ${s.class}반 ${s.number}번` },
+  zh: { title: '我的信息', back: '返回课堂', photo: '更换头像', delPhoto: '删除头像', saved: '已保存。', delConfirm: '要删除头像吗？', pw: '修改密码', cur: '当前密码', nw: '新密码', nw2: '再次输入新密码', hint: '至少4个字符', change: '修改', changing: '正在修改…', pwOk: '密码已修改。下次登录请使用新密码。', errCur: '请输入当前密码。', errWrong: '当前密码不正确。', errShort: '新密码至少需要4个字符。', errSame: '两次输入的新密码不一致。', errMany: '尝试次数太多，请稍后再试。', fail: '保存失败，请再试一次。', badImg: '无法打开这张图片。', trial: '体验账号不能修改头像和密码。', cls: (s) => `${s.schoolName || ''} ${s.grade}年级 ${s.class}班 ${s.number}号` },
+  ru: { title: 'Мой профиль', back: 'К урокам', photo: 'Сменить фото', delPhoto: 'Удалить фото', saved: 'Сохранено.', delConfirm: 'Удалить фото?', pw: 'Сменить пароль', cur: 'Текущий пароль', nw: 'Новый пароль', nw2: 'Новый пароль ещё раз', hint: 'Не меньше 4 символов', change: 'Сменить', changing: 'Меняем…', pwOk: 'Пароль изменён. В следующий раз входите с новым паролем.', errCur: 'Введите текущий пароль.', errWrong: 'Текущий пароль неверный.', errShort: 'Новый пароль должен быть не короче 4 символов.', errSame: 'Новые пароли не совпадают.', errMany: 'Слишком много попыток. Попробуйте позже.', fail: 'Не удалось сохранить. Попробуйте ещё раз.', badImg: 'Не удалось открыть изображение.', trial: 'В пробном аккаунте нельзя менять фото и пароль.', cls: (s) => `${s.schoolName || ''}, ${s.grade} класс, ${s.class} группа, № ${s.number}` },
+  en: { title: 'My profile', back: 'Back to lessons', photo: 'Change photo', delPhoto: 'Remove photo', saved: 'Saved.', delConfirm: 'Remove your photo?', pw: 'Change password', cur: 'Current password', nw: 'New password', nw2: 'New password again', hint: 'At least 4 characters', change: 'Change', changing: 'Changing…', pwOk: 'Password changed. Use the new password next time you log in.', errCur: 'Enter your current password.', errWrong: 'Your current password is not correct.', errShort: 'The new password must be at least 4 characters.', errSame: 'The two new passwords are different.', errMany: 'Too many tries. Please wait and try again.', fail: 'Could not save. Please try again.', badImg: 'Could not open that image.', trial: 'The trial account cannot change the photo or password.', cls: (s) => `${s.schoolName || ''} · Grade ${s.grade}, Class ${s.class}, No. ${s.number}` },
+};
+const lang = getLang(T), t = T[lang];
+const $ = s => document.querySelector(s);
+const trial = String(session.id).startsWith('trial-');
+document.title = `${t.title} · kaká`;
+document.documentElement.lang = lang;
+
+await authReady();
+const [{ db }, fs] = await Promise.all([import('/firebase-config.js'), import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js')]);
+// 사진은 다른 기기에서 바꿨을 수 있어 학생 문서에서 새로 읽는다(못 읽으면 세션 것)
+let photo = session.photoUrl || '';
+try { const s = await fs.getDoc(fs.doc(db, 'students', session.id)); if (s.exists()) photo = s.data().photoUrl || ''; } catch {}
+
+const field = (id, label, auto, hint = '') => `<label class="k-field"><span class="k-label">${esc(label)}</span><input class="k-input" id="${id}" type="password" autocomplete="${auto}" ${trial ? 'disabled' : ''}>${hint ? `<span class="k-hint">${esc(hint)}</span>` : ''}</label>`;
+document.body.innerHTML = `<header class="k-header"><a class="k-logo" href="/k/" aria-label="kaká">${LOGO_SVG}</a>
+  <a class="back" href="/k/">← ${esc(t.back)}</a>
+  <div class="k-header__end"><span class="k-avatar" style="width:auto;min-width:32px;padding:0 10px;border-radius:999px">${esc(stuNo(session))}</span></div></header>
+<main class="page"><span class="k-page__eyebrow">${esc(session.isMaster ? (session.schoolName || '') : t.cls(session))}</span>
+  <h1 class="t-title">${esc(t.title)}</h1>
+  ${trial ? `<div class="k-callout" style="margin:0 0 var(--space-5)"><span>${esc(t.trial)}</span></div>` : ''}
+  <div class="me"><div class="photo" id="photo"></div>
+    <div><p class="me__name">${esc(session.name || '')}</p>
+      <div class="me__acts"><button class="k-ibtn" id="pick" data-tip="${esc(t.photo)}" aria-label="${esc(t.photo)}" ${trial ? 'disabled' : ''}>${icon('camera')}</button><button class="k-ibtn" id="del" data-tip="${esc(t.delPhoto)}" aria-label="${esc(t.delPhoto)}" hidden>${icon('trash')}</button></div></div>
+    <input type="file" id="file" accept="image/*" hidden></div>
+  <p class="msg" id="pmsg" aria-live="polite"></p>
+  <h2>${esc(t.pw)}</h2>
+  <form id="pwform" novalidate>${field('cur', t.cur, 'current-password')}${field('nw', t.nw, 'new-password', t.hint)}${field('nw2', t.nw2, 'new-password')}
+    <button class="k-btn k-btn--primary" id="change" type="submit" ${trial ? 'disabled' : ''}>${esc(t.change)}</button></form>
+  <p class="msg" id="wmsg" aria-live="polite"></p></main>`;
+
+const say = (el, s, kind) => { el.textContent = s; el.classList.toggle('is-err', kind === 'err'); el.classList.toggle('is-ok', kind === 'ok'); };
+function paintPhoto() {
+  const url = safePhotoUrl(photo);
+  $('#photo').innerHTML = url ? `<img src="${esc(url)}" alt="">` : esc((session.name || '?')[0]);
+  $('#del').hidden = !url || trial;
+}
+paintPhoto();
+
+async function savePhoto(url) {
+  await fs.updateDoc(fs.doc(db, 'students', session.id), { photoUrl: url });
+  photo = url; session.photoUrl = url; saveSession(session); paintPhoto();
+  say($('#pmsg'), t.saved, 'ok');
+}
+// 옛 마이페이지와 같게: 긴 변 200px JPEG(0.8)
+const shrink = file => new Promise((res, rej) => {
+  const img = new Image(), u = URL.createObjectURL(file);
+  img.onload = () => {
+    const k = Math.min(1, 200 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg', 0.8));
+  };
+  img.onerror = () => { URL.revokeObjectURL(u); rej(new Error('img')); };
+  img.src = u;
+});
+$('#pick').addEventListener('click', () => $('#file').click());
+$('#file').addEventListener('change', async e => {
+  const f = e.target.files?.[0]; e.target.value = '';
+  if (!f) return;
+  let url;
+  try { url = await shrink(f); } catch { return say($('#pmsg'), t.badImg, 'err'); }
+  try { await savePhoto(url); } catch { say($('#pmsg'), t.fail, 'err'); }
+});
+$('#del').addEventListener('click', async () => {
+  if (!confirm(t.delConfirm)) return;
+  try { await savePhoto(''); } catch { say($('#pmsg'), t.fail, 'err'); }
+});
+
+$('#pwform').addEventListener('submit', async e => {
+  e.preventDefault();
+  const cur = $('#cur').value, nw = $('#nw').value, nw2 = $('#nw2').value, m = $('#wmsg');
+  if (!cur) return say(m, t.errCur, 'err');
+  if (nw.length < 4) return say(m, t.errShort, 'err');
+  if (nw !== nw2) return say(m, t.errSame, 'err');
+  const btn = $('#change'); btn.disabled = true; btn.textContent = t.changing; say(m, '');
+  try {
+    const { changeStudentPassword } = await import('/student-auth.js');
+    await changeStudentPassword(session.id, cur, nw);
+    ['#cur', '#nw', '#nw2'].forEach(s => { $(s).value = ''; });
+    say(m, t.pwOk, 'ok');
+  } catch (err) {
+    say(m, err?.code === 'wrong-password' ? t.errWrong : /too-many/.test(err?.code || err?.message || '') ? t.errMany : t.fail, 'err');
+  }
+  btn.disabled = false; btn.textContent = t.change;
+});
+</script>
+</body>
+</html>

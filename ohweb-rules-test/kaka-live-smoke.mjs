@@ -79,6 +79,7 @@ await check('선생님 차시 문서', 'https://admin.kakainfo.com/k/lesson.html
 await check('선생님 학생 작업', 'https://admin.kakainfo.com/k/work.html?lesson=L1', () => document.querySelector('.who button') && document.querySelector('.sum'));
 await check('학생 오늘 차시', 'https://kakainfo.com/k/', () => document.querySelector('.kd-tool__slot a'));
 await check('학생 파이썬', 'https://kakainfo.com/k/py.html?lesson=L1&block=py1', () => window.kCm && kCm.getValue().includes("print('안녕')") && document.querySelector('#run svg'));
+await check('학생 내 정보', 'https://kakainfo.com/k/me.html', () => document.querySelector('#pwform') && document.querySelector('#pick svg') && document.querySelector('#photo').textContent === '김');
 
 await browser.close(); await env.cleanup();
 console.log(fails ? `\n${fails}개 실패` : '\n모두 통과');
