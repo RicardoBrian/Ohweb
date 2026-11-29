@@ -8,6 +8,7 @@ import path from 'node:path';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import { doc, setDoc } from 'firebase/firestore';
 import { onRequest as lessonApi } from '../ohinfo/functions/api/lesson.js';
+import { onRequest as examApi } from '../ohinfo/functions/api/exam.js';
 
 const FB = new URL('./.fbcdn', import.meta.url).pathname;
 const ADMIN_EMAIL = 'qjatjr7575@gmail.com';
@@ -53,8 +54,9 @@ await ctx.route('**/*', async r => {
   if (u === 'https://kakainfo.com/firebase-config.js') return r.fulfill({ status: 200, contentType: 'text/javascript', body: conf("'stua@ohinfo.local', 'pass99'") });
   const g = u.match(/^https:\/\/www\.gstatic\.com\/firebasejs\/10\.12\.2\/([A-Za-z0-9_-]+\.js)$/);
   if (g) return r.fulfill({ status: 200, contentType: 'text/javascript', body: readFileSync(path.join(FB, g[1])) });
-  if (u === 'https://kakainfo.com/api/lesson') {
-    const res = await lessonApi({ request: new Request(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: r.request().postData() }), env: apiEnv });
+  const api = { 'https://kakainfo.com/api/lesson': lessonApi, 'https://kakainfo.com/api/exam': examApi }[u];
+  if (api) {
+    const res = await api({ request: new Request(u, { method: 'POST', headers: r.request().headers(), body: r.request().postData() }), env: apiEnv });
     return r.fulfill({ status: res.status, contentType: 'application/json', body: await res.text() });
   }
   if (u.includes('/api/')) return r.abort(); // 번역·코드 실행은 점검에서 부르지 않는다
