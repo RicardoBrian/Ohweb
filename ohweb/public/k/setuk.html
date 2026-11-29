@@ -30,6 +30,8 @@
   .st-evs { list-style: none; margin: var(--space-3) 0 0; padding: 0; font: 400 13px/20px var(--font-sans); color: var(--ink-2); }
   .st-evs li { margin: 0 0 6px; } .st-evs b { color: var(--ink); font-weight: 600; margin-right: 6px; }
   .st-job { font: 400 14px/20px var(--font-sans); color: var(--ink-2); }
+  .st-sum { margin: var(--space-2) 0 0; font: 400 13px/20px var(--font-sans); color: var(--ink-2); }
+  .st-sum button { appearance: none; border: 0; background: none; padding: 0; font: inherit; color: var(--accent-ink); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 </style>
 </head>
 <body>
@@ -42,7 +44,7 @@
 import { header, requireAdmin, esc, toast, $, db, collection, doc, getDoc, getDocs, setDoc, query, where, serverTimestamp } from './k.js?v=1151';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import * as SC from '../score-core.js';
-import { neisBytes, setukId, jobId, DEFAULT_BANNED, bannedHits, overlaps, MAX_BYTES } from '../setuk-core.js?v=1';
+import { neisBytes, setukId, jobId, DEFAULT_BANNED, bannedHits, overlaps, styleIssues, MAX_BYTES } from '../setuk-core.js?v=2';
 import { obsForSetuk, dayLabel } from './obs-core.js?v=1';
 
 await requireAdmin();
@@ -61,6 +63,8 @@ const assessments = aSnap.docs.map(d => ({ id: d.id, ...d.data() }));
 const terms = [...new Set(assessments.map(a => a.term).filter(Boolean))].sort().reverse();
 const S = { term: P.get('term') || terms[0] || '', subject: P.get('subject') || '', classKey: P.get('class') || '' };
 let docs = {}, cur = null, dirty = false, timer = null, obs = {};
+// 같은 학기·과목 모든 반의 세특(다른 반과 겹침 검사) · 이 과목 반들의 학생 이름(이름 검사) · 걸린 학생만 보기
+let allDocs = {}, subjKeys = [], onlyIssues = false;
 
 document.body.innerHTML = header('tools') + `<main class="k-page"><div class="k-page__head"><h1 class="t-display">세특</h1>
   <p class="k-muted" style="margin:0;max-width:640px">이 학기·과목의 채점 사유, 서술 답, 설문 글, AI 실험실 기록을 근거로 맥 AI가 초안을 씁니다(이름은 보내지 않음). 다듬어 확정한 뒤 NEIS에 붙여 넣으세요.</p></div>
@@ -68,7 +72,7 @@ document.body.innerHTML = header('tools') + `<main class="k-page"><div class="k-
     <button class="k-btn k-btn--primary" id="ai">${icon('ai', 16)} AI 초안 쓰기</button>
     <button class="k-ibtn" id="csv" data-tip="CSV 내려받기" aria-label="CSV 내려받기">${icon('download', 18)}</button>
     <button class="k-btn k-btn--ghost" id="ban">금지어</button><span class="st-job" id="job"></span></div>
-  <div class="st-cols"><div><table class="k-table st-list"><thead><tr><th class="num">번호</th><th>이름</th><th>상태</th><th class="num">바이트</th><th>검사</th></tr></thead><tbody id="list"></tbody></table></div>
+  <div class="st-cols"><div><table class="k-table st-list"><thead><tr><th class="num">번호</th><th>이름</th><th>상태</th><th class="num">바이트</th><th>검사</th></tr></thead><tbody id="list"></tbody></table><p class="st-sum" id="sum"></p></div>
     <section class="st-ed" id="ed"><p class="k-muted">학생을 고르세요.</p></section></div></main>`;
 
 const opt = (vals, v, label = x => x) => vals.map(x => `<option value="${esc(x)}" ${x === v ? 'selected' : ''}>${esc(label(x))}</option>`).join('');
@@ -78,6 +82,7 @@ function paintPickers() {
   if (!subs.includes(S.subject)) S.subject = subs[0] || '';
   const cks = [...new Set(inTerm.filter(a => a.subject === S.subject).flatMap(a => a.classKeys || []))].filter(k => classByKey[k]).sort((a, b) => classByKey[a].label.localeCompare(classByKey[b].label, 'ko', { numeric: true }));
   if (!cks.includes(S.classKey)) S.classKey = cks[0] || '';
+  subjKeys = cks;
   $('#term').innerHTML = opt(terms, S.term); $('#subject').innerHTML = opt(subs, S.subject); $('#cls').innerHTML = opt(cks, S.classKey, k => classByKey[k].label);
   history.replaceState(null, '', `?term=${encodeURIComponent(S.term)}&subject=${encodeURIComponent(S.subject)}&class=${encodeURIComponent(S.classKey)}`);
 }
@@ -85,14 +90,24 @@ const students = () => classByKey[S.classKey]?.students || [];
 const textOf = d => d ? (d.final ?? d.draft ?? '') : '';
 const statusOf = d => !d ? '' : d.status === 'final' ? '확정' : d.final != null && d.final !== d.draft ? '고침' : d.draftAt ? '초안' : d.final ? '고침' : '';
 let over = {};
-function checks(sid) {
-  const t = textOf(docs[sid]);
-  return { bytes: neisBytes(t), ban: bannedHits(t, banned), dup: over[sid] || [] };
+const subjNames = () => subjKeys.flatMap(k => classByKey[k]?.students || []).map(s => s.name);
+// 겹침: 같은 학기·과목 모든 반(이 반은 화면에 있는 글, cur 는 고치는 중인 글)
+function overAll(curText, ids = students().map(s => s.id)) {
+  const texts = Object.fromEntries(Object.entries(allDocs).map(([sid, d]) => [sid, textOf(d)]));
+  students().forEach(s => { texts[s.id] = s.id === cur && curText != null ? curText : textOf(docs[s.id]); });
+  return overlaps(texts, 0.6, new Set(ids));
 }
+function checks(sid, t = textOf(docs[sid]), dup = over[sid] || []) {
+  return { bytes: neisBytes(t), ban: bannedHits(t, banned), dup, style: t ? styleIssues(t, { names: subjNames() }) : [] };
+}
+const issueCount = c => c.ban.length + c.dup.length + c.style.length + (c.bytes > MAX_BYTES ? 1 : 0);
 function paintList() {
-  over = overlaps(Object.fromEntries(students().map(s => [s.id, textOf(docs[s.id])])));
-  $('#list').innerHTML = students().map(s => {
-    const d = docs[s.id], c = checks(s.id), st = statusOf(d), n = c.ban.length + c.dup.length;
+  over = overAll();
+  const l = students(), cs = Object.fromEntries(l.map(s => [s.id, checks(s.id)]));
+  const bad = l.filter(s => issueCount(cs[s.id])).length, fin = l.filter(s => docs[s.id]?.status === 'final').length, big = l.filter(s => cs[s.id].bytes > MAX_BYTES).length;
+  $('#sum').innerHTML = l.length ? `확정 ${fin}/${l.length}명 · 검사 걸림 ${bad}명${big ? ` · 1500바이트 넘음 ${big}명` : ''}${bad || onlyIssues ? ` · <button type="button" class="st-only" aria-pressed="${onlyIssues}">${onlyIssues ? '모두 보기' : '걸린 학생만'}</button>` : ''}` : '';
+  $('#list').innerHTML = l.filter(s => !onlyIssues || issueCount(cs[s.id]) || s.id === cur).map(s => {
+    const d = docs[s.id], c = cs[s.id], st = statusOf(d), n = issueCount(c);
     return `<tr data-sid="${esc(s.id)}" aria-selected="${cur === s.id}"><td class="num">${esc(s.number)}</td><td>${esc(s.name)}</td>
       <td>${st ? `<span class="k-chip ${st === '확정' ? 'k-chip--done' : ''}">${st}</span>` : '<span class="k-muted">없음</span>'}</td>
       <td class="num b ${c.bytes > MAX_BYTES ? 'over' : ''}">${c.bytes || ''}</td><td>${n ? `<span class="k-chip k-chip--warn">${n}</span>` : ''}</td></tr>`;
@@ -104,6 +119,10 @@ async function load() {
   if (!S.classKey) { $('#list').innerHTML = ''; return; }
   const q = await getDocs(query(collection(db, 'setuk'), where('term', '==', S.term), where('subject', '==', S.subject), where('classKey', '==', S.classKey)));
   docs = Object.fromEntries(q.docs.map(d => [d.data().studentId, d.data()]));
+  try { // 다른 반 세특(겹침 검사)
+    const qa = await getDocs(query(collection(db, 'setuk'), where('term', '==', S.term), where('subject', '==', S.subject)));
+    allDocs = Object.fromEntries(qa.docs.map(d => d.data()).filter(d => d.classKey !== S.classKey).map(d => [d.studentId, d]));
+  } catch (e) { allDocs = {}; console.warn('다른 반 세특 못 읽음', e); }
   // 관찰 기록(k/obs.html) — 이 학기·과목 것. AI 초안의 근거로도 들어간다(맥 워커 setuk-job.mjs)
   obs = {};
   try {
@@ -114,7 +133,11 @@ async function load() {
   const j = await getDoc(doc(db, 'setuk_jobs', jobId(S.term, S.subject, S.classKey)));
   if (/^(queued|running)$/.test(j.data()?.aiJob?.status || '')) watch(); else $('#job').textContent = '';
 }
-const nameOf = sid => { const s = students().find(x => x.id === sid); return s ? `${s.number}번 ${s.name}` : sid; };
+const nameOf = sid => {
+  const s = students().find(x => x.id === sid); if (s) return `${s.number}번 ${s.name}`;
+  const k = allDocs[sid]?.classKey, o = classByKey[k]?.students.find(x => x.id === sid);
+  return o ? `${classByKey[k].label} ${o.number}번 ${o.name}` : sid;
+};
 function paintEd() {
   const sid = cur, s = students().find(x => x.id === sid), d = docs[sid] || {}, c = checks(sid);
   const ev = Object.fromEntries((d.evidence || []).map(e => [e.id, e]));
@@ -137,11 +160,10 @@ function paintEd() {
 }
 function paintChecks() {
   const t = $('#txt').value, b = neisBytes(t), ban = bannedHits(t, banned);
-  const others = Object.fromEntries(students().map(s => [s.id, s.id === cur ? t : textOf(docs[s.id])]));
-  const dup = overlaps(others)[cur] || [];
+  const dup = overAll(t, [cur])[cur] || [], style = t ? styleIssues(t, { names: subjNames() }) : [];
   $('#meter').className = `st-meter ${b > MAX_BYTES ? 'over' : ''}`;
   $('#meter').innerHTML = `<b>${b}</b> / ${MAX_BYTES}바이트 · ${[...t].length}자${dirty ? ' · 저장 안 함' : ''}`;
-  $('#warn').innerHTML = [...ban.map(w => `<li><b>금지어</b> "${esc(w)}"</li>`), ...dup.map(x => `<li><b>겹침</b> ${esc(x.with.map(nameOf).join(', '))}와 비슷: "${esc(x.sentence.slice(0, 60))}${x.sentence.length > 60 ? '…' : ''}"</li>`)].join('');
+  $('#warn').innerHTML = [...ban.map(w => `<li><b>금지어</b> "${esc(w)}"</li>`), ...style.map(x => `<li><b>${esc(x.label)}</b> ${x.type === 'ending' ? `"${esc(x.text.slice(0, 50))}${x.text.length > 50 ? '…' : ''}" — '~함.' '~임.'처럼 명사형으로` : x.type === 'name' ? `"${esc(x.text)}" — 이름은 쓰지 않습니다` : x.type === 'score' ? `"${esc(x.text)}" — 점수·등급·석차는 쓰지 않습니다` : x.type === 'char' ? `${esc(x.text)} — NEIS에 넣을 수 없습니다` : `두 칸 띄어쓰기 ${esc(x.text)}`}</li>`), ...dup.map(x => `<li><b>겹침</b> ${esc(x.with.map(nameOf).join(', '))}와 비슷: "${esc(x.sentence.slice(0, 60))}${x.sentence.length > 60 ? '…' : ''}"</li>`)].join('');
 }
 async function save(patch = {}) {
   const t = $('#txt').value.trim(), id = setukId(S.term, S.subject, cur);
@@ -153,6 +175,7 @@ async function pick(sid) {
   if (dirty && cur) { try { await save(); toast('저장했습니다'); } catch (e) { toast('저장 실패: ' + e.message); return; } }
   cur = sid; paintList(); paintEd();
 }
+$('#sum').addEventListener('click', e => { if (e.target.closest('.st-only')) { onlyIssues = !onlyIssues; paintList(); } });
 $('#list').addEventListener('click', e => { const tr = e.target.closest('tr[data-sid]'); if (tr) pick(tr.dataset.sid); });
 $('#ed').addEventListener('input', e => { if (e.target.id === 'txt') { dirty = true; paintChecks(); } });
 $('#ed').addEventListener('click', async e => {

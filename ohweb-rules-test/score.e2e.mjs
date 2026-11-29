@@ -505,6 +505,7 @@ try {
     const db = c.firestore();
     await setDoc(doc(db, 'setuk/2099-2_정보_StuA'), { term: '2099-2', subject: '정보', studentId: 'StuA', classKey: 'S중__g1__c2', draft: same + ' 반복문으로 도형을 그림.', bytes: 90, grade: 'A', model: 'stub', draftAt: new Date(),
       sentences: [{ text: same, ev: ['E1'] }], evidence: [{ id: 'E1', src: '평가: 자료 평가', text: '설명 9/10 — 상자 비유' }] });
+    await setDoc(doc(db, 'setuk/2099-2_정보_StuC'), { term: '2099-2', subject: '정보', studentId: 'StuC', classKey: 'S중__g1__c3', draft: '조건문으로 퀴즈 프로그램의 정답 판정 기능을 스스로 만듦.', bytes: 80, model: 'stub', draftAt: new Date(), sentences: [], evidence: [] });
     await setDoc(doc(db, 'setuk/2099-2_정보_StuB'), { term: '2099-2', subject: '정보', studentId: 'StuB', classKey: 'S중__g1__c2', draft: same, bytes: 60, model: 'stub', draftAt: new Date(), sentences: [], evidence: [] });
   });
   const K = await newPage();
@@ -512,10 +513,16 @@ try {
   await K.waitForSelector('#list tr[data-sid="StuA"]');
   ok((await K.locator('#list tr[data-sid]').count()) === 2 && /초안/.test(await K.innerText('#list tr[data-sid="StuA"]')), '세특: 반 학생 목록·상태');
   ok(/1/.test(await K.innerText('#list tr[data-sid="StuA"] td:last-child')), '세특: 목록에 겹침 검사 수');
+  ok(/확정 0\/2명 · 검사 걸림 2명/.test(await K.innerText('#sum')), '세특: 반 요약(확정·검사 걸림)');
   await K.click('#list tr[data-sid="StuA"]');
   await K.waitForSelector('#txt');
   ok((await K.inputValue('#txt')).startsWith(same) && /E1/.test(await K.innerText('.st-src')) && /성취도 A/.test(await K.innerText('.st-ed h2')), '세특: 초안·근거·성취도');
   ok(/겹침/.test(await K.innerText('#warn')) && /박학생/.test(await K.innerText('#warn')), '세특: 다른 학생과 겹치는 문장');
+  await K.fill('#txt', '조건문으로 퀴즈 프로그램의 정답 판정 기능을 스스로 만듦. 박학생과 함께 25점을 받았다.  끝 👍');
+  const w2 = await K.innerText('#warn');
+  await shot(K, 'setuk-checks');
+  ok(/겹침/.test(w2) && /이학생/.test(w2), '세특: 다른 반 학생과 겹침', w2);
+  ok(/이름/.test(w2) && /박학생/.test(w2) && /점수 표기/.test(w2) && /문체/.test(w2) && /못 쓰는 글자/.test(w2) && /띄어쓰기/.test(w2), '세특: 이름·점수·문체·글자·띄어쓰기 검사', w2);
   await K.fill('#txt', '학원에서 배운 반복문을 응용하여 별 그리기 프로그램을 완성함.');
   ok(/금지어/.test(await K.innerText('#warn')) && /\d+<\/b> \/ 1500바이트|1500바이트/.test(await K.innerText('#meter')) && /저장 안 함/.test(await K.innerText('#meter')), '세특: 금지어·바이트 실시간');
   await K.click('#save');
@@ -526,6 +533,9 @@ try {
   await K.waitForFunction(() => /확정 풀기/.test(document.querySelector('#fin')?.textContent || ''));
   sk = await read(async db => (await getDoc(doc(db, 'setuk/2099-2_정보_StuA'))).data());
   ok(sk.status === 'final' && /확정/.test(await K.innerText('#list tr[data-sid="StuA"]')), '세특: 확정');
+  await K.click('#sum .st-only');
+  ok((await K.locator('#list tr[data-sid]').count()) >= 1 && /모두 보기/.test(await K.innerText('#sum')), '세특: 걸린 학생만 보기');
+  await K.click('#sum .st-only');
   await K.click('#ai');
   await K.waitForSelector('.k-dialog');
   ok(/확정 1명은 건너뜁니다/.test(await K.innerText('.k-dialog')) && /이름·학번은 보내지 않습니다/.test(await K.innerText('.k-dialog')), '세특: AI 요청 창(확정 제외 안내)');

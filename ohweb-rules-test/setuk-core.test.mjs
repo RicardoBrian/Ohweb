@@ -33,3 +33,20 @@ test('겹침: 같은·비슷한 긴 문장만, 짧은 문장은 무시', () => {
   assert.equal(o.B.length, 1);
   assert.equal(o.C, undefined);
 });
+test('기재 요령 검사: 이름·점수·문체·글자·띄어쓰기', async () => {
+  const { styleIssues } = await import('../ohweb/public/setuk-core.js');
+  const types = (t, o) => styleIssues(t, o).map(x => x.type + ':' + x.text);
+  assert.deepEqual(types('반복문을 스스로 완성함. 친구에게 설명해 줌.', { names: ['김하늘'] }), []);
+  assert.deepEqual(types('김하늘 학생은 반복문을 잘 씀.', { names: ['김하늘', '이도윤', '하'] }), ['name:김하늘']);
+  assert.deepEqual(types('수행평가에서 25점 만점을 받음. 성취도 A임. 반에서 1등임.'), ['score:25점', 'score:성취도 A', 'score:1등']);
+  assert.deepEqual(types('5점검을 거쳐 3회 고침.'), []); // '점검'·'회'는 점수가 아님
+  assert.deepEqual(types('변수를 잘 이해했다. 설명을 잘해요. 끝까지 고침.'), ['ending:변수를 잘 이해했다.', 'ending:설명을 잘해요.']);
+  assert.deepEqual(types('발표를 잘함 👍\t끝.'), ['char:👍 탭']);
+  assert.deepEqual(types('반복문을  씀.'), ['space:1곳']);
+});
+test('겹침: only 로 고른 학생이 낀 짝만', () => {
+  const long = '변수의 쓰임을 상자에 비유하여 친구에게 설명함.';
+  const o = overlaps({ A: long, B: long, C: long }, 0.6, new Set(['A']));
+  assert.deepEqual(o.A, [{ sentence: long, with: ['B', 'C'] }]);
+  assert.deepEqual(o.B, [{ sentence: long, with: ['A'] }]);
+});
