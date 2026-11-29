@@ -7,6 +7,7 @@ import { db, doc, setDoc, updateDoc, serverTimestamp, translateName } from './k.
 import { fsEncode, textsOf, withTexts, needsTr, srcKey } from 'https://kakainfo.com/kaka/render.js?v=1134';
 import { trackedIds } from 'https://kakainfo.com/kaka/progress.js?v=1128';
 import { auth } from '../firebase-config.js';
+import { toolize } from './notion-tools.js?v=1129';
 
 const NOTE_API = 'https://note.kakainfo.com/api/import';
 const TR = [['zh', 'zh-cn'], ['ru', 'ru'], ['en', 'en']];
@@ -59,7 +60,8 @@ async function translateBlocks(blocks) {
 async function importLesson(course, l, step) {
   step('노션에서 읽는 중');
   const d = await readNotion(l.notion.pageId, step);
-  const blocks = withIds([...d.blocks, ...(l.notion.tools || []).map(t => ({ type: 'tool', data: { desc: '', ...t } }))]);
+  // 옛 도구 링크(앱인벤터 테스트 화면·코랩·스크래치·옛 설문 주소)는 kaká 도구 블록으로(notion-tools.js)
+  const blocks = withIds(toolize([...d.blocks, ...(l.notion.tools || []).map(t => ({ type: 'tool', data: { desc: '', ...t } }))]).blocks);
   step('세 언어로 번역하는 중');
   const { tr, failed } = await translateBlocks(blocks);
   await setDoc(doc(db, 'docs', l.id), { kind: 'lesson', courseId: course.id, lessonId: l.id, blocks: fsEncode(blocks), tr, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
