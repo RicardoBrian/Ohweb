@@ -1545,7 +1545,8 @@ function showDispute(sid) {
 
 // ── 화면 전환 (#a=평가ID) ──
 async function route() {
-  const m = location.hash.match(/^#a=(.+)$/);
+  const m = location.hash.match(/^#a=([^&]+)(?:&c=(.+))?$/); // &c=반 키: 그 반으로 바로(kaká 평가 계획 §8.28)
+  if (m && m[2]) curClass = decodeURIComponent(m[2]);
   if (m) await openDetail(decodeURIComponent(m[1]));
   else { cur = null; drafts.clear(); bad.clear(); noteDrafts.clear(); renderSavebar(); $('viewDetail').classList.add('hidden'); $('viewList').classList.remove('hidden'); renderAssessList(); renderTemplates(); }
 }
