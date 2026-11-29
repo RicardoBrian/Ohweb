@@ -133,8 +133,7 @@ onSnapshot(query(msgsRef, orderBy('createdAt', 'asc')), snap => {
   snap.docs.forEach(d => { const m = d.data(); if (m.sender === 'admin' && !m.readAt) updateDoc(d.ref, { readAt: serverTimestamp() }).catch(() => {}); });
 }, () => { $('#log').innerHTML = `<p class="empty">${esc(t.loadFail)}</p>`; });
 
-// 처음 들어오면 대화방 문서를 만든다(옛 화면과 같은 필드)
-getDoc(threadRef).then(s => { if (!s.exists()) setDoc(threadRef, { ...who(), emailNotify: true, unreadByAdmin: false, unreadByStudent: false, lastMessageAt: serverTimestamp(), lastNotifiedAt: null }); }).catch(() => {});
+// 대화방 문서는 처음 보낼 때 만든다(옛 화면은 열기만 해도 만들어 선생님 목록에 빈 대화가 쌓였다)
 
 $('#log').addEventListener('click', e => {
   const img = e.target.closest('img[data-big]'); if (!img) return;
@@ -166,9 +165,9 @@ $('#form').addEventListener('submit', async e => {
       try { attachments = await Promise.all(send.map((f, i) => upload(f, i, stamp))); } catch { throw new Error(t.upFail); }
     }
     await addDoc(msgsRef, { sender: 'student', text: msg, attachments, createdAt: serverTimestamp() });
-    const th = (await getDoc(threadRef)).data() || {};
+    const ts = await getDoc(threadRef), th = ts.data() || {};
     const tell = th.emailNotify !== false;
-    await updateDoc(threadRef, { ...who(), lastMessageAt: serverTimestamp(), unreadByAdmin: true, ...(tell ? { lastNotifiedAt: serverTimestamp() } : {}) });
+    await setDoc(threadRef, { ...who(), lastMessageAt: serverTimestamp(), unreadByAdmin: true, ...(ts.exists() ? {} : { emailNotify: true, unreadByStudent: false, lastNotifiedAt: null }), ...(tell ? { lastNotifiedAt: serverTimestamp() } : {}) }, { merge: true });
     if (tell) notify(msg || `(첨부파일 ${attachments.length}개)`);
     text.value = ''; text.style.height = 'auto'; files = []; paintFiles();
   } catch (x) { err.textContent = x.message === t.upFail ? t.upFail : t.fail; err.hidden = false; }
