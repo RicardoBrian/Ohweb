@@ -1,0 +1,198 @@
+// 시험 점수 확인(교사) — 평가에 붙은 제출물 출처(score_assessments.sources)를 학생별로 바로 본다.
+// 제출물은 각 도구에 그대로 있고, 여기서는 가리키기만 한다(옮기거나 지우지 않음). PLATFORM-DESIGN §4.3~4.5.
+//   work   {type, lessonId, blockId, label?}  → work/{학생}_{차시}_{블록}: 학생 작업 화면(k/work.html?embed=1)을 그대로 띄움
+//                                               (스크래치 실행·.aia 실행기·코랩 링크·파이썬·저장 기록)
+//   form   {type, formId, qs?:[문항 번호(구역 뺀 0부터)], label?} → student_form_responses: 글·사진·파일
+//   ailab  {type, asIds:[반별 ai_assignments id], label?} → ai_pairs·ai_projects: 주제·사진 수·회차별 정확도·웹앱
+//   exam   (평가의 source {type:'exam', examId, asIds}) → exam_results: 문항별 답·점수
+// score_assessments 는 선생님만 읽는다(규칙) — 출처는 학생 화면(score_results 복사본)에 나가지 않는다.
+import { db } from './firebase-config.js';
+import { collection, getDocs, getDoc, doc, query, where } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { openViewer } from './score-viewer.js';
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const SAFE = /^[A-Za-z0-9_-]{1,128}$/;
+const TYPE_KO = { work: '작업', form: '설문', ailab: 'AI 실험실', exam: '시험' };
+const OHINFO = 'https://kakainfo.com';
+
+// 평가의 출처 목록(시험 연계 source 도 하나로 친다)
+export function sourcesOf(a) {
+  const list = (Array.isArray(a?.sources) ? a.sources : []).filter(s => s && TYPE_KO[s.type]);
+  if (a?.source?.type === 'exam' && !list.some(s => s.type === 'exam')) list.unshift({ ...a.source });
+  return list;
+}
+export const sourceLabel = s => s.label || TYPE_KO[s.type];
+
+function injectStyle() {
+  if (document.getElementById('ss-style')) return;
+  const st = document.createElement('style');
+  st.id = 'ss-style';
+  st.textContent = `
+  .ss-back { position: fixed; inset: 0; z-index: 20000; background: rgba(15,18,32,0.6); display: flex; align-items: center; justify-content: center; padding: 10px; }
+  .ss-card { background: var(--bg-elevated, #fff); color: var(--text, #1d1d1f); border-radius: 16px; width: min(1560px, 100%); height: 96vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 24px 70px rgba(0,0,0,0.35); }
+  .ss-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px 8px 16px; border-bottom: 1px solid var(--border, #e5e5ea); flex-wrap: wrap; }
+  .ss-who { font-weight: 800; font-size: 0.98rem; white-space: nowrap; }
+  .ss-sub { color: var(--sub, #666); font-size: 0.82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+  .ss-tabs { display: flex; gap: 4px; flex-wrap: wrap; padding: 8px 16px 0; }
+  .ss-tab { font: inherit; font-size: 0.84rem; font-weight: 700; border: 1px solid var(--border, #ddd); background: var(--surface, #f5f5f7); color: var(--text, #1d1d1f); border-radius: 50px; padding: 5px 12px; cursor: pointer; }
+  .ss-tab[aria-selected="true"] { background: var(--accent, #3b5bdb); border-color: var(--accent, #3b5bdb); color: #fff; }
+  .ss-tab .t { opacity: .7; font-weight: 600; margin-right: 4px; }
+  .ss-nav { font: inherit; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--border, #ddd); background: var(--surface, #f5f5f7); color: var(--text, #1d1d1f); cursor: pointer; font-size: 1rem; }
+  .ss-nav:disabled { opacity: .35; cursor: default; }
+  .ss-x { width: 34px; height: 34px; border-radius: 50%; border: none; background: none; cursor: pointer; color: var(--sub, #666); font-size: 1.4rem; line-height: 1; }
+  .ss-body { flex: 1; min-height: 0; overflow: auto; padding: 14px 18px; }
+  .ss-body.frame { padding: 0; overflow: hidden; }
+  .ss-body iframe { width: 100%; height: 100%; border: 0; display: block; }
+  .ss-msg { color: var(--sub, #666); padding: 24px 4px; font-size: 0.9rem; }
+  .ss-sec { margin: 0 0 18px; }
+  .ss-sec h4 { margin: 0 0 6px; font-size: 0.92rem; }
+  .ss-kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 0.9rem; }
+  .ss-kv b { color: var(--sub, #666); font-weight: 600; }
+  .ss-tbl { border-collapse: collapse; font-size: 0.88rem; }
+  .ss-tbl td, .ss-tbl th { border-bottom: 1px solid var(--border, #e5e5ea); padding: 5px 10px; text-align: left; vertical-align: top; }
+  .ss-tbl th { color: var(--sub, #666); font-weight: 600; }
+  .ss-ans { white-space: pre-wrap; word-break: break-word; }
+  .ss-resp { border-top: 1px solid var(--border, #e5e5ea); padding-top: 10px; margin-top: 10px; }
+  .ss-resp:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+  .ss-when { color: var(--sub, #666); font-size: 0.82rem; margin-bottom: 6px; }
+  .ss-body .fc-ans { margin: 0 0 12px; }
+  .ss-body .fc-ans__q { display: block; font-weight: 700; font-size: 0.86rem; color: var(--sub, #555); margin-bottom: 2px; }
+  .ss-body .fc-files { display: flex; flex-wrap: wrap; gap: 10px; }
+  .ss-body .fc-file--img { display: inline-flex; flex-direction: column; gap: 4px; font-size: 0.8rem; text-decoration: none; color: inherit; }
+  .ss-body .fc-file--img img { max-width: 360px; max-height: 280px; border-radius: 8px; border: 1px solid var(--border, #e5e5ea); cursor: zoom-in; }
+  .ss-body .fc-none { color: var(--sub, #888); }
+  .ss-btn { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 0.86rem; font-weight: 700; padding: 6px 14px; border-radius: 50px; border: 1px solid var(--border, #ddd); background: var(--surface, #f5f5f7); color: var(--text, #1d1d1f); text-decoration: none; }`;
+  document.head.appendChild(st);
+}
+
+// forms-core(학생·선생님 설문 화면이 같이 쓰는 렌더러)는 kakainfo.com 에 있다.
+let formsCore = null;
+const loadFormsCore = () => (formsCore ||= import('https://kakainfo.com/kaka/forms-core.js?v=1135'));
+const cache = new Map(); // 평가 하나를 보는 동안 학생을 넘겨도 다시 안 읽을 것(설문지·AI 실험실 배정의 모둠 등)
+const once = (k, f) => { if (!cache.has(k)) cache.set(k, f().catch(e => { cache.delete(k); throw e; })); return cache.get(k); };
+const msOf = ts => ts?.toMillis ? ts.toMillis() : (ts?.seconds ? ts.seconds * 1000 : (typeof ts === 'string' ? Date.parse(ts) : Number(ts) || 0));
+const whenOf = ts => { const m = msOf(ts); return m ? new Date(m).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''; };
+
+// ── 출처별 그리기: body 에 그린다. 반환값 없음 ──
+const RENDER = {
+  work(body, s, st) {
+    if (!SAFE.test(s.lessonId || '') || !SAFE.test(s.blockId || '')) { body.innerHTML = '<p class="ss-msg">차시·블록 주소가 잘못되었습니다.</p>'; return; }
+    body.classList.add('frame');
+    body.innerHTML = `<iframe title="학생 작업" src="k/work.html?lesson=${encodeURIComponent(s.lessonId)}&block=${encodeURIComponent(s.blockId)}&stu=${encodeURIComponent(st.id)}&embed=1"></iframe>`;
+  },
+
+  async form(body, s, st) {
+    if (!SAFE.test(s.formId || '')) { body.innerHTML = '<p class="ss-msg">설문 주소가 잘못되었습니다.</p>'; return; }
+    const [FC, form, resps] = await Promise.all([
+      loadFormsCore(),
+      once('form:' + s.formId, async () => { const d = await getDoc(doc(db, 'student_forms', s.formId)); return d.exists() ? d.data() : null; }),
+      getDocs(query(collection(db, 'student_form_responses'), where('formId', '==', s.formId), where('respondentId', '==', st.id))).then(q => q.docs.map(d => d.data())),
+    ]);
+    if (!form) { body.innerHTML = '<p class="ss-msg">설문을 찾지 못했습니다(지워졌을 수 있음).</p>'; return; }
+    if (!body.isConnected) return;
+    if (!resps.length) { body.innerHTML = `<p class="ss-msg">「${esc(FC.titleOf(form))}」에 낸 응답이 없습니다.</p>`; return; }
+    resps.sort((a, b) => msOf(b.submittedAt) - msOf(a.submittedAt));
+    const only = Array.isArray(s.qs) && s.qs.length ? new Set(s.qs.map(Number)) : null;
+    body.innerHTML = `<div class="ss-sec"><h4>${esc(FC.titleOf(form))}${resps.length > 1 ? ` · 응답 ${resps.length}개(최근 것부터)` : ''}</h4></div>` + resps.map(r => {
+      const box = document.createElement('div');
+      box.innerHTML = FC.answersHtml(form, r, { noAns: '답 없음' });
+      if (only) [...box.children].forEach((el, i) => { if (!only.has(i)) el.remove(); });
+      return `<div class="ss-resp"><div class="ss-when">낸 시각 ${esc(whenOf(r.submittedAt))}${r.editedAt ? ` · 고침 ${esc(whenOf(r.editedAt))}` : ''}</div>${box.innerHTML}</div>`;
+    }).join('');
+    // 사진은 팝업으로 크게(드라이브 미리보기 그림). 다른 파일은 드라이브에서 열린다.
+    body.querySelectorAll('a.fc-file--img').forEach(a => a.addEventListener('click', e => {
+      const id = a.querySelector('img')?.dataset.fid; if (!id) return;
+      e.preventDefault();
+      openViewer({ name: a.textContent.trim(), url: `https://lh3.googleusercontent.com/d/${id}=w2000`, mimeType: 'image/png' });
+    }));
+  },
+
+  async ailab(body, s, st) {
+    const asIds = (s.asIds || []).filter(x => SAFE.test(x));
+    // 이 학생이 들어 있는 모둠(배정마다 모둠 목록을 한 번만 읽는다)
+    let pair = null;
+    for (const asId of asIds) {
+      const pairs = await once('pairs:' + asId, () => getDocs(query(collection(db, 'ai_pairs'), where('asId', '==', asId))).then(q => q.docs.map(d => ({ id: d.id, ...d.data() }))));
+      pair = pairs.find(p => (p.members || []).includes(st.id));
+      if (pair) break;
+    }
+    if (!body.isConnected) return;
+    if (!pair) { body.innerHTML = '<p class="ss-msg">AI 실험실 모둠에 이 학생이 없습니다.</p>'; return; }
+    const projs = await once('projs:' + pair.asId, () => getDocs(query(collection(db, 'ai_projects'), where('asId', '==', pair.asId))).then(q => q.docs.map(d => ({ id: d.id, ...d.data() }))));
+    const mine = projs.filter(p => p.pairId === pair.id).sort((a, b) => (b.round || 1) - (a.round || 1));
+    const p = mine.find(x => x.id === pair.currentProjectId) || mine[0];
+    const sum = pair.summary || {};
+    const names = (pair.members || []).map(id => esc((pair.memberNames || {})[id] || id) + (id === pair.leaderId ? '★' : '')).join(' · ');
+    const evals = p ? Object.keys(p.evals || {}).filter(k => /^r\d+$/.test(k)).map(k => p.evals[k]).sort((a, b) => a.n - b.n) : [];
+    const last = evals[evals.length - 1];
+    const train = p?.counts?.train || {}, test = p?.counts?.test || {};
+    const labels = (p?.labels || []).map(l => `<tr><td>${esc((l.emoji || '') + ' ' + (l.name || ''))}</td><td>${train[l.id] || 0}</td><td>${test[l.id] || 0}</td></tr>`).join('');
+    const myStar = last?.stars?.[st.id];
+    body.innerHTML = `
+      <div class="ss-sec ss-kv">
+        <b>모둠</b><span>${esc(pair.no || '')}모둠 · ${names}</span>
+        <b>주제</b><span>${esc(p?.topic || sum.topic || '-')}${(p?.round || 1) > 1 ? ` · ${p.round}번째 모델` : ''}</span>
+        <b>정확도</b><span><strong>${last?.pct != null ? `${last.pct}%` : sum.acc != null ? `${sum.acc}%` : '평가 안 함'}</strong>${last ? ` (테스트 ${last.correct ?? '?'}/${last.total ?? '?'} · ${esc(whenOf(last.at))})` : ''}</span>
+        <b>공개</b><span>${p?.published ? `<a href="${OHINFO}/aiapp.html?id=${encodeURIComponent(p.id)}" target="_blank" rel="noopener">${esc(sum.title || '웹앱')} ↗</a>` : '아직 안 함'}</span>
+      </div>
+      ${labels ? `<div class="ss-sec"><h4>레이블 · 사진 수</h4><table class="ss-tbl"><tr><th>레이블</th><th>학습</th><th>테스트</th></tr>${labels}</table></div>` : ''}
+      ${evals.length ? `<div class="ss-sec"><h4>회차별 평가</h4><table class="ss-tbl"><tr><th>회</th><th>정확도</th><th>원인 · 고칠 점</th></tr>${evals.map(r => `<tr><td>${r.n}</td><td>${r.pct != null ? r.pct + '%' : '오차 ' + esc(r.mae)}</td><td class="ss-ans">${esc([(r.cause || []).join(', '), r.causeText, r.fix].filter(Boolean).join(' / '))}</td></tr>`).join('')}</table></div>` : ''}
+      ${myStar ? `<div class="ss-sec"><h4>이 학생의 별점</h4><div class="ss-ans">${'★'.repeat(Number(myStar.s) || 0)} ${esc(myStar.reason || '')}</div></div>` : ''}
+      <p><a class="ss-btn" href="k/ailab.html" target="_blank" rel="noopener">AI 실험실 관리 ↗</a></p>`;
+  },
+
+  async exam(body, s, st) {
+    const asIds = (s.asIds || []).filter(x => SAFE.test(x));
+    const rows = (await Promise.all(asIds.map(asId => getDocs(query(collection(db, 'exam_results'), where('asId', '==', asId), where('studentId', '==', st.id))).then(q => q.docs.map(d => d.data())))))
+      .flat().sort((a, b) => (a.qIdx ?? 0) - (b.qIdx ?? 0));
+    if (!body.isConnected) return;
+    if (!rows.length) { body.innerHTML = '<p class="ss-msg">시험 답안이 없습니다(안 봤거나 아직 제출 전).</p>'; return; }
+    const val = v => typeof v === 'string' ? v : JSON.stringify(v ?? '');
+    body.innerHTML = `<table class="ss-tbl" style="width:100%"><tr><th style="width:28%">문항</th><th>답</th><th style="white-space:nowrap">점수</th><th style="width:22%">채점</th></tr>${rows.map(r => `<tr>
+      <td>${esc(r.title || '')}</td><td class="ss-ans">${esc(val(r.value))}</td><td style="white-space:nowrap">${esc(r.score ?? '-')} / ${esc(r.maxScore ?? '')}</td><td class="ss-ans">${esc(String(r.feedback ?? '').slice(0, 400))}</td></tr>`).join('')}</table>`;
+  },
+};
+
+// 제출물 보기 창. students = 지금 표의 학생 순서([{id, number, name}]), index = 누른 학생.
+export function openSources(assess, students, index, startTab = 0) {
+  injectStyle();
+  const list = sourcesOf(assess);
+  let i = index, tab = Math.min(startTab, Math.max(0, list.length - 1));
+  const back = document.createElement('div');
+  back.className = 'ss-back';
+  back.innerHTML = `<div class="ss-card" role="dialog" aria-label="제출물">
+    <div class="ss-head"><button class="ss-nav" data-go="-1" title="앞 학생 (←)" aria-label="앞 학생">‹</button><button class="ss-nav" data-go="1" title="다음 학생 (→)" aria-label="다음 학생">›</button>
+      <span class="ss-who"></span><span class="ss-sub">${esc(assess.title || '')}</span><button class="ss-x" title="닫기 (Esc)" aria-label="닫기">×</button></div>
+    <div class="ss-tabs" role="tablist"></div><div class="ss-body"></div></div>`;
+  document.body.appendChild(back);
+  const $b = sel => back.querySelector(sel);
+  const paint = async () => {
+    const st = students[i];
+    $b('.ss-who').textContent = `${st.number ?? ''}번 ${st.name || ''}`;
+    back.querySelectorAll('[data-go]').forEach(b => { b.disabled = !students[i + Number(b.dataset.go)]; });
+    $b('.ss-tabs').innerHTML = list.map((s, k) => `<button class="ss-tab" role="tab" data-tab="${k}" aria-selected="${k === tab}"><span class="t">${esc(TYPE_KO[s.type])}</span>${esc(s.label || '')}</button>`).join('');
+    const old = $b('.ss-body'), body = old.cloneNode(false); // 다른 학생·탭으로 가면 이전 iframe·늦게 온 응답을 버린다
+    body.className = 'ss-body'; old.replaceWith(body);
+    if (!list.length) { body.innerHTML = '<p class="ss-msg">이 평가에 연결된 제출물 출처가 없습니다.</p>'; return; }
+    body.innerHTML = '<p class="ss-msg">불러오는 중…</p>';
+    try { await RENDER[list[tab].type](body, list[tab], st); }
+    catch (e) { console.error(e); if (body.isConnected) body.innerHTML = `<p class="ss-msg">불러오지 못했습니다: ${esc(e.message)}</p>`; }
+  };
+  const close = () => { back.remove(); document.removeEventListener('keydown', onKey); cache.clear(); };
+  const go = d => { if (students[i + d]) { i += d; paint(); } };
+  const onKey = e => {
+    if (document.querySelector('.sv-back')) return; // 사진 팝업이 위에 있으면 그쪽이 먼저
+    if (e.key === 'Escape') close();
+    else if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) return;
+    else if (e.key === 'ArrowLeft') go(-1);
+    else if (e.key === 'ArrowRight') go(1);
+  };
+  document.addEventListener('keydown', onKey);
+  back.addEventListener('click', e => {
+    if (e.target === back || e.target.closest('.ss-x')) return close();
+    const g = e.target.closest('[data-go]'); if (g) return go(Number(g.dataset.go));
+    const t = e.target.closest('[data-tab]'); if (t) { tab = Number(t.dataset.tab); paint(); }
+  });
+  paint();
+  return close;
+}

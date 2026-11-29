@@ -63,3 +63,13 @@ score_results/{id}/history/{id}
 ## 추가 (2026-11-13) — 미제출 기본점수
 - `score_assessments.baseScore`(선택, 0~만점). 있으면 **미제출** 학생은 점수를 따로 넣지 않아도 기본점수를 그대로 받는다(−1 같은 감점 없음). 결과 문서의 `score` 에 그 값이 들어간다(학생 화면은 그대로 보여 줌).
 - 적용 지점: 평가 수정에서 기본점수를 바꿀 때(점수가 비었거나 예전 기본점수인 미제출 학생만, 이력에 남음), 표에서 상태를 미제출로 바꿀 때, 점수 파일(미제출·점수 빈칸), 시험에서 가져오기(가져올 때 기본점수 입력)·다시 가져오기. 점수를 직접 넣은 미제출 학생은 손대지 않는다. 규칙은 `score-core.js` 의 `applyBase`.
+
+## 추가 (2026-11-29) — 제출물 출처(sources)·수행 수준
+- 제출물은 **각 도구에 그대로** 둔다(옮기거나 지우지 않음). 평가 문서 `score_assessments.sources [...]` 가 가리키기만 한다. 평가 문서는 선생님만 읽으므로(규칙) 학생 화면에는 나가지 않는다 — `score_results` 복사본에도 넣지 않는다.
+  - `{type:'work', lessonId, blockId, label}` → `work/{학생}_{차시}_{블록}`·`work_history`. 보기는 선생님 학생 작업 화면을 그 학생만 끼워서(`k/work.html?lesson=&block=&stu=&embed=1`) — 스크래치 실행, `.aia` 실행기, 코랩 링크, 저장 기록 그대로.
+  - `{type:'form', formId, qs?, label}` → `student_form_responses`(formId·respondentId). 글·사진(드라이브 미리보기, 누르면 `score-viewer.js` 팝업)·파일. `qs` 는 보일 문항 번호(구역 뺀 0부터, 없으면 전부).
+  - `{type:'ailab', asIds, label}` → 반별 `ai_assignments` 의 `ai_pairs`(학생이 든 모둠)·`ai_projects`: 주제·레이블별 사진 수·회차별 정확도·공개 웹앱.
+  - 시험 연계 `source {type:'exam', examId, asIds}` 도 출처로 친다 → `exam_results` 문항별 답·점수.
+- 교사 화면: 출처가 있는 평가는 학생 **이름을 누르면** 제출물 창(`score-sources.js`) — 출처마다 탭, ←/→ 로 앞·다음 학생.
+- 평가 항목에 **수행 수준** `criteria[i].levels [{score, desc}]`(앱 과제는 확인 항목 `checks [...]` 도). 평가 수정 화면은 이름·배점만 고치고 이 칸은 그대로 둔다. 채점 화면에서 자동 확인으로 수준을 미리 고를 때 쓴다(PLATFORM-DESIGN §4.4).
+- 운영 DB 등록은 `tools/exam-grading/firestore.mjs` 로(Claude 세션). 2026-2: 인공지능 일반 4 · 정보 4 · 앱 프로그래밍 3.

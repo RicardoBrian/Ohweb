@@ -88,6 +88,7 @@ async function newPage() {
     const m = u.match(/^https:\/\/www\.gstatic\.com\/firebasejs\/10\.12\.2\/([A-Za-z0-9_-]+\.js)$/);
     if (m) return route.fulfill({ status: 200, contentType: 'text/javascript', body: readFileSync(path.join(FB, m[1])) });
     if (/^https:\/\/script\.google\.com\/macros\//.test(u)) return fakeGas(JSON.parse(route.request().postData() || '{}')).then(out => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(out) }));
+    if (/^https:\/\/kakainfo\.com\/kaka\/forms-core\.js/.test(u)) return route.fulfill({ status: 200, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body: readFileSync(path.join(STU_ROOT, 'kaka/forms-core.js')) });
     if (u.startsWith('http://localhost:') || u.startsWith('http://127.0.0.1')) return route.continue();
     return route.abort(); // 글꼴 등 외부 요청은 막는다
   });
@@ -399,6 +400,42 @@ try {
   await T.uncheck('[data-sem-a="SEM3"]');
   await T.waitForFunction(() => /만점 합계 60/.test(document.getElementById('semBody').innerText));
   ok(/백분율|÷/.test(await T.innerText('#semBody')), '교사: 학기 성적 — 평가 빼면 만점 60, 백분율로 등급');
+
+  // 제출물 출처: 평가에 붙은 설문·AI 실험실·차시 작업을 학생별로 바로 본다(제출물은 도구에 그대로)
+  await env.withSecurityRulesDisabled(async c => {
+    const db = c.firestore();
+    await setDoc(doc(db, 'score_assessments/SRC'), { title: '자료 평가', subject: '정보', term: '2099-2', maxScore: 10, baseScore: 4,
+      criteria: [{ label: '센서', max: 10, levels: [{ score: 10, desc: '2개 이상' }, { score: 4, desc: '0개' }] }], classKeys: ['S중__g1__c2'], publishedClasses: [],
+      sources: [{ type: 'form', formId: 'FRM1', label: '보고서' }, { type: 'ailab', asIds: ['AIS1'], label: 'AI 모델' }, { type: 'work', lessonId: 'L1', blockId: 'B1', label: '앱' }] });
+    await setDoc(doc(db, 'student_forms/FRM1'), { title: '보고서', questions: [{ id: 'q1', type: 'short', text: '앱 이름' }, { id: 'q2', type: 'file', text: '사진' }] });
+    await setDoc(doc(db, 'student_form_responses/RSP1'), { formId: 'FRM1', respondentId: 'StuA', ownerId: 'X', submittedAt: new Date(),
+      answers: [{ question: '앱 이름', type: 'short', answer: '물 알림 앱' }, { question: '사진', type: 'file', answer: [{ name: 'a.png', url: 'https://drive.google.com/file/d/ABC123/view' }] }] });
+    await setDoc(doc(db, 'ai_pairs/P1'), { asId: 'AIS1', no: 2, members: ['StuA', 'StuB'], memberNames: { StuA: '김학생', StuB: '박학생' }, leaderId: 'StuA', currentProjectId: 'PJ1', summary: { acc: 75 } });
+    await setDoc(doc(db, 'ai_projects/PJ1'), { asId: 'AIS1', pairId: 'P1', round: 1, topic: '과일 분류', labels: [{ id: 'l1', name: '사과' }], counts: { train: { l1: 15 }, test: { l1: 4 } },
+      evals: { r1: { n: 1, pct: 75, correct: 3, total: 4, cause: [], fix: '사진 더 모으기' } }, published: true });
+  });
+  await T.goto('about:blank'); await T.goto('http://localhost:8098/score.html#a=SRC');
+  await T.waitForSelector('#dTable .name-btn', { timeout: 10000 });
+  ok(/제출물: 보고서, AI 모델, 앱/.test(await T.innerText('#dMeta')), '교사: 평가 머리에 제출물 출처 목록');
+  await T.click('#dTable tr:has-text("김학생") .name-btn');
+  await T.waitForFunction(() => /물 알림 앱/.test(document.querySelector('.ss-body')?.innerText || ''), null, { timeout: 10000 });
+  ok(/3번 김학생/.test(await T.innerText('.ss-who')) && (await T.getAttribute('.ss-body img', 'src')).includes('ABC123'), '교사: 학생 이름 → 설문 응답(글·사진)');
+  await T.click('.ss-tab:has-text("AI 모델")');
+  await T.waitForFunction(() => /75%/.test(document.querySelector('.ss-body')?.innerText || ''), null, { timeout: 10000 });
+  ok(/과일 분류/.test(await T.innerText('.ss-body')) && /사과/.test(await T.innerText('.ss-body')), '교사: AI 실험실 — 모둠 주제·정확도·사진 수');
+  await T.click('.ss-nav[data-go="1"]');
+  await T.waitForFunction(() => /4번 박학생/.test(document.querySelector('.ss-who')?.innerText || '') && /75%/.test(document.querySelector('.ss-body')?.innerText || ''), null, { timeout: 10000 });
+  await T.click('.ss-tab:has-text("보고서")');
+  await T.waitForFunction(() => /응답이 없습니다/.test(document.querySelector('.ss-body')?.innerText || ''), null, { timeout: 10000 });
+  ok(true, '교사: 다음 학생으로 넘기기(같은 모둠 정확도, 설문 안 낸 학생)');
+  await T.click('.ss-tab:has-text("앱")');
+  const wsrc = await T.getAttribute('.ss-body iframe', 'src');
+  ok(/k\/work\.html\?lesson=L1&block=B1&stu=StuB&embed=1/.test(wsrc), '교사: 차시 작업은 학생 작업 화면을 그 학생만 끼워 보기');
+  await T.click('.ss-x');
+  await T.click('#btnEditAssess'); await T.waitForSelector('#fOk'); await T.click('#fOk');
+  await T.waitForFunction(() => !document.getElementById('modal').classList.contains('open'), null, { timeout: 10000 });
+  const srcA = await read(async db => (await getDoc(doc(db, 'score_assessments', 'SRC'))).data());
+  ok(srcA.sources.length === 3 && srcA.criteria[0].levels.length === 2, '교사: 평가를 고쳐 저장해도 출처·수행 수준(levels)은 그대로');
 
   ok(errors.length === 0, '페이지 오류 없음' + (errors.length ? ' — ' + errors.join(' | ') : ''));
 } catch (e) {

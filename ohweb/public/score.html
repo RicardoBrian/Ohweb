@@ -110,6 +110,9 @@
     table.sc tr.dirty td { background: var(--accent-light); }
     table.sc td.no { width: 44px; color: var(--sub); font-variant-numeric: tabular-nums; }
     table.sc td.name { width: 90px; font-weight: 700; white-space: nowrap; }
+    .name-btn { all: unset; cursor: pointer; font-weight: 700; border-bottom: 1px dashed var(--accent, #3b5bdb); }
+    .name-btn:hover { color: var(--accent, #3b5bdb); }
+    .name-btn:focus-visible { outline: 2px solid var(--accent, #3b5bdb); outline-offset: 2px; }
     .f-inp { width: 100%; padding: 6px 9px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-elevated, #fff); color: var(--text); font-size: 0.86rem; outline: none; }
     .f-inp:focus { border-color: var(--accent); }
     .f-inp.bad { border-color: var(--danger); background: var(--danger-light); }
@@ -325,6 +328,7 @@ if (!window.AdminAuth.isValid()) { location.href = 'index.html'; throw new Error
 import { db, auth } from './firebase-config.js';
 import { SCORE_GAS_URL } from './score-config.js';
 import { openViewer, fileKind, objectUrl } from './score-viewer.js';
+import { openSources, sourcesOf, sourceLabel } from './score-sources.js?v=20261129a';
 import {
   collection, getDocs, getDoc, doc, updateDoc, deleteDoc, addDoc, setDoc, query, where, orderBy,
   writeBatch, serverTimestamp, arrayUnion, arrayRemove,
@@ -628,7 +632,8 @@ function assessForm(a) {
   openModal(a ? '평가 수정' : '새 평가', body, `<button class="btn" data-close>취소</button><button class="btn primary" id="fOk">${a ? '저장' : '만들기'}</button>`);
   const hint = () => { const s = $('fSubject').value.trim(); const n = templateItems(s).length; $('fSubjHint').textContent = s ? (n ? `감점사유 ${n}개를 고를 수 있습니다.` : '이 과목 이름의 감점사유 템플릿이 없습니다(항목별 사유만 쓸 거면 괜찮습니다).') : ''; };
   $('fSubject').oninput = hint; hint();
-  const readCrit = () => [...$('fCrit').querySelectorAll('.crit-row')].map(r => ({ label: r.querySelector('[data-c=label]').value.trim(), max: Number(r.querySelector('[data-c=max]').value) }));
+  // 이름·배점만 고친다 — 항목의 다른 칸(수행 수준 levels 등)은 그대로 둔다
+  const readCrit = () => [...$('fCrit').querySelectorAll('.crit-row')].map((r, i) => ({ ...(crit[i] || {}), label: r.querySelector('[data-c=label]').value.trim(), max: Number(r.querySelector('[data-c=max]').value) }));
   const syncMax = () => { const c = readCrit().filter(x => x.label); $('fMax').disabled = !!c.length; if (c.length) $('fMax').value = SC.sumMax(c); };
   const drawCrit = () => {
     $('fCrit').innerHTML = crit.map((c, i) => `<div class="crit-row"><span class="crit-no">${SC.circled(i)}</span>
@@ -743,7 +748,8 @@ const assessStudents = () => (cur.classKeys || []).flatMap(k => classByKey[k]?.s
 function renderDetail() {
   $('dTitle').textContent = cur.title;
   $('btnResync').classList.toggle('hidden', cur.source?.type !== 'exam');
-  $('dMeta').textContent = `${cur.subject || '과목 없음'} · ${cur.term || ''} · 만점 ${cur.maxScore}` + (SC.hasBase(cur.baseScore) ? ` · 기본점수 ${cur.baseScore}(미제출)` : '') + (crits().length ? ` · 항목 ${crits().map((c, i) => `${SC.circled(i)}${c.label}(${c.max})`).join(' ')}` : '');
+  $('dMeta').textContent = `${cur.subject || '과목 없음'} · ${cur.term || ''} · 만점 ${cur.maxScore}` + (SC.hasBase(cur.baseScore) ? ` · 기본점수 ${cur.baseScore}(미제출)` : '') + (crits().length ? ` · 항목 ${crits().map((c, i) => `${SC.circled(i)}${c.label}(${c.max})`).join(' ')}` : '')
+    + (hasSrc() ? ` · 제출물: ${sourcesOf(cur).map(sourceLabel).join(', ')} (이름을 누르면 보기)` : '');
   const pubs = new Set(cur.publishedClasses || []);
   $('dClasses').innerHTML = (cur.classKeys || []).map(k => {
     const list = classByKey[k]?.students || [];
@@ -764,6 +770,8 @@ const showDed = () => Object.values(results).some(r => r.deductions?.length) || 
 function dedCell(v) {
   return v.deductions.length ? v.deductions.map(d => `<span class="ded-chip" title="${esc(d.label)}">${esc(d.code)} ${esc(d.label)}</span>`).join('') : '+ 감점사유';
 }
+const hasSrc = () => sourcesOf(cur).length > 0;
+let shownList = []; // 지금 표에 보이는 학생 순서(제출물 창에서 앞·다음 학생)
 function rowHtml(s) {
   const v = rowValue(s.id), saved = results[s.id];
   const d = saved?.dispute;
@@ -778,7 +786,7 @@ function rowHtml(s) {
     : `<td style="white-space:nowrap"><input class="f-inp f-score ${bad.has(s.id) ? 'bad' : ''}" data-f="score" inputmode="decimal" value="${esc(bad.has(s.id) ? bad.get(s.id) : (v.score ?? ''))}" placeholder="-">${missBase ? '<span class="base-tag">기본</span>' : ''}</td>`;
   return `<tr data-sid="${esc(s.id)}" class="${drafts.has(s.id) || noteDrafts.has(s.id) ? 'dirty' : ''} ${v.status === 'missing' ? 'st-missing' : ''}">
     <td class="no">${esc(s.number)}</td>
-    <td class="name">${esc(s.name)}</td>
+    <td class="name">${hasSrc() ? `<button class="name-btn" data-act="src" title="제출물 보기">${esc(s.name)}</button>` : esc(s.name)}</td>
     ${scoreCells}
     <td><select class="f-inp f-status" data-f="status">${SC.STATUSES.map(x => `<option value="${x.id}" ${x.id === v.status ? 'selected' : ''}>${x.label}</option>`).join('')}</select></td>
     ${showDed() ? `<td style="min-width:150px"><button class="ded-btn" data-act="ded">${dedCell(v)}</button></td>` : ''}
@@ -805,7 +813,7 @@ function renderTable() {
   const cols = 6 + (showDed() ? 1 : 0) + (crits().length ? crits().length : 0);
   el.innerHTML = `<div class="tbl-wrap"><table class="sc">
     <thead><tr><th class="no">번호</th><th class="name">이름</th>${head}<th>상태</th>${showDed() ? '<th>감점사유</th>' : ''}<th>메모 · 비고</th><th></th></tr></thead>
-    <tbody>${list.map(rowHtml).join('') || `<tr><td colspan="${cols}" class="empty">${$('onlyDisputes').checked ? '이의신청이 없습니다.' : '이 반 학생이 없습니다.'}</td></tr>`}</tbody>
+    <tbody>${(shownList = list).map(rowHtml).join('') || `<tr><td colspan="${cols}" class="empty">${$('onlyDisputes').checked ? '이의신청이 없습니다.' : '이 반 학생이 없습니다.'}</td></tr>`}</tbody>
   </table></div>
   ${orphans.length ? `<p class="hint" style="margin-top:10px">명단에 없는 학생의 결과 ${orphans.length}건이 있습니다(학생이 삭제되었거나 다시 올려 ID 가 바뀐 경우). 학생 화면에는 그대로 보입니다.</p>` : ''}`;
 }
@@ -875,6 +883,7 @@ $('dTable').addEventListener('click', e => {
   if (b.dataset.act === 'hist') showHistory(sid);
   if (b.dataset.act === 'disp') showDispute(sid);
   if (b.dataset.act === 'files') showFiles(sid);
+  if (b.dataset.act === 'src') { const i = shownList.findIndex(x => x.id === sid); if (i >= 0) openSources(cur, shownList, i); }
 });
 $('onlyDisputes').onchange = renderTable;
 $('dClasses').addEventListener('click', async e => {
