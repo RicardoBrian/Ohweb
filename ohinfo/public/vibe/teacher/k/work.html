@@ -28,6 +28,11 @@
   .out { margin: 0; white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow: auto; }
   .out .err { color: #f2a7a0; }
   .hist { display: flex; flex-wrap: wrap; gap: 6px; }
+  /* 시험 점수 확인(score.html)의 제출물 창 안에 한 학생만: ?embed=1 — 머리·반·학생 목록을 숨긴다 */
+  body.embed .k-header, body.embed .sk-head, body.embed .k-page__head, body.embed main.k-page > p, body.embed .bar, body.embed .split > div:first-child { display: none; }
+  body.embed main.k-page { max-width: none; padding: 12px 16px; margin: 0; }
+  body.embed .split, body.embed .split.is-scratch { grid-template-columns: minmax(0, 1fr); }
+  body.embed .view { position: static; }
   .sbox { position: relative; height: min(78vh, 760px); min-height: 520px; border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; }
   .sbox iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
   .hist .k-btn[aria-pressed="true"] { background: var(--surface-2); border-color: var(--line-strong); }
@@ -51,6 +56,7 @@ import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1134';
 
 await requireAdmin();
 const lessonId = new URLSearchParams(location.search).get('lesson');
+if (new URLSearchParams(location.search).get('embed')) document.body.classList.add('embed');
 const lSnap = lessonId && await getDoc(doc(db, 'course_lessons', lessonId));
 const stop = m => { document.body.innerHTML = header('course') + `<main class="k-page"><div class="k-callout k-callout--warn"><span class="k-callout__label">${m}</span></div></main>`; return new Promise(() => {}); };
 if (!lSnap?.exists()) await stop('차시를 찾지 못했습니다');
@@ -91,7 +97,8 @@ if (!tools.length) {
 }
 
 function paint() {
-  const keep = ['scratch', 'appinventor'].includes(kind()) && sel && $('#view')?.dataset.key === viewKey() ? $('#view') : null;
+  // 같은 학생의 실행기(iframe)가 이미 떠 있을 때만 그대로 둔다 — ?stu= 로 열면 첫 화면엔 아직 작업이 없다
+  const keep = ['scratch', 'appinventor'].includes(kind()) && sel && $('#view')?.dataset.key === viewKey() && $('#view iframe') ? $('#view') : null;
   const shown = stu.filter(s => cls === 'all' || nv(s.class) === cls);
   const extra = Object.values(works).filter(w => !stu.some(s => s.id === w.studentId)); // 마스터 계정 등
   const done = shown.filter(s => works[s.id]).length;
