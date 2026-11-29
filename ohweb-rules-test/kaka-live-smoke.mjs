@@ -25,6 +25,8 @@ await env.withSecurityRulesDisabled(async c => {
     { id: 'py1', type: 'tool', data: { tool: 'python', title: '인사하기', desc: '', starter: "print('안녕')" } },
   ] });
   await setDoc(doc(db, 'student_forms/F1'), { title: '좋아하는 과목', ownerId: 'StuA', ownerName: '김학생', status: 'open', allowAnon: true, questions: [{ id: 'q1', type: 'mc', text: '어느 과목?', options: ['정보', '수학'], required: true }] });
+  await setDoc(doc(db, 'classes/B1'), { name: '정보 게시판', schoolName: 'S중', grade: '1', group: '2', status: 'ON', boardLayout: 'grid', columns: [] });
+  await setDoc(doc(db, 'ai_assignments/AS1'), { title: '개 고양이', schoolName: 'S중', grade: 1, class: 2, status: 'ON', kind: 'image', groupSize: 2 });
   await setDoc(doc(db, 'student_form_responses/R1'), { formId: 'F1', ownerId: 'StuA', respondentId: 'anonymous', respondentName: '익명', answers: [{ question: '어느 과목?', type: 'mc', answer: '정보' }] });
 });
 const signUp = async (email, password) => (await (await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password, returnSecureToken: true }) })).json()).localId;
@@ -90,6 +92,8 @@ await check('학생 내 설문지', 'https://kakainfo.com/k/forms.html#res=F1', 
 await check('설문 응답(옛 formfill → k/form)', 'https://kakainfo.com/formfill?id=F1', () => location.pathname.startsWith('/k/form') && document.querySelectorAll('.k-choice').length === 2);
 await check('선생님 설문지', 'https://admin.kakainfo.com/k/forms.html', () => document.querySelector('.forms [data-act="show"] svg') && document.querySelector('#lead').textContent.includes('응답 1개'));
 await check('선생님 관리', 'https://admin.kakainfo.com/k/manage.html', () => document.querySelector('.k-table tbody tr td b')?.textContent === '김학생' && document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '관리');
+await check('선생님 정보 게시판(옛 #paddlet)', 'https://admin.kakainfo.com/admin.html#paddlet', () => location.pathname.endsWith('/k/boards') && document.querySelector('tr.g b')?.textContent === '정보 게시판' && document.querySelector('tr[data-id] .k-ibtn svg'));
+await check('선생님 AI 실험실(옛 #ailab)', 'https://admin.kakainfo.com/admin.html#ailab', () => location.pathname.endsWith('/k/ailab') && document.querySelector('.k-header') && document.querySelector('#aiPane .ag-name')?.textContent.includes('개 고양이'));
 await check('선생님 자리 배치(kaká 모양)', 'https://admin.kakainfo.com/seats.html', () => document.querySelector('.k-logo svg') && getComputedStyle(document.body).backgroundColor !== '' && document.body.classList.contains('kaka'));
 
 await browser.close(); await env.cleanup();
