@@ -44,6 +44,8 @@ await env.withSecurityRulesDisabled(async c => {
   await setDoc(doc(db, 'qna_threads/StuB/messages/m1'), { sender: 'student', text: '숙제가 어디 있나요?', attachments: [{ name: 'shot.png', url: 'https://drive.google.com/file/d/IMG123/view' }], createdAt: at(62) });
   await setDoc(doc(db, 'qna_threads/StuB/messages/m2'), { sender: 'admin', text: '게시판에 있어요', attachments: [], createdAt: at(60), readAt: at(59) });
   await setDoc(doc(db, 'qna_threads/bad"id'), { studentName: '나쁜 ID', lastMessageAt: at(1) });
+  // 질문 화면을 열기만 하고 보내지 않은 학생(옛 화면이 만든 빈 대화방) — 선생님 목록에 없어야 한다
+  await setDoc(doc(db, 'qna_threads/StuEmpty'), { studentName: '빈학생', schoolName: 'S중', grade: '1', class: '2', number: 9, emailNotify: true, unreadByAdmin: false, unreadByStudent: false, lastMessageAt: at(0.5) });
 });
 const thread = async id => { for (let i = 0; ; i++) { try { return await thread1(id); } catch (e) { if (i > 3) throw e; await new Promise(r => setTimeout(r, 500)); } } };
 // 테스트 쪽 Firestore 가 가끔 "offline" 으로 끊겨 다시 읽는다
@@ -195,20 +197,21 @@ try {
   ok('화면 오류 없음(내 정보)', !errors.length, errors.join(' | '));
 
   // ── 질문하기 ──
-  // 학생(김학생, 비밀번호는 위에서 바꿈): 처음 들어오면 대화방이 생기고 빈 안내
+  // 학생(김학생, 비밀번호는 위에서 바꿈): 처음 들어오면 빈 안내(대화방은 보낼 때 생김)
   who = ['stua@ohinfo.local', 'newpw77'];
   ctx = await newCtx(A, null, DAY()); page = await ctx.newPage(); watch(page);
   await page.goto('http://localhost:8099/k/qna.html');
   await page.waitForSelector('.log .empty');
   ok('학생 질문: 빈 대화 안내, 보내기 열림', (await page.textContent('.log')).includes('아직 대화가 없습니다') && !(await page.isDisabled('#text')) && await page.isHidden('#lock'));
-  let th; for (let i = 0; i < 20 && !(th = await thread('StuA')).studentName; i++) await new Promise(r => setTimeout(r, 200));
-  ok('처음 들어오면 대화방 문서(옛 필드 그대로)', th.studentName === '김학생' && th.emailNotify === true && th.unreadByAdmin === false);
+  await new Promise(r => setTimeout(r, 1500));
+  let th = await thread('StuA');
+  ok('열기만 하면 대화방 문서를 만들지 않음', !th.studentName);
   await page.fill('#text', '반복문이 어려워요\n두 줄');
   await page.press('#text', 'Enter');
   await page.waitForFunction(() => document.querySelector('.m--me .m__text')?.textContent.includes('두 줄'));
   await page.waitForFunction(() => !document.querySelector('#send').disabled);
   th = await thread('StuA');
-  ok('Enter → 보냄: messages(sender student), 대화방 새 질문 표시', th.msgs.length === 1 && th.msgs[0].sender === 'student' && th.msgs[0].text === '반복문이 어려워요\n두 줄' && th.unreadByAdmin === true);
+  ok('Enter → 보냄: messages(sender student), 대화방 새 질문 표시', th.msgs.length === 1 && th.msgs[0].sender === 'student' && th.msgs[0].text === '반복문이 어려워요\n두 줄' && th.unreadByAdmin === true && th.studentName === '김학생' && th.emailNotify === true && th.unreadByStudent === false);
   ok('선생님 알림(Apps Script notify)', gas.some(g => g.action === 'notify' && g.preview === '반복문이 어려워요\n두 줄' && g.studentName === '김학생'));
   await page.setInputFiles('#file', [{ name: 'q.png', mimeType: 'image/png', buffer: png }, { name: 'code.py', mimeType: 'text/plain', buffer: Buffer.from('print(1)') }]);
   ok('첨부 칩 2개', (await page.$$('#files .k-chip')).length === 2);
@@ -226,7 +229,7 @@ try {
   const actx = await newCtx(A); const ap = await actx.newPage(); watch(ap);
   await ap.goto('http://localhost:8098/k/qna.html');
   await ap.waitForFunction(() => document.querySelectorAll('.threads button').length === 2);
-  ok('선생님: 최근 대화 먼저, 이상한 ID는 뺌', (await ap.$$eval('.th__name', e => e.map(x => x.textContent))).join() === '김학생새 질문,이학생');
+  ok('선생님: 최근 대화 먼저, 이상한 ID·질문 없는 빈 대화방은 뺌', (await ap.$$eval('.th__name', e => e.map(x => x.textContent))).join() === '김학생새 질문,이학생');
   ok('선생님: 새 질문 수·머리글 [질문]', (await ap.textContent('#sum')) === '대화 2개, 안 읽은 질문 1개' && (await ap.title()).startsWith('(1)') && await ap.evaluate(() => document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '질문'));
   await ap.check('#unread');
   ok('안 읽은 것만', (await ap.$$('.threads button')).length === 1);
