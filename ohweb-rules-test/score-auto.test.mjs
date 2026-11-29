@@ -1,7 +1,8 @@
 // 시험 점수 확인 — 자동 확인(score-auto.js) 단위 테스트: 수준 설명 읽기·제안·스크래치 세기.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { countCond, levelForCount, levelForPct, scratchStats, ruleOf, autoCrit, autoAll } from '../ohweb/public/score-auto.js';
+import { deflateRawSync } from 'node:zlib';
+import { countCond, levelForCount, levelForPct, scratchStats, ruleOf, autoCrit, autoAll, readAiaUse } from '../ohweb/public/score-auto.js';
 
 const SENSOR = { label: '다양한 센서', max: 10, levels: [{ score: 10, desc: '블록에서 쓴 센서 2개 이상' }, { score: 8, desc: '1개' }, { score: 6, desc: '화면에 놓기만 하고 블록에서 안 씀' }, { score: 4, desc: '0개' }] };
 const PARTS = { label: '앱 개발 환경 요소', max: 15, levels: [15, 13, 11, 9, 7].map((score, i) => ({ score, desc: i ? `${4 - i}개` : '요소 4개 이상' })) };
@@ -90,4 +91,30 @@ test('스크래치: 변수·연산자·반복·조건·중첩', () => {
   assert.equal(s.nested, 2); // if 는 forever 안, repeat 는 if 다음(이어 붙음)이지만 forever 안
   const v = autoCrit({ label: '변수 사용', levels: [{ score: 5, desc: '변수 두 가지 이상' }, { score: 3, desc: '한 가지' }] }, 'sc-var', { scratch: s });
   assert.equal(v.suggest, 0); assert.equal(v.checks[0].pass, true);
+});
+
+// 작은 zip 만들기(테스트용): [이름, 글, 압축?]
+function zip(files) {
+  const loc = [], cen = []; let off = 0;
+  for (const [name, text, deflate] of files) {
+    const n = Buffer.from(name), raw = Buffer.from(text), data = deflate ? deflateRawSync(raw) : raw;
+    const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(deflate ? 8 : 0, 8); h.writeUInt32LE(data.length, 18); h.writeUInt32LE(raw.length, 22); h.writeUInt16LE(n.length, 26);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(deflate ? 8 : 0, 10); c.writeUInt32LE(data.length, 20); c.writeUInt32LE(raw.length, 24); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(off, 42);
+    loc.push(h, n, data); cen.push(c, n); off += 30 + n.length + data.length;
+  }
+  const cd = Buffer.concat(cen), e = Buffer.alloc(22); e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(files.length, 8); e.writeUInt16LE(files.length, 10); e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(off, 16);
+  return new Uint8Array(Buffer.concat([...loc, cd, e]));
+}
+
+test('앱 인벤터 .aia: 놓은 센서와 블록에서 쓰는 센서', async () => {
+  const scm = '#|\n$JSON\n' + JSON.stringify({ Properties: { $Type: 'Form', $Components: [{ $Type: 'Clock', $Name: 'Clock1' }, { $Type: 'VerticalArrangement', $Components: [{ $Type: 'AccelerometerSensor', $Name: 'A1' }, { $Type: 'Button', $Name: 'B1' }] }] } }) + '\n|#';
+  const bky = '<xml><block type="component_event"><mutation component_type="Clock" is_generic="false" instance_name="Clock1" event_name="Timer"></mutation></block><block type="component_event"><mutation component_type="Button" instance_name="B1"></mutation></block></xml>';
+  const u = await readAiaUse(zip([['youngandroidproject/project.properties', 'x', false], ['src/a/Screen1.scm', scm, true], ['src/a/Screen1.bky', bky, false]]));
+  assert.deepEqual(u, { placed: ['AccelerometerSensor', 'Clock'], used: ['Clock'] });
+  const app = { sensors: u.placed, usedSensors: u.used, types: {} };
+  const r = autoCrit(SENSOR, 'app-sensor', { app });
+  assert.equal(r.suggest, 1); // 쓰는 센서 1개
+  assert.equal(r.checks[1].pass, false); // 놓기만 한 센서
+  assert.equal(autoCrit(SENSOR, 'app-sensor', { app: { sensors: ['Clock'], usedSensors: [] } }).suggest, 2); // 놓기만 → 6점
+  assert.equal(autoCrit(SENSOR, 'app-sensor', { app: { sensors: [], usedSensors: [] } }).suggest, 3);
 });
