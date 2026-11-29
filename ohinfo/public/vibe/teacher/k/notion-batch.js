@@ -17,7 +17,7 @@ export const pendingNotion = lessons => lessons.filter(l => l.notion?.pageId && 
 async function readNotion(page, step) {
   const idToken = await auth.currentUser.getIdToken();
   let d, partial;
-  for (let k = 0; k < 15; k++) { // 큰 페이지는 나눠 읽는다(편집기와 같음)
+  for (let k = 0; k < 60; k++) { // 큰 페이지는 나눠 읽는다(요청 하나에 노션 호출 한도). 한꺼번에 옮길 때는 편집기(15번)보다 넉넉히
     d = await fetch(NOTE_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken, page, partial }) }).then(x => x.json());
     if (!d.incomplete) break;
     partial = d.partial; step(`노션에서 읽는 중 (묶음 ${d.done}개)`);
