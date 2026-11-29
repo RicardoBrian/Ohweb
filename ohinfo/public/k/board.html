@@ -10,7 +10,8 @@
   .k-header { position: sticky; top: 0; z-index: 10; }
   .back { font: 500 15px/20px var(--font-sans); color: var(--ink-2); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .back:hover { color: var(--ink); }
-  .page { max-width: var(--content-w); padding: var(--space-6) var(--space-5) var(--space-7); box-sizing: border-box; margin: 0 auto; }
+  /* 넓게 보기: 큰 화면(교실 TV)에서도 칸이 늘어나게 폭을 화면만큼 */
+  .page { max-width: min(100%, 2200px); padding: var(--space-6) var(--space-5) var(--space-7); box-sizing: border-box; margin: 0 auto; }
   .page h1 { margin: 4px 0 var(--space-4); }
   @media (max-width: 860px) { .page { padding: var(--space-5) var(--space-4) var(--space-7); } .k-header { gap: var(--space-3); padding: 0 var(--space-4); } }
 </style>
