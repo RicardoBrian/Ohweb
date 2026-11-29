@@ -19,6 +19,11 @@
   .opens { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin-top: 6px; }
   .opens .k-btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-soft); color: var(--accent-ink); }
   .move { color: var(--ink-3); min-width: 28px; padding: 0 6px; }
+  .gtable { max-width: 640px; }
+  .gtable td { vertical-align: middle; }
+  .gbar { display: inline-block; width: 48px; height: 4px; margin-left: 6px; vertical-align: middle; border-radius: 2px; background: var(--surface-2); overflow: hidden; }
+  .gbar span { display: block; height: 100%; background: var(--accent); }
+  .k-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .form { display: grid; gap: var(--space-4); max-width: 480px; margin-bottom: var(--space-6); }
   .k-dialog .chk { display: flex; gap: var(--space-2); align-items: center; color: var(--danger); font: 500 14px/20px var(--font-sans); }
 </style>
@@ -31,12 +36,14 @@ import {
   courseLabel, termLabel, classLabel, db, collection, doc, getDoc, getDocs, addDoc, updateDoc, deleteDoc, query, where, serverTimestamp, writeBatch,
 } from './k.js?v=1128';
 import { pendingNotion, importAll } from './notion-batch.js?v=1132';
+import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
+import { examGradeRows } from './exam-status.js?v=1137';
 
 await requireAdmin();
 const id = new URLSearchParams(location.search).get('id');
-const TABS = [['lessons', '수업'], ['students', '학생'], ['setup', '설정']];
+const TABS = [['lessons', '수업'], ['assess', '평가'], ['students', '학생'], ['setup', '설정']];
 let tab = TABS.some(t => t[0] === location.hash.slice(1)) ? location.hash.slice(1) : 'lessons';
-let course, lessons = [], students = null;
+let course, lessons = [], students = null, exams = null;
 const ref = () => doc(db, 'courses', id);
 
 async function load() {
@@ -52,13 +59,14 @@ async function load() {
 }
 
 function render() {
-  const counts = { lessons: lessons.length, students: students ? students.length : '', setup: '' };
+  const counts = { lessons: lessons.length, assess: exams ? exams.length : '', students: students ? students.length : '', setup: '' };
   document.title = `${courseLabel(course)} · kaká`;
   document.body.innerHTML = header('course') + `<main class="k-page">
     <div class="k-page__head"><span class="k-page__eyebrow">${esc(termLabel(course))} · ${esc(course.schoolName)}${course.status === 'archived' ? ' · 지난 과목' : ''}</span><h1 class="t-display">${esc(courseLabel(course))}</h1></div>
     <div class="k-tabs" role="tablist" style="margin-bottom:20px">${TABS.map(([k, n]) => `<button class="k-tab" role="tab" aria-selected="${tab === k}" data-tab="${k}">${n} ${counts[k] !== '' ? `<span class="k-count">${counts[k]}</span>` : ''}</button>`).join('')}</div>
-    <div id="body">${tab === 'lessons' ? vLessons() : tab === 'students' ? vStudents() : vSetup()}</div></main>`;
+    <div id="body">${tab === 'lessons' ? vLessons() : tab === 'assess' ? vAssess() : tab === 'students' ? vStudents() : vSetup()}</div></main>`;
   if (tab === 'students' && !students) loadStudents();
+  if (tab === 'assess' && !exams) loadExams();
 }
 
 // ── 수업 탭: 단원 → 차시, 차시마다 반별 공개 ──
@@ -89,6 +97,34 @@ function vLessons() {
     + (course.units.length ? units : `<div class="k-callout" style="margin-bottom:var(--space-5)"><span class="k-callout__label">단원부터 넣으세요</span><span>단원을 만들면 그 안에 차시를 넣을 수 있습니다.</span></div>`)
     + (orphans.length ? `<section class="unit"><div class="unit__head"><h2 class="t-heading">단원 없음</h2></div><ol class="k-lessons">${orphans.map(lessonRow).join('')}</ol></section>` : '')
     + `<div class="row"><button class="k-btn" id="unit-add">새 단원</button></div>`;
+}
+
+// ── 평가 탭: 이 과목 반에 배정한 시험마다 반별 채점 현황 → [채점]은 시험 관리의 문항별 채점을 그 배정으로 바로 연다 ──
+// 채점·공개는 그대로 시험 관리(admin.html) 코드가 한다(학기 중 — PLATFORM-DESIGN §8.22). 여기서는 읽기만.
+async function loadExams() {
+  try { exams = await examGradeRows(course); } catch (err) { exams = []; toast('시험을 불러오지 못했습니다: ' + err.code); }
+  render();
+}
+const ib = (href, ic, tip) => `<a class="k-ibtn" href="${href}" data-tip="${esc(tip)}" aria-label="${esc(tip)}">${icon(ic)}</a>`;
+function vAssess() {
+  if (!exams) return skel(4);
+  if (!exams.length) return `<div class="k-callout" style="max-width:560px"><span class="k-callout__label">이 과목 반에 배정한 시험이 없습니다</span><span>[도구] → <a href="../admin.html#exam">시험</a>에서 시험을 만들고 ${esc(course.schoolName)} ${esc(nv(course.grade))}학년 반에 배정하면 여기에 채점 현황이 보입니다.</span></div>`;
+  const bar = (n, all) => all ? `<span class="gbar" role="img" aria-label="${n}/${all}"><span style="width:${Math.round(100 * n / all)}%"></span></span>` : '';
+  const cell = r => {
+    if (!r.submitted) return '<td class="k-muted">제출 없음</td>';
+    if (r.published === r.submitted) return `<td>${chip('done', '모두 공개')}</td>`;
+    const left = r.left ? `채점할 답 ${r.left}개` : '채점 끝';
+    const ai = r.ai ? ` · AI 제안 ${r.ai}개${r.flag ? `(확인 필요 ${r.flag})` : ''}` : '';
+    return `<td>${r.left ? chip('warn', left) : left}${ai}${r.published ? ` · 공개 ${r.published}명` : ''}</td>`;
+  };
+  return exams.map(x => `<section class="unit"><div class="unit__head"><h2 class="t-heading">${esc(x.title)}</h2>
+      ${x.open ? chip('live', '시험 중') : ''}${ib(`../admin.html#grade=${encodeURIComponent(x.examId)}`, 'pencil', '이 시험 전체 채점')}${x.scoreId ? ib(`../score.html#a=${encodeURIComponent(x.scoreId)}`, 'check', '시험 점수 확인에서 보기') : ''}</div>
+      <table class="k-table gtable"><thead><tr><th>반</th><th>제출</th><th>채점</th><th><span class="k-sr">채점 열기</span></th></tr></thead><tbody>
+      ${x.rows.map(r => `<tr><td>${esc(classLabel(r.cls))}${r.open ? ' ' + chip('live', '열림') : ''}</td>
+        <td class="num">${r.submitted}${r.total ? `/${r.total}` : ''}명 ${bar(r.submitted, r.total)}</td>${cell(r)}
+        <td>${ib(`../admin.html#grade=${encodeURIComponent(x.examId)}&as=${encodeURIComponent(r.asId)}`, 'pencil', `${classLabel(r.cls)} 문항별 채점`)}</td></tr>`).join('')}
+      </tbody></table></section>`).join('')
+    + `<p class="k-muted t-small" style="max-width:560px">채점·AI 채점 제안·반별 공개는 시험 관리의 문항별 채점에서 합니다. 공개하면 점수가 시험 점수 확인으로 넘어갑니다.</p>`;
 }
 
 // ── 학생 탭: 학생 계정(students)에서 이 과목 학교·학년·반 학생 ──
