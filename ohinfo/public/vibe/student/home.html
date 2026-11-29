@@ -3,7 +3,7 @@
 <head>
   <script src="/vibe/shared/demo.js"></script>
   <!-- 학생 첫 화면은 kaká(/k/)로 옮겼다(2026-11-29). 즐겨찾기·다른 화면의 '홈' 링크도 그리로. 이 화면은 ?stay 로만(마이페이지 등). -->
-  <script>if (!/[?&]stay\b/.test(location.search)) location.replace('/k/');</script>
+  
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>kakainfo</title>
@@ -282,7 +282,7 @@
       <div class="nav-avatar" id="navAvatar"></div>
       <div class="nav-user-name" id="navName"></div>
       <div class="user-dropdown hidden" id="userDropdown" onclick="event.stopPropagation()">
-        <!-- 마이페이지는 kaká 내 정보(/k/me.html)로 옮김(2026-11-29). 아래 모달은 쓰지 않지만 지우지 않는다. --><div class="user-dropdown-item" onclick="location.href='/k/me.html'" id="dropMyPage"><svg width="15" height="15"><use href="#ic-user"/></svg> 마이페이지</div>
+        <!-- 마이페이지는 kaká 내 정보(/k/me.html)로 옮김(2026-11-29). 아래 모달은 쓰지 않지만 지우지 않는다. --><div class="user-dropdown-item" onclick="openMyPage()" id="dropMyPage"><svg width="15" height="15"><use href="#ic-user"/></svg> 마이페이지</div>
         <div class="user-dropdown-sep"></div>
         <div class="user-dropdown-item danger" onclick="logout()" id="dropLogout">로그아웃</div>
       </div>

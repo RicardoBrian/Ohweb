@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <script src="/vibe/shared/demo.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>질문 · kaká</title>
+<link rel="icon" href="https://kakainfo.com/kaka/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://kakainfo.com/kaka/kaka.css?v=1128">
+<link rel="stylesheet" href="k.css?v=1128">
+<style>
+  .qa { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+  @media (min-width: 960px) { .qa { grid-template-columns: 340px minmax(0, 640px); } .chat { position: sticky; top: calc(var(--header-h) + var(--space-4)); align-self: start; } }
+  .filters { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: 0 0 var(--space-3); }
+  .filters .k-input { width: 160px; }
+  .filters label { display: inline-flex; gap: 6px; align-items: center; font: 400 14px/20px var(--font-sans); color: var(--ink-2); }
+  .threads { list-style: none; margin: 0; padding: 0; }
+  .threads button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--space-2); width: 100%; padding: 10px 10px; margin: 0 -10px; border: 0; border-radius: var(--radius-md); background: none; text-align: left; cursor: pointer; color: var(--ink); font: inherit; box-sizing: content-box; }
+  .threads button:hover { background: var(--surface-2); }
+  .threads button[aria-current="true"] { background: var(--accent-soft); }
+  .th__name { font: 600 15px/22px var(--font-sans); display: flex; gap: var(--space-2); align-items: center; }
+  .th__time { font: 400 12px/22px var(--font-sans); color: var(--ink-3); }
+  .th__meta { grid-column: 1 / -1; font: 400 13px/18px var(--font-sans); color: var(--ink-3); }
+  .none { color: var(--ink-3); font: 400 14px/22px var(--font-sans); }
+  .chat__head { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: baseline; margin: 0 0 var(--space-3); }
+  .chat__head h2 { margin: 0; font: 600 19px/28px var(--font-sans); }
+  .chat__head span { color: var(--ink-3); font: 400 14px/20px var(--font-sans); }
+  .log { display: flex; flex-direction: column; gap: var(--space-3); max-height: calc(100vh - 330px); min-height: 160px; overflow-y: auto; padding: var(--space-2) 0 var(--space-4); }
+  .m { max-width: 80%; display: grid; gap: 4px; justify-items: start; }
+  .m--me { align-self: flex-end; justify-items: end; }
+  .m__text { padding: 8px 12px; border-radius: var(--radius-md); background: var(--surface-2); font: 400 15px/23px var(--font-sans); white-space: pre-wrap; word-break: break-word; }
+  .m--me .m__text { background: var(--accent-soft); color: var(--accent-ink); }
+  .m__time { font: 400 12px/16px var(--font-sans); color: var(--ink-3); }
+  .att { display: flex; flex-wrap: wrap; gap: 6px; }
+  .att img { display: block; max-width: 220px; max-height: 220px; border-radius: var(--radius-md); cursor: zoom-in; background: var(--surface-2); }
+  .att a { font: 400 14px/20px var(--font-sans); word-break: break-all; color: var(--accent-ink); }
+  .reply { display: flex; gap: var(--space-2); align-items: flex-end; padding-top: var(--space-3); border-top: 1px solid var(--line); }
+  .reply textarea { flex: 1; min-width: 0; resize: none; min-height: 64px; max-height: 160px; box-sizing: border-box; }
+  .reply .k-ibtn[data-tip]::after { top: auto; bottom: calc(100% + 6px); }
+  .big { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(10,12,11,.85); cursor: zoom-out; }
+  .big img { max-width: 94vw; max-height: 92vh; }
+</style>
+</head>
+<body>
+<div class="sk-head" aria-hidden="true"><span class="sk" style="width:92px;height:22px"></span><span class="sk" style="width:96px;height:16px"></span></div>
+<script type="module">
+// 학생 질문(옛 messages.html). 데이터 그대로: qna_threads/{학생 문서 ID}(이름·학교·학년·반·번호, unreadByAdmin·unreadByStudent,
+// emailNotify = 학생이 보내면 선생님 알림, lastMessageAt) + messages(sender student|admin, text, attachments, createdAt, readAt).
+import { $, esc, chip, header, toast, requireAdmin, nv, db, doc, updateDoc, addDoc, collection, serverTimestamp } from './k.js?v=1128';
+import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1134';
+import { onSnapshot, query, orderBy } from '/vibe/shared/fake-firebase/firebase-firestore.js';
+
+await requireAdmin();
+// 문서 ID는 학생 문서 ID(영숫자) — 다른 모양은 누가 일부러 만든 것이라 뺀다(옛 화면과 같음)
+const SAFE_ID = /^[A-Za-z0-9_-]{1,128}$/;
+const safeHttps = u => { const s = String(u ?? '').trim(); return /^https:\/\/[^\s"'<>]+$/i.test(s) ? s : ''; };
+const ms = ts => ts?.toMillis ? ts.toMillis() : (ts?.seconds ? ts.seconds * 1000 : 0);
+const when = ts => { const v = ms(ts); if (!v) return ''; const d = new Date(v), same = d.toDateString() === new Date().toDateString();
+  return d.toLocaleString('ko-KR', same ? { hour: '2-digit', minute: '2-digit' } : { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+const digits = v => String(v || '').replace(/[^0-9]/g, '') || String(v || '').trim();
+const label = t => [t.schoolName, digits(t.grade) && `${digits(t.grade)}학년`, digits(t.class) && `${digits(t.class)}반`, String(t.number || '').trim() && `${String(t.number).trim()}번`].filter(Boolean).join(' ');
+const driveId = u => { const m = String(u || '').match(/\/d\/([^/]+)|[?&]id=([^&]+)/); const id = m ? (m[1] || m[2]) : ''; return /^[\w-]+$/.test(id) ? id : ''; };
+const isImg = n => /\.(jpe?g|png|gif|webp|bmp|heic|heif)$/i.test(String(n || ''));
+function att(f) {
+  const url = safeHttps(f?.url), id = driveId(url);
+  if (!url) return `<span>${esc(f?.name || '파일')}</span>`;
+  if (isImg(f.name) && id) return `<img src="https://drive.google.com/thumbnail?id=${id}&sz=w400" data-big="https://drive.google.com/thumbnail?id=${id}&sz=w1600" alt="${esc(f.name)}" referrerpolicy="no-referrer">`;
+  return `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(f.name || '파일')} ↗</a>`;
+}
+
+document.body.innerHTML = header('qna') + `<main class="k-page"><div class="k-page__head"><h1 class="t-display">학생 질문</h1><p class="k-muted" style="margin:0" id="sum"></p></div>
+  <div class="qa"><section aria-label="대화 목록"><div class="filters">
+      <input class="k-input" type="search" id="q" placeholder="이름·학교 찾기" aria-label="이름·학교 찾기">
+      <select class="k-select" id="school" aria-label="학교" hidden></select><select class="k-select" id="cls" aria-label="반" hidden></select>
+      <label><input type="checkbox" id="unread"> 안 읽은 것만</label></div>
+    <ul class="threads" id="list"><li class="none">불러오는 중…</li></ul></section>
+  <section class="chat" id="chat" aria-label="대화"></section></div></main>`;
+
+let threads = [], cur = new URLSearchParams(location.search).get('student'), unsubMsgs = null;
+const cmpCls = (a, b) => { const [ga, ca] = a.split('|').map(Number), [gb, cb] = b.split('|').map(Number); return ga - gb || ca - cb; };
+function fillFilters() {
+  const s = $('#school'), sv = s.value, schools = [...new Set(threads.map(t => t.schoolName).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
+  s.innerHTML = '<option value="">학교 전체</option>' + schools.map(n => `<option>${esc(n)}</option>`).join('');
+  s.value = schools.includes(sv) ? sv : ''; s.hidden = schools.length < 2;
+  const c = $('#cls'), cv = c.value, keys = [...new Set(threads.filter(t => !s.value || t.schoolName === s.value).map(t => digits(t.grade) && digits(t.class) ? `${digits(t.grade)}|${digits(t.class)}` : '').filter(Boolean))].sort(cmpCls);
+  c.innerHTML = '<option value="">반 전체</option>' + keys.map(k => `<option value="${k}">${k.replace('|', '학년 ')}반</option>`).join('');
+  c.value = keys.includes(cv) ? cv : ''; c.hidden = keys.length < 2;
+}
+function paintList() {
+  const q = $('#q').value.trim().toLowerCase(), s = $('#school').value, c = $('#cls').value, un = $('#unread').checked;
+  const shown = threads.filter(t => (!un || t.unreadByAdmin || t.id === cur) && (!s || t.schoolName === s) && (!c || `${digits(t.grade)}|${digits(t.class)}` === c)
+    && (!q || (t.studentName || '').toLowerCase().includes(q) || (t.schoolName || '').toLowerCase().includes(q)));
+  const n = threads.filter(t => t.unreadByAdmin).length;
+  $('#sum').textContent = threads.length ? `대화 ${threads.length}개${n ? `, 안 읽은 질문 ${n}개` : ''}` : '';
+  document.title = `${n ? `(${n}) ` : ''}질문 · kaká`;
+  $('#list').innerHTML = shown.length ? shown.map(t => `<li><button data-id="${t.id}" ${t.id === cur ? 'aria-current="true"' : ''}>
+    <span class="th__name">${esc(t.studentName)}${t.unreadByAdmin ? chip('warn', '새 질문') : ''}</span><span class="th__time">${esc(when(t.lastMessageAt))}</span>
+    <span class="th__meta">${esc(label(t))}</span></button></li>`).join('')
+    : `<li class="none">${threads.length ? '조건에 맞는 대화가 없습니다.' : '아직 학생 질문이 없습니다.'}</li>`;
+}
+function paintHead() {
+  const t = threads.find(x => x.id === cur); if (!t || !$('#chat .chat__head')) return;
+  $('#notify').textContent = t.emailNotify !== false ? '알림 켬' : '알림 끔';
+  $('#notify').setAttribute('aria-pressed', t.emailNotify !== false);
+}
+function open(id) {
+  cur = id; unsubMsgs?.(); unsubMsgs = null;
+  history.replaceState(null, '', id ? `?student=${encodeURIComponent(id)}` : location.pathname);
+  paintList();
+  const t = threads.find(x => x.id === id), chat = $('#chat');
+  if (!t) { chat.innerHTML = threads.length ? '<p class="none">왼쪽에서 학생을 고르세요.</p>' : ''; return; }
+  chat.innerHTML = `<div class="chat__head"><h2>${esc(t.studentName)}</h2><span>${esc(label(t))}</span>
+      <button class="k-btn k-btn--ghost k-btn--sm" id="notify" title="학생이 질문하면 선생님께 알림(텔레그램)"></button></div>
+    <div class="log" id="log" aria-live="polite"></div>
+    <form class="reply" id="reply"><textarea class="k-textarea" id="text" rows="2" placeholder="답장 쓰기 (Enter 보내기, Shift+Enter 줄 바꿈)" aria-label="답장"></textarea>
+      <button class="k-ibtn k-ibtn--primary" data-tip="보내기" aria-label="보내기">${icon('send')}</button></form>`;
+  paintHead();
+  unsubMsgs = onSnapshot(query(collection(db, 'qna_threads', id, 'messages'), orderBy('createdAt', 'asc')), snap => {
+    const log = $('#log'); if (!log || cur !== id) return;
+    log.innerHTML = snap.empty ? '<p class="none">아직 대화가 없습니다.</p>' : snap.docs.map(d => {
+      const m = d.data(), me = m.sender === 'admin';
+      const files = Array.isArray(m.attachments) && m.attachments.length ? `<div class="att">${m.attachments.map(att).join('')}</div>` : '';
+      return `<div class="m ${me ? 'm--me' : ''}">${m.text ? `<div class="m__text">${esc(m.text)}</div>` : ''}${files}<span class="m__time">${esc(when(m.createdAt))}${me ? ` · ${m.readAt ? '읽음' : '안 읽음'}` : ''}</span></div>`;
+    }).join('');
+    log.scrollTop = log.scrollHeight;
+    if (threads.find(x => x.id === id)?.unreadByAdmin) updateDoc(doc(db, 'qna_threads', id), { unreadByAdmin: false }).catch(() => {});
+  });
+  $('#notify').onclick = async () => {
+    const on = threads.find(x => x.id === id)?.emailNotify !== false;
+    try { await updateDoc(doc(db, 'qna_threads', id), { emailNotify: !on }); toast(on ? '이 학생 알림을 껐습니다.' : '이 학생 알림을 켰습니다.'); }
+    catch (e) { toast('바꾸지 못했습니다: ' + e.message); }
+  };
+  const ta = $('#text');
+  ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#reply').requestSubmit(); } });
+  $('#reply').onsubmit = async e => {
+    e.preventDefault();
+    const text = ta.value.trim(); if (!text) return;
+    ta.disabled = true;
+    try {
+      await addDoc(collection(db, 'qna_threads', id, 'messages'), { sender: 'admin', text, attachments: [], createdAt: serverTimestamp() });
+      await updateDoc(doc(db, 'qna_threads', id), { unreadByStudent: true, lastMessageAt: serverTimestamp() });
+      ta.value = '';
+    } catch (x) { toast('보내지 못했습니다: ' + x.message); }
+    ta.disabled = false; ta.focus();
+  };
+}
+
+$('#list').addEventListener('click', e => { const b = e.target.closest('button[data-id]'); if (b) open(b.dataset.id); });
+['#q', '#cls', '#unread'].forEach(s => $(s).addEventListener('input', paintList));
+$('#school').addEventListener('input', () => { fillFilters(); paintList(); });
+document.addEventListener('click', e => {
+  const img = e.target.closest('.log img[data-big]'); if (!img) return;
+  const big = document.createElement('div'); big.className = 'big'; big.innerHTML = `<img src="${esc(img.dataset.big)}" alt="" referrerpolicy="no-referrer">`;
+  big.onclick = () => big.remove(); document.body.append(big);
+});
+addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelector('.big')?.remove(); });
+
+let first = true;
+onSnapshot(collection(db, 'qna_threads'), snap => {
+  threads = snap.docs.filter(d => SAFE_ID.test(d.id)).map(d => ({ id: d.id, ...d.data() })).filter(t => t.studentName)
+    .sort((a, b) => ms(b.lastMessageAt) - ms(a.lastMessageAt));
+  fillFilters();
+  // 보고 있는 대화에 새 질문이 오면 바로 읽음으로
+  if (!first && threads.find(t => t.id === cur)?.unreadByAdmin) updateDoc(doc(db, 'qna_threads', cur), { unreadByAdmin: false }).catch(() => {});
+  if (first) { first = false; open(threads.some(t => t.id === cur) ? cur : null); } else { paintList(); paintHead(); }
+}, e => { $('#list').innerHTML = `<li class="none">불러오지 못했습니다: ${esc(e.message)}</li>`; });
+</script>
+</body>
+</html>
