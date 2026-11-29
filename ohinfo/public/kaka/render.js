@@ -36,7 +36,52 @@ const load = (src, css) => (loaded[src] ||= new Promise((res, rej) => {
   if (css) document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: css }));
   document.head.append(Object.assign(document.createElement('script'), { src, onload: res, onerror: rej }));
 }));
+// ── 실행 칸(보기 코드·연습 칸) — 코드 블록 run, §8.24. 실행은 시험·파이썬 도구와 같은 서버(/api/run-python) ──
+const RUN_URL = typeof location !== 'undefined' && /(^|\.)kakainfo\.com$/.test(location.hostname) ? 'https://kakainfo.com/api/run-python' : '/api/run-python';
+const RUN_L = { ko: ['실행', '입력', '실행 중…', '(출력 없음)', '시간이 너무 오래 걸려 멈췄습니다', '실행하지 못했습니다. 잠시 뒤 다시 눌러 보세요.', '처음 코드로'],
+  en: ['Run', 'Input', 'Running…', '(no output)', 'Stopped: took too long', 'Could not run. Try again in a moment.', 'Reset code'],
+  zh: ['运行', '输入', '运行中…', '（没有输出）', '运行时间太长，已停止', '无法运行，请稍后再试。', '恢复初始代码'],
+  ru: ['Запуск', 'Ввод', 'Выполняется…', '(нет вывода)', 'Остановлено: слишком долго', 'Не удалось запустить. Попробуйте позже.', 'Вернуть код'] };
+const runL = el => RUN_L[el.closest('[lang]')?.getAttribute('lang')?.slice(0, 2)] || RUN_L.ko;
+let cmMod = null;
+async function mountRunners() {
+  const eds = [...document.querySelectorAll('.kd-run__ed:not([data-done])')].filter(e => !e.closest('[contenteditable="true"]'));
+  const boxes = [...document.querySelectorAll('.kd-runbox:not([data-lab])')];
+  boxes.forEach(b => { b.setAttribute('data-lab', ''); const L = runL(b); b.querySelectorAll('[data-kl]').forEach(x => { x.textContent = L[x.dataset.kl === 'run' ? 0 : 1]; }); b.querySelector('[data-kreset]')?.setAttribute('aria-label', L[6]); b.querySelector('[data-kreset]')?.setAttribute('data-tip', L[6]); });
+  if (!eds.length) return;
+  eds.forEach(e => e.setAttribute('data-done', ''));
+  try {
+    cmMod ||= import(new URL('./vendor/cm-python.js?v=1128', import.meta.url).href);
+    const { pyEditor } = await cmMod;
+    for (const box of eds) {
+      const ta = box.querySelector('textarea'); if (!ta) continue;
+      const go = () => box.closest('.kd-runbox').querySelector('[data-krun]').click();
+      box._cm = pyEditor(box, { doc: ta.value, keys: { 'Mod-Enter': go, 'Ctrl-Enter': go } });
+      ta.remove();
+    }
+  } catch { /* 편집기를 못 불러오면 글 칸 그대로 */ }
+}
+async function runClick(b) {
+  const box = b.closest('.kd-runbox'), ed = box.querySelector('.kd-run__ed'), out = box.querySelector('.kd-q__out'), L = runL(box);
+  if (b.hasAttribute('data-kreset')) { const v = ed.dataset.start || ''; if (ed._cm) ed._cm.setValue(v); else { const ta = ed.querySelector('textarea'); if (ta) ta.value = v; } out.hidden = true; return; }
+  const code = ed ? (ed._cm ? ed._cm.getValue() : ed.querySelector('textarea')?.value ?? '') : box.querySelector('pre code')?.textContent ?? '';
+  b.disabled = true; out.hidden = false; out.className = 'kd-q__out is-dim'; out.textContent = L[2];
+  try {
+    let r;
+    for (let i = 0; i < 3; i++) {
+      const res = await fetch(RUN_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, stdin: box.querySelector('.kd-q__stdin textarea')?.value || '' }) });
+      r = await res.json().catch(() => ({ error: 'HTTP ' + res.status }));
+      if (!(i < 2 && /OCI runtime|Resource temporarily|crun:|EAGAIN|429|Too Many/i.test(`${r.error || ''} ${r.stderr || ''}`) && !r.stdout)) break;
+      await new Promise(z => setTimeout(z, 700 * (i + 1)));
+    }
+    out.className = 'kd-q__out';
+    if (r.error) { out.classList.add('is-err'); out.textContent = r.error; }
+    else out.innerHTML = (r.stdout ? esc(r.stdout) : '') + (r.stderr ? `<span class="is-err">${esc(r.stderr)}</span>` : '') + (r.timedOut ? `<span class="is-err">${esc(L[4])}</span>` : '') || `<span class="is-dim">${esc(L[3])}</span>`;
+  } catch { out.className = 'kd-q__out is-err'; out.textContent = L[5]; }
+  b.disabled = false;
+}
 async function hydrate() {
+  mountRunners();
   const eqs = [...document.querySelectorAll('.kd .kd-eq:not([data-done])')].filter(e => !e.closest('[contenteditable="true"]'));
   const codes = [...document.querySelectorAll('.kd code[class*="language-"]:not([data-done])')];
   if (eqs.length) {
@@ -61,6 +106,9 @@ if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') 
   const kick = () => { if (!t) t = requestAnimationFrame(() => { t = 0; hydrate(); }); };
   new MutationObserver(kick).observe(document.documentElement, { childList: true, subtree: true });
   kick();
+  document.addEventListener('click', e => { const b = e.target.closest?.('[data-krun], [data-kreset]'); if (b) runClick(b); });
+  // 보기 코드: 고르기·복사·끌기·오른쪽 클릭 막기(보고 직접 쳐 보게)
+  for (const ev of ['copy', 'cut', 'contextmenu', 'dragstart', 'selectstart']) document.addEventListener(ev, e => { if (e.target.closest?.('.kd-nocopy')) e.preventDefault(); }, true);
   document.addEventListener('click', e => {
     const b = e.target.closest?.('.kd-code__copy'); if (!b) return;
     navigator.clipboard?.writeText(b.parentElement.querySelector('pre').textContent).then(() => { b.textContent = '복사됨'; setTimeout(() => { b.textContent = '복사'; }, 1200); }).catch(() => {});
@@ -200,6 +248,17 @@ const listHtml = (d, items) => {
   return `<${tag} class="kd-list">${items.map(it => `<li>${d.style === 'checklist' ? `<span class="kd-check ${it.meta?.checked ? 'is-on' : ''}"></span>` : ''}${clean(it.content)}${it.items?.length ? listHtml(d, it.items) : ''}</li>`).join('')}</${tag}>`;
 };
 // act: 발표 장 안에서도 학생이 쓰게(학생 고정 화면 — 문제 풀기·도구 [열기]). 모양은 발표, 칸은 읽기 화면과 같다.
+const PLAY = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg>';
+const UNDO = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>';
+function runHtml(d) {
+  const code = String(d.code || ''), show = d.run === 'show';
+  return `<div class="kd-runbox" data-kind="${show ? 'show' : 'try'}">${show
+    ? `<div class="k-code kd-code kd-nocopy"><span class="kd-code__lang">Python</span><pre><code class="language-python">${esc(code)}</code></pre></div>`
+    : `<div class="kd-q__code kd-run__ed" data-start="${esc(code)}"><textarea class="kd-q__src" spellcheck="false">${esc(code)}</textarea></div>`}
+    <div class="kd-run__bar"><button type="button" class="k-btn k-btn--sm k-btn--primary" data-krun>${PLAY}<span data-kl="run">실행</span></button>${show ? '' : `<button type="button" class="k-ibtn" data-kreset aria-label="처음 코드로" data-tip="처음 코드로">${UNDO}</button>`}
+    <details class="kd-q__stdin"><summary data-kl="input">입력</summary><textarea class="k-input" rows="2" spellcheck="false"></textarea></details></div>
+    <pre class="kd-q__out" hidden></pre></div>`;
+}
 export function blockHtml(b, { mode = 'read', act = false } = {}) {
   const d = b.data || {}, live = mode === 'read' || act;
   switch (b.type) {
@@ -213,6 +272,8 @@ export function blockHtml(b, { mode = 'read', act = false } = {}) {
       return `<details class="kd-toggle${lv ? ' kd-toggle--h' : ''}"><summary>${lv ? `<span class="kd-h kd-h${lv}">${clean(d.text)}</span>` : clean(d.text)}</summary><div class="kd-toggle__body">${(d.blocks || []).map(x => blockHtml(x, { mode, act })).join('')}</div></details>`; }
     case 'columns': return `<div class="kd-cols" style="--kd-n:${(d.cols || []).length || 2}">${(d.cols || []).map(c => `<div class="kd-col">${c.map(x => blockHtml(x, { mode, act })).join('')}</div>`).join('')}</div>`;
     case 'code': { const lang = CODE_LANGS[d.lang] ? d.lang : '';
+      // 파이썬 코드 블록 run: 'show' = 보기 코드(실행만, 고르기·복사 막음) · 'try' = 연습 칸(고치고 실행, 저장 안 함) — §8.24
+      if (d.run === 'show' || d.run === 'try') return runHtml(d);
       return `<div class="k-code kd-code">${lang ? `<span class="kd-code__lang">${CODE_LANGS[lang]}</span>` : ''}<button type="button" class="kd-code__copy" data-copy>복사</button><pre><code${lang ? ` class="language-${PRISM_OF[lang] || lang}"` : ''}>${esc(d.code)}</code></pre></div>`; }
     case 'math': return d.tex ? `<div class="kd-math"><span class="kd-eq kd-eq--block">${esc(d.tex)}</span></div>` : '';
     case 'bookmark': { if (!/^https?:\/\//i.test(d.url || '')) return ''; let host = d.url; try { host = new URL(d.url).hostname.replace(/^www\./, ''); } catch { /* 그대로 */ }
@@ -289,6 +350,14 @@ export const DOC_CSS = `
 .kd-code__lang { position: absolute; top: 6px; left: 14px; font: 500 11px/16px var(--font-sans); color: rgba(233,234,229,.5); }
 .kd-code__lang + .kd-code__copy + pre { padding-top: 26px; }
 .kd-code__copy { position: absolute; top: 6px; right: 8px; padding: 2px 8px; border: 0; border-radius: var(--radius-sm); background: rgba(255,255,255,.08); color: rgba(233,234,229,.75); font: 500 12px/18px var(--font-sans); cursor: pointer; opacity: 0; transition: opacity .12s; }
+.kd-runbox { display: grid; gap: var(--space-2); max-width: 720px; margin: var(--space-3) 0; }
+.kd-runbox .kd-code { margin: 0; }
+.kd-nocopy, .kd-nocopy * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.kd-code__lang + pre { padding-top: 26px; }
+.kd-run__ed { --cm-min: 96px; }
+.kd-run__bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.kd-run__bar .k-btn svg { margin-right: 4px; }
+.kd-run__bar .kd-q__stdin { flex: 1 1 200px; }
 .kd-code:hover .kd-code__copy, .kd-code__copy:focus-visible { opacity: 1; }
 .kd-code code { font: inherit; background: none; padding: 0; color: inherit; }
 .kd-code .token.comment, .kd-code .token.prolog { color: #8b9490; font-style: italic; } .kd-code .token.string, .kd-code .token.attr-value { color: #b5d68e; }

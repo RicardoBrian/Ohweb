@@ -178,7 +178,7 @@ export function openDeck({ slides, title = '', eyebrow = '', address = '', lang 
     const img = e.target.closest('.kd-fig img'); if (img) return openLb(img);
     const tb = e.target.closest('.kd-timer__btn'); if (tb) { if (!isLocked) runTimer(tb); return; }
     if (isLocked || deck.classList.contains('is-inking')) return;
-    if (e.target.closest('a, button, iframe, video, audio, summary, pre, input, select, textarea, .kd-embed, .kd-quiz')) return;
+    if (e.target.closest('a, button, iframe, video, audio, summary, pre, input, select, textarea, .kd-embed, .kd-quiz, .kd-runbox')) return;
     if (getSelection()?.toString()) return;
     go(e.clientX < innerWidth / 3 ? index - 1 : index + 1);
   });

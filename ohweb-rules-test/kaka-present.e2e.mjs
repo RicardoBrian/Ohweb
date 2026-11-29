@@ -32,6 +32,8 @@ await env.withSecurityRulesDisabled(async c => {
     { id: 'qz', type: 'tool', data: { tool: 'quiz', title: '확인', questions: [{ id: 'q1', type: 'mc', q: '판단 기호는?', options: ['네모', '마름모'], answer: 1 }, { id: 'q2', type: 'sa', q: '시작 기호 모양', answer: '둥근 상자|타원' }] } },
     { id: 'ex', type: 'tool', data: { tool: 'exam', title: '단원 평가' } },
     { id: 'py', type: 'tool', data: { tool: 'python', title: '코드로 해 보기', starter: 'print(1)' } },
+    { id: 'cs', type: 'code', data: { code: 'print("보기")', lang: 'python', run: 'show' } },
+    { id: 'ct', type: 'code', data: { code: 'print(2)', lang: 'python', run: 'try' } },
   ], tr: { en: { p1: { src: 'x', data: { text: 'A flowchart shows steps.' } } } } });
 });
 const signUp = async (email, password) => {
@@ -74,6 +76,7 @@ await ctx.route('**/*', async route => {
   if (g) return route.fulfill({ status: 200, contentType: 'text/javascript', body: readFileSync(path.join(FB, g[1])) });
   const k = u.match(/^https:\/\/kakainfo\.com\/(kaka\/[^?#]+)(?:\?[^#]*)?$/);
   if (k) { try { return route.fulfill({ status: 200, contentType: type(k[1]), body: readFileSync(path.join(STU_ROOT, k[1])) }); } catch { return route.fulfill({ status: 404, body: '' }); } }
+  if (u.endsWith('/api/run-python')) { const b = JSON.parse(route.request().postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ stdout: 'OUT:' + b.code.trim() + (b.stdin ? '|' + b.stdin : '') + '\n', stderr: '' }) }); }
   if (u.endsWith('/api/translate')) { const b = JSON.parse(route.request().postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ translations: b.texts.map(x => ({ text: x ? `[${b.targetLang}] ${x}` : '' })) }) }); }
   if (u.endsWith('/api/lesson')) {
     const res = await lessonApi({ request: new Request(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: route.request().postData() }), env: apiEnv });
@@ -159,6 +162,16 @@ try {
   if (process.env.SHOT_DIR) { await tp.screenshot({ path: process.env.SHOT_DIR + '/present-answers.png' }); await sp.screenshot({ path: process.env.SHOT_DIR + '/student-locked-quiz.png' }); }
   await tp.keyboard.press('r');
   ok('R 다시 = 닫기', !(await tp.isVisible('.kans')));
+  // 보기 코드·연습 칸(§8.24)
+  await tp.click('.kdeck .kslide.is-on .kd-runbox[data-kind="show"] [data-krun]');
+  ok('선생님 발표: 보기 코드 [실행] → 출력, 장은 그대로', !!await until(async () => (await tp.textContent('.kdeck .kslide.is-on .kd-runbox[data-kind="show"] .kd-q__out')).includes('OUT:print("보기")')) && (await tp.textContent('.kdeck__count')) === '3 / 3');
+  ok('보기 코드: 고르기 막음(user-select none)·복사 단추 없음', await sp.evaluate(() => { const p = document.querySelector('.kdeck .kslide.is-on .kd-runbox[data-kind="show"] pre'); return getComputedStyle(p).userSelect === 'none' && !p.closest('.kd-runbox').querySelector('.kd-code__copy'); }));
+  await sp.waitForSelector(`${on} .kd-runbox[data-kind="try"] .cm-content`);
+  await sp.click(`${on} .kd-runbox[data-kind="try"] .cm-content`); await sp.keyboard.press('ControlOrMeta+a'); await sp.keyboard.type('print(3)');
+  await sp.click(`${on} .kd-runbox[data-kind="try"] [data-krun]`);
+  ok('학생 고정 화면: 연습 칸에서 고치고 [실행] → 고친 코드의 출력', !!await until(async () => (await sp.textContent(`${on} .kd-runbox[data-kind="try"] .kd-q__out`)).includes('OUT:print(3)')));
+  await sp.click(`${on} .kd-runbox[data-kind="try"] [data-kreset]`);
+  ok('[처음 코드로] → print(2)', (await sp.textContent(`${on} .kd-runbox[data-kind="try"] .cm-content`)).includes('print(2)'));
   await tp.keyboard.press('Escape');
   ok('선생님이 발표를 끝내면 고정도 풀리고 필기도 지움', !!await until(async () => (await fol())?.on === false && !(await sp.$('.kdeck')) && (await ink())?.lessonId === ''));
   ok('화면 오류 없음', errors.length === 0, errors.join(' / '));
