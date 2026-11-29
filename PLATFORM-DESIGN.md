@@ -539,9 +539,9 @@ setuk/{과목ID}_{학생ID}   (선생님만)
 
 ### 8.20 설명글 (2026-11-29, §3.1)
 과목 밖에 두는 글(연수·공지·안내). 편집기·번역·발표는 차시와 같고, 꽂는 곳과 보는 사람만 다르다.
-- 데이터: `docs/{id}`에 `kind: 'note'` + `title`·`i18n{zh,ru,en}`(제목 번역)·`slug`(공개 주소)·`category`·`status`(`draft`|`public`)·`locked` + 차시와 같은 `blocks`·`tr`. 노션에서 옮긴 글은 `notionSlug`·`notion{slug,pageId}`, 문서 ID `nn-{노션 페이지 ID}`(다시 옮겨도 같은 문서). 새로 만든 글은 `note-{임의}`.
+- 데이터: `docs/{id}`에 `kind: 'note'` + `title`·`i18n{zh,ru,en}`(제목 번역)·`slug`(공개 주소)·`category`·`status`(`draft`|`public`)·`locked` + 차시와 같은 `blocks`·`tr`. 노션에서 옮긴 글은 `notionSlug`·`notion{slug,pageId}`, 문서 ID `nn-{노션 주소}`(다시 옮겨도 같은 문서. 주소 둘이 같은 노션 페이지를 가리키면 설명글도 둘). 새로 만든 글은 `note-{임의}`.
 - 비밀번호: `note_secrets/{문서ID}.password`(관리자만, `notion_secrets`와 같은 규칙). 공개 화면은 서버가 확인.
 - 선생님: [도구] → **설명글** `admin.kakainfo.com/k/notes.html` — 분류별 줄 목록(공개·초안·비밀번호 칩, 주소 복사·공개 화면·지우기), [새 설명글](제목·주소·분류 → 초안). 편집은 `k/lesson.html?note=ID`: 차시 편집기와 같은데 도구 블록 없음(§3.1), 현황판·학생 작업 대신 [제목·주소·공개](대화창: 제목·주소·분류·초안/공개·비밀번호 걸기/없애기, 제목 바꾸면 세 언어 번역)과 [공개 화면 열기].
 - 공개 화면: `kakainfo.com/n/{주소}`(`_redirects` → `k/note.html`, 주소창은 그대로; `k/note.html?n=`도 됨). 로그인 없이, 머리 줄에 로고·분류·언어 넷(`ohinfo_lang` 공유), 비밀번호 글은 입력 칸(맞으면 이 탭 동안 기억). 서버 `/api/note {slug, password}` — `public`만(초안 = 없는 글), 발표자 메모·도구 블록과 그 번역은 뺀다. 주소로 못 찾으면 옛 노션 주소(`notionSlug`)로 찾는다.
-- 노션에서 옮기기: 설명글 목록 위 "노션에 아직 남은 페이지 N개" [노션에서 옮기기] — `notion_pages` 중 차시로도 설명글로도 안 간 것(`appSettings/ohnotion_site.kaka`에 없고 `notionSlug`도 없음). 고른 페이지를 차시 일괄 가져오기와 같은 코드(`notion-batch.js readNotion·withIds·translateBlocks`)로 읽고 세 언어 초안을 달아 **바로 공개**(노션도 누구나 열 수 있었음), 잠긴 페이지는 비밀번호를 그대로 옮긴다. 옛 주소는 `ohnotion_site.kaka[주소] = 'note'` → note.kakainfo.com/{주소}가 `kakainfo.com/n/{주소}`로 302(본 페이지만, 하위 페이지·`?notion`은 노션 그대로). 설명글을 지우면 이 표시도 지워 노션으로 돌아간다.
+- 노션에서 옮기기: 설명글 목록 위 "노션에 아직 남은 페이지 N개" [노션에서 옮기기] — `notion_pages` 중 차시로도 설명글로도 안 간 것(`appSettings/ohnotion_site.kaka`에 없고 `notionSlug`도 없음). 고른 페이지를 차시 일괄 가져오기와 같은 코드(`notion-batch.js readNotion·withIds·translateBlocks`)로 읽고 세 언어 초안을 달아 **바로 공개**(노션도 누구나 열 수 있었음), 잠긴 페이지는 비밀번호를 그대로 옮긴다. 옛 주소는 `ohnotion_site.kaka[주소] = 'note'` → note.kakainfo.com/{주소}가 `kakainfo.com/n/{주소}`로 302(본 페이지만, 하위 페이지·`?notion`은 노션 그대로). 이미 차시로 옮긴 페이지를 가리키는 다른 주소(`cvision` = `비전`)는 그 차시로 돌린다. 설명글을 지우면 이 표시도 지워 노션으로 돌아간다.
 - 테스트: `test:kaka-move`(설명글 목록·만들기·편집기·설정·공개 화면·/api/note) · `test:notion-redirect`(옛 주소 → 설명글).
