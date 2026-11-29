@@ -2254,7 +2254,26 @@
 
   async function initExamSection() {
     await loadExamList();
-    window.showExamTab('list');
+    if (!openGradeFromHash()) window.showExamTab('list');
+  }
+
+  // kaká 과목 [평가] 탭의 [채점] → admin.html#grade=<시험ID>&as=<배정ID>: 결과 → 문항별 채점을 그 배정으로 바로 연다(화면 이동만, 채점은 그대로).
+  let _gradeAs = '';
+  function openGradeFromHash() {
+    const m = location.hash.match(/^#grade=([^&]+)(?:&as=([^&]+))?/);
+    if (!m) return false;
+    const ex = decodeURIComponent(m[1]);
+    _gradeAs = m[2] ? decodeURIComponent(m[2]) : '';
+    examCtx = ex; try { sessionStorage.setItem('_examCtx', ex); } catch (e) {}
+    _resultMode = 'grade';
+    document.getElementById('resModeTable').className = 'btn sm ghost';
+    document.getElementById('resModeLive').className = 'btn sm ghost';
+    document.getElementById('resModeGrade').className = 'btn sm';
+    document.getElementById('resultTable').classList.add('hidden');
+    document.getElementById('qGradeBoard').classList.remove('hidden');
+    history.replaceState(null, '', location.pathname + '#exam');
+    window.showExamTab('results');
+    return true;
   }
 
   async function loadExamList() {
@@ -3385,6 +3404,7 @@
     const list = snap.docs.map(d=>({id:d.id,...d.data()})).filter(a => !examCtx || a.examId === examCtx);
     const sel = document.getElementById('res_asId');
     let cur = sel.value;
+    if (_gradeAs) { if (list.some(a => a.id === _gradeAs)) cur = _gradeAs; _gradeAs = ''; }
     // 시험이 정해져 있으면 처음엔 그 시험 전체("exam:<시험ID>")를 보여준다.
     if (examCtx && !(cur === 'exam:' + examCtx || list.some(a => a.id === cur))) cur = 'exam:' + examCtx;
     // 시험별로 묶고(optgroup), 맨 위에 시험 전체, 그 아래 반 순서로

@@ -7,6 +7,7 @@
 // 7) 점수: 학생 k/score.html(공개된 것만·항목·감점·메모·이의신청·영어) · 옛 score.html → 새 화면 · 선생님 score.html은 모양만 kaká(동작은 test:score)
 // 9) 설명글: admin k/notes.html(노션에 남은 페이지·만들기) · 편집기 lesson.html?note=(도구 없음·공개·비밀번호) · 공개 화면 k/note.html(비밀번호·언어·없는 주소) · /api/note(초안·옛 노션 주소·메모 빼기)
 // 8) 시험: 선생님 admin.html(남은 구역 = 시험 관리) 모양만 kaká — 시험·문제 만들기, 탭. 학생 exam.html 모양은 test:exam
+//    과목 [평가] 탭(k/course.html#assess): 배정별 채점 현황 → [채점] = admin.html#grade=시험&as=배정
 // 2) 질문하기: 학생 k/qna.html(보내기·첨부·밤 잠금·선생님 답 읽음) · 선생님 admin k/qna.html(목록·새 질문·답장·알림 끄기·?student=) · 옛 qna.html·messages.html → 새 화면
 import { chromium } from 'playwright-core';
 import { readFileSync } from 'node:fs';
@@ -599,6 +600,35 @@ try {
     await xp.goto('http://localhost:8098/k/tools.html'); await xp.waitForSelector('.tools');
     ok('[도구]에 시험', await xp.evaluate(() => !!document.querySelector('.tools a[href="../admin.html#exam"]')));
     await xctx.close();
+  }
+  // ── 과목 [평가] 탭: 시험 채점 현황 → [채점]이 문항별 채점을 그 배정으로 연다(§8.22) ──
+  {
+    await env.withSecurityRulesDisabled(async c => { const db = c.firestore();
+      await setDoc(doc(db, 'exams/EG1'), { title: '중간 서술 시험', createdAt: Timestamp.now() });
+      await setDoc(doc(db, 'exam_questions/QG1'), { examId: 'EG1', order: 1, type: 'essay', points: 5, text: '알고리즘을 설명하세요' });
+      await setDoc(doc(db, 'exam_questions/QG2'), { examId: 'EG1', order: 2, type: 'mc', points: 2, text: '고르기', options: ['a', 'b'] });
+      await setDoc(doc(db, 'exam_assignments/ASG1'), { examId: 'EG1', schoolName: 'S중', grade: '1', class: '2', status: 'ON', createdAt: Timestamp.now() });
+      await setDoc(doc(db, 'exam_assignments/ASG9'), { examId: 'EG1', schoolName: '다른중', grade: '1', class: '2', status: 'OFF', createdAt: Timestamp.now() });
+      await setDoc(doc(db, 'exam_progress/ASG1_StuA'), { asId: 'ASG1', examId: 'EG1', studentId: 'StuA', status: 'submitted', grade: '1', class: '2', num: '3', name: '김학생', needsManual: true });
+      await setDoc(doc(db, 'exam_results/RG1'), { asId: 'ASG1', examId: 'EG1', studentId: 'StuA', questionId: 'QG1', type: 'essay', feedback: 'manual', value: '차례대로 한다', score: 0, aiScore: 4, aiReason: '맞음', aiFlag: true, grade: '1', class: '2', num: '3', name: '김학생' });
+      await setDoc(doc(db, 'exam_results/RG2'), { asId: 'ASG1', examId: 'EG1', studentId: 'StuA', questionId: 'QG2', type: 'mc', feedback: 'correct', value: '0', score: 2, grade: '1', class: '2', num: '3', name: '김학생' });
+      await setDoc(doc(db, 'score_assessments/SAG1'), { title: '중간 서술 시험', source: { type: 'exam', examId: 'EG1', asIds: ['ASG1'] } });
+    });
+    const gctx = await newCtx(A); const gp = await gctx.newPage(); watch(gp);
+    await gp.goto('http://localhost:8098/k/course.html?id=C1#assess'); await gp.waitForSelector('.gtable');
+    ok('평가 탭: 이 과목 반 배정만, 제출 1/1명·채점할 답 1개·AI 제안(확인 필요)', await gp.evaluate(() => { const t = document.querySelector('#body').textContent;
+      return document.querySelectorAll('.gtable tbody tr').length === 1 && t.includes('중간 서술 시험') && t.includes('1/1명') && t.includes('채점할 답 1개') && t.includes('AI 제안 1개(확인 필요 1)')
+        && !!document.querySelector('a.k-ibtn[href="../score.html#a=SAG1"]') && document.querySelector('.k-tab[aria-selected="true"]').textContent.startsWith('평가'); }));
+    if (SHOT) await gp.screenshot({ path: path.join(SHOT, 'course-assess.png'), clip: { x: 0, y: 0, width: 900, height: 420 } });
+    await gp.click('a.k-ibtn[href*="as=ASG1"]');
+    await gp.waitForSelector('#examTab-results:not(.hidden) #qGradeBoard:not(.hidden) .qg-card');
+    ok('[채점] → 시험 관리 결과 · 문항별 채점, 그 배정, 서술 답', await gp.evaluate(() => document.getElementById('res_asId').value === 'ASG1' && document.getElementById('resultTable').classList.contains('hidden')
+      && document.getElementById('qGradeBoard').textContent.includes('차례대로 한다') && location.hash === '#exam'));
+    await gp.goto('http://localhost:8098/k/course.html?id=C1#assess'); await gp.waitForSelector('.gtable');
+    await gp.click('a.k-ibtn[href="../admin.html#grade=EG1"]');
+    await gp.waitForSelector('#qGradeBoard:not(.hidden) .qg-card');
+    ok('시험 전체 [채점] → 시험 전체 배정', await gp.evaluate(() => document.getElementById('res_asId').value === 'exam:EG1'));
+    await gctx.close();
   }
   // ── 설명글(§8.20) ──
   {

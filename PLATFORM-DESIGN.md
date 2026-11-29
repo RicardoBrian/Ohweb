@@ -560,3 +560,12 @@ setuk/{과목ID}_{학생ID}   (선생님만)
 - 데이터: `observations/{id}`, `observation_settings/main` — DB.md. 둘 다 선생님만(규칙 `isAdmin()`).
 - 공통 함수 `k/obs-core.js`(학기·날짜·기간·자리판 계산·세특 근거 고르기 — 화면·워커·테스트가 같이 씀). 테스트 `npm run test:kaka-obs`(`test:kaka-all`에 들어 있다) · `test:rules`(관찰) · `test:ai-grading`(세특 근거).
 - 아직 안 한 것: 시간표로 "지금 몇 교시 반" 고르기, 성취기준 손으로 바꾸기, 학생 기록장(§5.4)에 잇기.
+
+### 8.22 시험 채점을 과목 흐름으로 (2026-11-29, §4.5 첫 단계)
+학기 중이라 시험 보기·이탈 감지·제출·채점 JS와 데이터(`exams`·`exam_*`, `/api/exam`, `score_*`, `exam-score-sync.js`)는 그대로. **들어가는 길만** 과목 안으로 옮긴다.
+- 과목 화면에 **[평가] 탭**(§7.3 과목 = 수업·평가·학생·설정): `admin.kakainfo.com/k/course.html?id=과목#assess`. 이 과목 학교·학년·반에 배정한 시험을 최근 순으로, 시험마다 반별 표 — 제출 N/반 인원(막대), "채점할 답 N개"(겨자)·AI 제안 N개(확인 필요 N)·공개 N명, 모두 공개면 초록 칩, 시험 중이면 열림 칩.
+- 판정은 문항별 채점과 같다(`k/exam-status.js rowStats` = admin.html `qgNeeds·qgDone`): 객관식이 아니고 `feedback 'manual'`, `teacherGradedAt` 없음, 그 학생이 공개 전(`needsManual !== false`).
+- 아이콘: 반 줄 끝 연필 = 그 반 문항별 채점, 시험 제목 옆 연필 = 시험 전체 채점, 체크 = 이 시험에서 만든 시험 점수 확인 평가(`score_assessments.source.examId`, `score.html#a=`).
+- 연필은 `admin.html#grade=시험ID&as=배정ID`(as 없으면 시험 전체) → 시험 관리가 결과 탭 · 문항별 채점 모드 · 그 배정으로 바로 열고 주소는 `#exam`으로 돌린다. 채점·AI 채점 요청·반별 공개는 지금처럼 거기서(공개하면 시험 점수 확인으로 넘어감, 채점 규칙 그대로).
+- 테스트: `test:kaka-move`(평가 탭 현황·[채점] 바로 열기).
+- 다음(방학, §4.5): 채점 화면 하나 — 학생 × 문항/평가 요소 표 + 제출물 미리보기 + AI 제안을 kaká로 새로 짓고 시험 점수 확인 입력과 합친다.
