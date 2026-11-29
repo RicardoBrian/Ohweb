@@ -70,11 +70,30 @@ const EDITS = {
     '7xzvu3y2jf': [H('💻 실습은 아래 AI 실험실에서 해요')], b33j5huf6h: null }, move: { h0ewomq7lf: 'ailab' } },
   // 표정 분류: AI 실험실 열기 → 도구(끝에 있던 것)
   'nt-41405bf8c76d81d791aef041cf178925': { move: { d8znlugc3v: 'ailab' } },
+  // 인공지능 프로그램 만들기 수행평가 안내: 관산중 1학년 AI 실험실 수행평가(노션에서 인공지능 일반 아래 있었음) → 정보 과목으로(RELOCATE), AI 실험실 열기 → 반별 AI 실험실 도구
+  'nt-41605bf8c76d816685d1d3cf7a6d3cf0': { ops: { jcabcbay0t: () => labTool('실생활 문제를 해결하는 AI 모델, 프로그램', 'BWlWY7L3740zvSTOFYHB') } },
   // AI 윤리 쟁점 사례 찾기: 바로 아래 게시판 도구가 있으니 정보게시판 열기 링크는 뺌
   'nt-41d05bf8c76d81acbdb2d6dc558a614c': { ops: { '192pocmcpf': null } },
   // 인공지능 윤리 문제 유형 연습 해설: 옛 정보 게시판 링크 → 게시판 도구(끝에 있던 것)
   'nt-42305bf8c76d81e28f7cd79d051d164e': { move: { l0lyjg5d6t: 'board' } },
 };
+
+// 차시를 다른 과목·단원으로(노션 분류가 잘못된 것). after: 이 차시 바로 뒤
+const RELOCATE = { 'nt-41605bf8c76d816685d1d3cf7a6d3cf0': { courseId: 'BWlWY7L3740zvSTOFYHB', unitId: 'u-vision', after: 'nt-41405bf8c76d8128a925fef67a783b08' } };
+
+// AI 실험실 도구: 과목 반마다 같은 이름의 수업(켜진 것 → 최근 것) — migrate.mjs toolBlock 과 같음
+const labsAll = await listAll('ai_assignments'), coursesById = {};
+const nv = v => String(v ?? '').replace(/[^0-9]/g, '');
+function labTool(title, courseId) {
+  const c = coursesById[courseId], labs = {};
+  for (const cls of (c.classes || []).map(nv)) {
+    const x = labsAll.filter(a => a.title === title && a.schoolName === c.schoolName && (!a.grade || nv(a.grade) === nv(c.grade)) && (!a.class || nv(a.class) === cls))
+      .sort((a, b) => (b.status === 'ON') - (a.status === 'ON') || String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0];
+    if (x) labs[cls] = { id: x.id, title: x.title };
+  }
+  if (!Object.keys(labs).length) throw new Error('AI 실험실 수업 없음: ' + title);
+  return { id: bid(), type: 'tool', data: { ...toolData('ailab', title), labs } };
+}
 
 // ── 노션 하위 페이지 → 차시 ──
 const hex = u => (String(u).match(/([0-9a-f]{32})(?:[?#"]|$)/i) || [])[1]?.toLowerCase();
@@ -94,6 +113,7 @@ async function translate(texts, code) {
 const TR = [['zh', 'zh-cn'], ['ru', 'ru'], ['en', 'en']];
 
 const lessons = await listAll('course_lessons');
+for (const c of await listAll('courses')) coursesById[c.id] = c;
 const byId = Object.fromEntries(lessons.map(l => [l.id, l]));
 const nt = lessons.filter(l => l.notion?.pageId && l.docId);
 const known = new Map(lessons.filter(l => l.notion?.pageId).map(l => [l.notion.pageId.replace(/-/g, ''), l.id]));
@@ -124,14 +144,14 @@ for (const l of nt) {
   const ref = k => /^\d+$/.test(k) ? before[+k]?.id : k; // 숫자는 원래 순서(번호)
   // 이미 고친 차시(고칠 블록이 없음)는 건너뜀 — 다시 돌려도 안전
   const refs = [...Object.keys(e.move || {}), ...Object.keys(e.ops || {})].map(ref);
-  if (refs.length && !refs.every(id => id && before.some(b => b.id === id))) { log.push(`= ${l.name}: 이미 고침(건너뜀)`); continue; }
+  const did = refs.length && !refs.every(id => id && before.some(b => b.id === id)); // 손본 것은 했음 → 공통 규칙(도구 링크)만
   // 끝에 있던 도구를 안내 자리로
-  for (const [k, tool] of Object.entries(e.move || {})) {
+  if (!did) for (const [k, tool] of Object.entries(e.move || {})) {
     const at = ref(k), t = blocks.findLast(b => b.type === 'tool' && b.data?.tool === tool);
     if (!t || !blocks.some(b => b.id === at)) throw new Error(`${l.name}: move ${k} 못 찾음`);
     blocks = blocks.filter(b => b !== t).flatMap(b => b.id === at ? [t] : [b]);
   }
-  for (const [k, op] of Object.entries(e.ops || {})) {
+  if (!did) for (const [k, op] of Object.entries(e.ops || {})) {
     const at = ref(k);
     if (!blocks.some(b => b.id === at)) throw new Error(`${l.name}: ${k} 못 찾음`);
     blocks = blocks.flatMap(b => b.id !== at ? [b] : op === null ? [] : typeof op === 'function' ? [op(b)] : op.map(x => ({ id: bid(), ...x })));
@@ -159,15 +179,32 @@ for (const l of nt) {
     ...changed.map(b => `   ~ ${old.has(b.id) ? '고침' : '새로'} ${desc(b)}`), ...removed.map(b => `   - 지움 ${desc(b)}`));
 }
 
+// 과목 옮기기: 원래 단원은 순서를 당기고, 새 단원은 after 뒤에 끼움(공개 반 = 새 과목의 모든 반)
+const orderWrites = [], moveWrites = [];
+for (const [id, to] of Object.entries(RELOCATE)) {
+  const l = byId[id];
+  if (!l || l.courseId === to.courseId) continue;
+  const c = coursesById[to.courseId];
+  const all = [...lessons, ...newLessons];
+  const old = all.filter(x => x.courseId === l.courseId && x.unitId === l.unitId && x.id !== id).sort((a, b) => a.order - b.order);
+  old.forEach((x, i) => { if (x.order !== i + 1) { if (x.parent !== undefined) x.order = i + 1; else orderWrites.push({ path: 'course_lessons/' + x.id, data: { order: i + 1 } }); } });
+  const tgt = all.filter(x => x.courseId === to.courseId && x.unitId === to.unitId).sort((a, b) => a.order - b.order);
+  const k = tgt.findIndex(x => x.id === to.after); if (k < 0) throw new Error('after 없음 ' + to.after);
+  const seq = [...tgt.slice(0, k + 1), l, ...tgt.slice(k + 1)];
+  seq.forEach((x, i) => { if (x === l) return; if (x.order !== i + 1) orderWrites.push({ path: 'course_lessons/' + x.id, data: { order: i + 1 } }); });
+  moveWrites.push({ path: 'course_lessons/' + id, data: { courseId: to.courseId, unitId: to.unitId, order: seq.indexOf(l) + 1, openTo: (c.classes || []).map(String) } },
+    { path: 'docs/' + l.docId, data: { courseId: to.courseId } });
+  log.push('', `차시 옮김: ${l.name} — ${l.courseId}/${l.unitId} → ${c.name}/${to.unitId} #${seq.indexOf(l) + 1}, 공개 ${(c.classes || []).join('·')}반`);
+}
+
 // 새 차시 순서: 부모 바로 뒤에 차례로, 같은 단원의 뒤 차시는 밀림
-const orderWrites = [];
 for (const unitKey of new Set(newLessons.map(n => n.courseId + '|' + n.unitId))) {
   const [cid, uid] = unitKey.split('|');
   const cur = lessons.filter(l => l.courseId === cid && l.unitId === uid).sort((a, b) => a.order - b.order);
   const seq = cur.flatMap(l => [l, ...newLessons.filter(n => n.parent === l.id)]);
   seq.forEach((l, i) => { if (l.parent) l.order = i + 1; else if (l.order !== i + 1) orderWrites.push({ path: 'course_lessons/' + l.id, data: { order: i + 1 } }); });
 }
-log.push('', `새 차시 ${newLessons.length}개(본문은 선생님 화면 오늘/과목에서 노션에서 가져옴):`, ...newLessons.map(n => `  + ${byId[n.parent].name} 뒤 #${n.order} ${n.name} (${n.id})`), `순서 바뀌는 차시 ${orderWrites.length}개`);
+log.push('', `새 차시 ${newLessons.length}개(본문은 선생님 화면 오늘/과목에서 노션에서 가져옴):`, ...newLessons.map(n => `  + ${byId[n.parent].name} 뒤 #${n.order} ${n.name} (${n.id})`), `순서 바뀌는 차시 ${orderWrites.length}개: ${orderWrites.map(w => (byId[w.path.split('/')[1]]?.name || w.path) + '→' + w.data.order).join(', ')}`);
 console.log(log.join('\n'));
 if (!APPLY) { console.log(`\n바꾸지 않았습니다(본문 ${writesDocs.length}개). 실제로 하려면 --apply`); process.exit(0); }
 
@@ -177,4 +214,5 @@ writeFileSync(file, JSON.stringify(backup)); console.log('\n백업:', file);
 await commitUpdates(writesDocs);
 await commitRaw(newLessons.map(({ parent, ...n }) => ({ update: { name: `${DOCS_ROOT}/course_lessons/${n.id}`, fields: Object.fromEntries(Object.entries(n).filter(([k]) => k !== 'id').map(([k, v]) => [k, toValue(v)])) }, currentDocument: { exists: false } })));
 await commitUpdates(orderWrites);
-console.log(`썼습니다: 본문 ${writesDocs.length}개, 새 차시 ${newLessons.length}개, 순서 ${orderWrites.length}개`);
+await commitUpdates(moveWrites);
+console.log(`썼습니다: 본문 ${writesDocs.length}개, 새 차시 ${newLessons.length}개, 순서 ${orderWrites.length}개, 과목 옮김 ${moveWrites.length / 2}개`);

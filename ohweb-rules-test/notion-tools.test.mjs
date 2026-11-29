@@ -21,6 +21,7 @@ ok('스크래치 작품 임베드는 그대로', b[4].type === 'embed');
 ok('옛 설문 주소 → k/form(안쪽 블록도)', b[5].data.text.includes('https://kakainfo.com/k/form.html?id=abc123') && b[6].data.blocks[0].data.text.includes('/k/form.html?id=X9'));
 ok('바뀐 도구 목록', r.changes.join() === 'appinventor,colab,scratch', r.changes.join());
 ok('이미 같은 도구가 있으면 링크 그대로', toolize([{ type: 'tool', data: { tool: 'colab' } }, C('<a href="https://colab.research.google.com/">c</a>')]).blocks[1].type === 'callout');
-ok('fixFormLinks 는 다른 링크를 안 건드림', fixFormLinks('<a href="https://kakainfo.com/exam.html">x</a>') === '<a href="https://kakainfo.com/exam.html">x</a>');
+ok('시험 화면 → 시험 도구', toolize([C('<b><a href="https://kakainfo.com/exam.html">시험 열기</a></b>')]).blocks[0].data?.tool === 'exam');
+ok('fixFormLinks 는 다른 링크를 안 건드림', fixFormLinks('<a href="https://kakainfo.com/ailab">x</a>') === '<a href="https://kakainfo.com/ailab">x</a>');
 console.log(fails ? `실패 ${fails}건` : '전부 통과');
 process.exit(fails ? 1 : 0);
