@@ -467,6 +467,8 @@ service cloud.firestore {
     // 선생님만 읽고 쓴다. 학생은 ohinfo 서버 함수(토큰 확인 → 본인 반)로만 받는다.
     match /courses/{id}        { allow read, write: if isAdmin(); }
     match /course_lessons/{id} { allow read, write: if isAdmin(); }
+    // 평가 계획(학교 평가계획서 → 영역·요소·수행 수준·주차, PLATFORM-DESIGN §4.2·§8.27). 문서 ID = 과목 ID. 선생님만.
+    match /assess_plans/{id}   { allow read, write: if isAdmin(); }
     // 차시 문서(편집기 블록 + 언어별 번역). 학생은 서버 함수로만.
     match /docs/{id}           { allow read, write: if isAdmin(); }
     // 설명글 비밀번호(docs/{id}.locked 와 짝, PLATFORM-DESIGN §8.20). 관리자만 — 공개 화면은 서버(/api/note)가 서비스 계정으로 확인한다.

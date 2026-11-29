@@ -31,6 +31,7 @@
     "test:kaka-ailab": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node kaka-ailab.e2e.mjs\"",
     "test:kaka-move": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node kaka-move.e2e.mjs\"",
     "test:kaka-obs": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node kaka-obs.e2e.mjs\"",
+    "test:kaka-assess": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node kaka-assess.e2e.mjs\"",
     "test:kaka-all": "bash ./kaka-all.sh"
   },
   "devDependencies": {
