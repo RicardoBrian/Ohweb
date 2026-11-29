@@ -22,6 +22,11 @@ await env.withSecurityRulesDisabled(async c => {
   await setDoc(doc(db, 'courses/BWlWY7L3740zvSTOFYHB'), { name: '정보', year: 2026, semester: 2, schoolName: 'S중', grade: '1', classes: ['1'], units: [{ id: 'u1', name: '프로그래밍' }], status: 'active' });
   await setDoc(doc(db, 'courses/mig-2026-2-app'), { name: '앱 프로그래밍', year: 2026, semester: 2, schoolName: 'S중', grade: '2', classes: ['1'], units: [{ id: 'u1', name: '앱' }], status: 'active' });
   await setDoc(doc(db, 'courses/C0'), { name: '빈 과목', year: 2026, semester: 2, schoolName: 'S중', grade: '3', classes: ['1'], units: [{ id: 'u1', name: '단원' }], status: 'active' });
+  await setDoc(doc(db, 'students/S1'), { name: '김하늘', schoolName: 'S중', grade: '1', class: '1', number: 1, registered: true });
+  await setDoc(doc(db, 'students/S2'), { name: '이도윤', schoolName: 'S중', grade: '1', class: '1', number: 2, registered: true });
+  await setDoc(doc(db, 'score_assessments/SA1'), { title: '스크래치 1차', subject: '정보', term: '2026-2', maxScore: 25, baseScore: 12, classKeys: ['S중__g1__c1'], publishedClasses: [], criteria: [{ label: '변수', max: 25 }] });
+  await setDoc(doc(db, 'score_assessments/SA0'), { title: '다른 학기', subject: '정보', term: '2026-1', maxScore: 10, classKeys: [], publishedClasses: [] });
+  await setDoc(doc(db, 'score_results/SA1_S1'), { assessmentId: 'SA1', studentId: 'S1', classKey: 'S중__g1__c1', score: 20, status: 'normal', published: false });
   await setDoc(doc(db, 'course_lessons/L1'), { courseId: 'BWlWY7L3740zvSTOFYHB', unitId: 'u1', order: 1, name: '도형펜슬 수행평가', openTo: [], standards: [] });
   await setDoc(doc(db, 'course_lessons/L2'), { courseId: 'BWlWY7L3740zvSTOFYHB', unitId: 'u1', order: 2, name: '새 차시', openTo: [], standards: [] });
   await setDoc(doc(db, 'course_lessons/L3'), { courseId: 'mig-2026-2-app', unitId: 'u1', order: 1, name: '내 앱 만들기', openTo: [], standards: ['손으로 쓴 것'] });
@@ -148,6 +153,40 @@ try {
   await page.waitForSelector('text=AI 허용 (아이디어만)');
   ok('영역 고치기: AI 허용·범위', (await readDoc('assess_plans/BWlWY7L3740zvSTOFYHB')).areas[0].ai === 'allow');
   if (SHOT) await page.screenshot({ path: SHOT + '/k-assess-plan.png', fullPage: true });
+
+  // ②-2 채점 잇기(§8.28)
+  await page.waitForSelector('[data-pstart="a1"]');
+  ok('채점: 연결 없는 영역에 [채점 시작]·[잇기]', await page.isVisible('[data-plink="a1"]'));
+  await page.click('[data-plink="a1"]');
+  await page.waitForSelector('.k-dialog select[name="aid"]');
+  const opts = await page.$$eval('.k-dialog select[name="aid"] option', os => os.map(o => o.value));
+  ok('채점 잇기: 이 학기 평가만', opts.includes('SA1') && !opts.includes('SA0'), opts.join());
+  await page.selectOption('.k-dialog select[name="aid"]', 'SA1');
+  await page.click('.k-dialog .k-dialog__actions button:last-child');
+  await page.waitForSelector('details[data-open-id="a1"] a[href*="score.html#a=SA1"]');
+  const line = await page.textContent('details[data-open-id="a1"] .pa-body');
+  ok('채점 현황: 반별 채점 수·남음', /1반 1\/2명/.test(line) && /남음 1/.test(line), line.slice(0, 300));
+  ok('채점 현황: 계획과 다른 기본점수 알림', /계획과 다름: 기본점수 12/.test(line));
+  ok('채점 현황: 요약 줄에 채점 수', /채점 1\/2/.test(await page.textContent('details[data-open-id="a1"] summary')));
+  ok('채점 잇기: DB', (await readDoc('assess_plans/BWlWY7L3740zvSTOFYHB')).areas[0].scoreId === 'SA1');
+  const href = await page.getAttribute('details[data-open-id="a1"] .pa-body a[href*="&c="]', 'href');
+  ok('반 이름 = 그 반 채점 화면', href === '../score.html#a=SA1&c=' + encodeURIComponent('S중__g1__c1'), href);
+  if (hasTxt) {
+    await page.click('details.pa-area[data-open-id="a2"] > summary');
+    await page.click('[data-pstart="a2"]');
+    await page.waitForSelector('.k-dialog [name="title"]');
+    await page.click('.k-dialog .k-dialog__actions button:last-child');
+    await page.waitForSelector('details[data-open-id="a2"] a[href*="score.html#a="]');
+    const p2 = await readDoc('assess_plans/BWlWY7L3740zvSTOFYHB');
+    const sa = await readDoc('score_assessments/' + p2.areas[1].scoreId);
+    ok('채점 시작: 계획대로 평가 만듦', sa && sa.maxScore === 30 && sa.baseScore === 10 && sa.criteria.length === 3 && sa.criteria[0].levels.length === 5 && sa.criteria[0].levels[0].desc && sa.classKeys.join() === 'S중__g1__c1' && sa.plan.areaId === 'a2' && sa.term === '2026-2', JSON.stringify(sa).slice(0, 200));
+  }
+  // score.html 이 &c= 로 그 반을 연다
+  await page.goto('http://localhost:8097/score.html#a=SA1&c=' + encodeURIComponent('S중__g1__c1'));
+  await page.waitForSelector('.cls-chip.on', { timeout: 15000 });
+  ok('채점 화면: 그 반으로 열림', /1/.test(await page.textContent('.cls-chip.on')));
+  await page.goto('http://localhost:8097/k/course.html?id=BWlWY7L3740zvSTOFYHB#assess');
+  await page.waitForSelector('.pa h2');
 
   // ③ 수업 탭 차시 창에서 주차 고르기 → 성취기준이 채워짐
   await page.click('[data-tab="lessons"]');

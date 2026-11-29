@@ -37,7 +37,7 @@ import {
 import { pendingNotion, importAll } from './notion-batch.js?v=1132';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import { examGradeRows } from './exam-status.js?v=1137';
-import { loadPlan, planView, openAreas, onPlanClick, weekSelect, PLAN_CSS } from './assess-view.js?v=1201';
+import { loadPlan, planView, openAreas, onPlanClick, weekSelect, loadScoreStatus, PLAN_CSS } from './assess-view.js?v=1202';
 import { weekLabel } from './assess-plan.js?v=1201';
 document.head.insertAdjacentHTML('beforeend', `<style>${PLAN_CSS}</style>`);
 
@@ -45,7 +45,7 @@ await requireAdmin();
 const id = new URLSearchParams(location.search).get('id');
 const TABS = [['lessons', '수업'], ['assess', '평가'], ['students', '학생'], ['setup', '설정']];
 let tab = TABS.some(t => t[0] === location.hash.slice(1)) ? location.hash.slice(1) : 'lessons';
-let course, lessons = [], students = null, exams = null, plan = null;
+let course, lessons = [], students = null, exams = null, plan = null, scoreSt = null;
 const ref = () => doc(db, 'courses', id);
 
 async function load() {
@@ -72,6 +72,7 @@ function render() {
     <div id="body">${tab === 'lessons' ? vLessons() : tab === 'assess' ? vAssess() : tab === 'students' ? vStudents() : vSetup()}</div></main>`;
   if (tab === 'students' && !students) loadStudents();
   if (tab === 'assess' && !exams) loadExams();
+  if (tab === 'assess' && plan && !scoreSt) loadScoreSt();
 }
 
 const weekOf = wid => weekLabel(plan?.weeks?.find(w => w.id === wid));
@@ -115,9 +116,14 @@ async function loadExams() {
   try { exams = await examGradeRows(course); } catch (err) { exams = []; toast('시험을 불러오지 못했습니다: ' + err.code); }
   render();
 }
+async function loadScoreSt() {
+  scoreSt = 'loading';
+  try { scoreSt = await loadScoreStatus(course, plan); } catch (err) { scoreSt = null; toast('채점 현황을 불러오지 못했습니다: ' + (err.code || err.message)); return; }
+  render();
+}
 const ib = (href, ic, tip) => `<a class="k-ibtn" href="${href}" data-tip="${esc(tip)}" aria-label="${esc(tip)}">${icon(ic)}</a>`;
 function vAssess() {
-  return planView(plan, lessons, window.__kakaOpen || new Set()) + `<h2 class="t-heading" style="margin:0 0 12px">시험 채점 현황</h2>` + vExams();
+  return planView(plan, lessons, window.__kakaOpen || new Set(), scoreSt && scoreSt !== 'loading' ? scoreSt : null) + `<h2 class="t-heading" style="margin:0 0 12px">시험 채점 현황</h2>` + vExams();
 }
 function vExams() {
   if (!exams) return skel(4);
@@ -197,7 +203,7 @@ document.addEventListener('click', async e => {
   if (!b || b.closest('.k-dialog')) return;
   const d = b.dataset;
   try {
-    if (tab === 'assess' && await onPlanClick(b, { courseId: id, plan: () => plan, setPlan: p => { plan = p; window.__kakaPlan = p; }, render })) return;
+    if (tab === 'assess' && await onPlanClick(b, { courseId: id, course, status: () => scoreSt, dropStatus: () => { scoreSt = null; }, plan: () => plan, setPlan: p => { plan = p; window.__kakaPlan = p; }, render })) return;
     if (d.tab) { tab = d.tab; history.replaceState(null, '', '#' + tab); return render(); }
     if (b.id === 'nt-all') {
       b.disabled = true;

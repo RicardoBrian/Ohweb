@@ -84,3 +84,8 @@ score_results/{id}/history/{id}
 - **AI 수준 제안(설문 글)**: [AI 제안] → 맥 워커(`tools/ai-grading/score-job.mjs`)가 이 반 학생의 출처 설문 글을 이름 없이 읽고 고른 요소마다 수준을 제안 → `score_ai/{평가}`(선생님만). 자동 확인 제안이 없는 요소에만 수준 제안으로 쓰고(점선, 확인 필요는 주황), 근거는 채점 칸에 "AI: …". 점수는 선생님이 골라 저장할 때만 바뀐다.
 - **세특 초안**: kaká [도구] → 세특(`k/setuk.html`). 이 화면의 평가 결과·사유·비고·서술 답·설문 글을 근거로 맥 워커가 학생별 초안(`setuk`)을 쓴다. 자세히는 `tools/ai-grading/README.md`.
 
+
+## 추가 (2026-11-30) — kaká 평가 계획과 잇기
+- 과목 평가 계획(`assess_plans`, PLATFORM-DESIGN §8.27)의 영역마다 `scoreId` 로 이 화면의 평가 하나를 가리킨다. 채점·공개·이의신청·이력은 그대로 여기서.
+- kaká [평가] 탭 [채점 시작]으로 만든 평가: 제목 = 영역 이름, `subject` = 과목 이름, `term` = `학년도-학기`, `maxScore` = 영역 만점, `baseScore` = 계획의 기본점수, `criteria` = 평가 요소(하위 요소는 "요소 · 하위 요소")와 수행 수준(`levels [{score, desc}]`) 그대로, `classKeys` = 과목의 반, `plan {courseId, areaId}`.
+- 주소 `score.html#a=평가ID&c=반키` 는 그 반을 골라 연다.
