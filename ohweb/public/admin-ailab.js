@@ -1,5 +1,5 @@
 // 관리자 — AI 실험실(ohinfo ailab.html) 관리: 배정 · 모둠 구성 · 현황판 · 결과 조회.
-// admin.html의 "AI 실험실" 메뉴가 window.AiAdmin.show()로 연다.
+// kaká k/ailab.html(옛 admin.html#ailab은 그리로 감)이 window.AiAdmin.show()로 연다. 모양은 그 화면의 한 겹이 맡는다.
 // 학생 사이트(kakainfo.com)와 주소가 달라 그쪽 모듈을 불러오지 않고 필요한 것만 여기 둔다.
 
 import { db } from './firebase-config.js';
@@ -174,7 +174,7 @@ function assignHtml() {
   if (S.tblFor !== (S.editId || 'new')) { S.tbl = ed.table ? { ...ed.table } : (S.draft && S.draft.table ? { ...S.draft.table } : null); S.tblFor = S.editId || 'new'; }
   const formOpen = editing || S.formOpen || !S.asgs.length;
   const listCard = `<div class="card"><div class="ai-h"><h2>배정 목록</h2>
-      <span class="ai-sub" style="flex:1;">학생 홈 카드는 [앱 설정]에서 "AI 실험실"을 켜야 보입니다.</span>
+      <span class="ai-sub" style="flex:1;">학생 메뉴에는 [관리 → 앱 공개]에서 "AI 실험실"을 켜야 보입니다.</span>
       ${formOpen ? '' : '<button class="btn sm accent" data-ai="openForm">＋ 새 AI 수업 배정</button>'}</div>
     <div id="aiAsgList">${asgListHtml()}</div></div>`;
   if (!formOpen) return listCard;

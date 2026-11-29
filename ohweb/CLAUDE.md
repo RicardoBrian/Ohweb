@@ -16,6 +16,8 @@
 | `public/exam-qcsv.js` | 시험 문항 CSV(단답·서술은 `채점기준` 열 = exam_answers.rubric) |
 | `public/forms.html` | 옛 설문 관리(들어오면 `k/forms.html`로 보냄). kaká 선생님 **설문지** `k/forms.html`([도구] — 학생 설문·응답 보기·CSV·마감·지우기), 결과 그리기는 `kakainfo.com/kaka/forms-core.js` — §8.19 |
 | `public/score.html` + `score-core.js` + `score-config.js` | 수행평가: 감점사유 템플릿·평가 항목(①②③)·점수 입력(CSV/엑셀, 채점 시트 상세 탭 그대로·학번 가능)·비고(선생님만)·반별 공개·이의신청 확인·수정 이력·제출물 연결(드라이브 폴더 → 학번으로 학생)·시험에서 가져오기(exam 결과 → 평가, 문항 = 항목, 다시 가져오기)·학기 성적(같은 학기·과목·학교 학년 평가 합계 → A~E 등급, 기준 바꾸기, CSV). `score-core.js` 는 화면 없는 순수 함수(테스트 `npm run test:score`), `score-config.js` 는 Apps Script 주소 |
+| `public/k/boards.html` | kaká **정보 게시판 관리**([도구]): `classes` 묶음 표·켜고 끄기·여러 반 만들기·고치기·복사·학생 글 번역·지우기. 옛 admin.html#paddlet은 여기로 — §8.19 |
+| `public/k/ailab.html` | kaká **AI 실험실 관리**([도구]): 옛 `admin-ailab.js` 그대로 + kaká 모양 한 겹. 옛 admin.html#ailab은 여기로 — §8.19 |
 | `public/k/manage.html` | kaká **관리**(머리글 [관리]): 학생(명단·고치기·1234 초기화·잠금·더하기·CSV·지우기, `student_directory` 맞춤)·학교·앱 공개(`appSettings`). 옛 admin.html 학교·학생·앱 구역은 여기로 보냄 — §8.19 |
 | `public/messages.html`, `notice.html` | 옛 학생 질문(들어오면 `k/qna.html`로 보냄)·공지 |
 | `public/k/qna.html` | kaká 학생 질문(대화 목록·답장·알림, `qna_threads`) — `PLATFORM-DESIGN.md` §8.19 |
@@ -29,7 +31,7 @@
 ## admin.html 구역 지도
 줄 번호는 바뀌므로 **구역 이름으로 검색**한다: `grep -n "// ── 시험 관리 ──" ohweb/public/admin.html` → 그 근처만 읽는다.
 
-- 화면(HTML) 섹션: `id="section-schools"`, `section-students`, `section-apps`(이 셋은 `k/manage.html`로 보냄 — 코드는 남아 있음), `section-ailab`, `section-paddlet`(게시판), `section-exam`
+- 화면(HTML) 섹션: `id="section-schools"`, `section-students`, `section-apps`(이 셋은 `k/manage.html`로 보냄 — 코드는 남아 있음), `section-ailab`, `section-paddlet`(게시판)(이 둘은 `k/ailab.html`·`k/boards.html`로 보냄 — 코드는 남아 있음), `section-exam`(첫 구역)
 - 스크립트 구역(`// ── 이름 ──`):
   - 공통: `유틸`, `번역`, `섹션 진입 시 firebase 데이터 로딩`, `다크모드 초기화 / 토글`, `초기화`
   - 학교·학생: `학교 관리`, `CSV 업로드`, `학생 목록`, `공개용 학생 명단(student_directory)`, `학생 이름·비밀번호 수정`, `학생 로그인 계정`, `학생 개별 추가`

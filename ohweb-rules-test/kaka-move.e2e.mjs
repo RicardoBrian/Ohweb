@@ -3,6 +3,7 @@
 // 3) 교사 도구: admin k/tools.html·k/timer.html·k/notice.html, 옛 timer.html·notice.html → 새 화면 (자리 배치는 test:seats)
 // 4) 설문지: 학생 k/forms.html(만들기·결과·응답 지우기·마감) · 응답 k/form.html(필수·쪽 넘기기·고치기·익명·영어·마감) · 선생님 admin k/forms.html · 옛 formlab·formfill·forms.html → 새 화면
 // 5) 관리: admin k/manage.html(학생: 명단 맞춤·잠금 풀기·고치기·더하기·CSV·지우기 / 학교 / 앱 공개) · 옛 admin.html#students → 새 화면
+// 6) 정보 게시판·AI 실험실: admin k/boards.html(묶음·켜고 끄기·만들기 여러 반·고치기·복사·학생 글 번역·지우기) · k/ailab.html(옛 admin-ailab.js에 kaká 모양) · 옛 admin.html#paddlet·#ailab → 새 화면
 // 2) 질문하기: 학생 k/qna.html(보내기·첨부·밤 잠금·선생님 답 읽음) · 선생님 admin k/qna.html(목록·새 질문·답장·알림 끄기·?student=) · 옛 qna.html·messages.html → 새 화면
 import { chromium } from 'playwright-core';
 import { readFileSync } from 'node:fs';
@@ -289,7 +290,7 @@ try {
   {
     const tctx = await newCtx(A); const tp = await tctx.newPage(); watch(tp);
     await tp.goto('http://localhost:8098/k/tools.html'); await tp.waitForSelector('.tools a');
-    ok('도구: 머리글 [도구], 타이머·공지 메모·자리 배치', (await tp.$$eval('.tools b', e => e.map(x => x.textContent))).join() === '타이머,공지 메모,자리 배치,설문지' && await tp.evaluate(() => document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '도구'));
+    ok('도구: 머리글 [도구], 타이머·공지 메모·자리 배치', (await tp.$$eval('.tools b', e => e.map(x => x.textContent))).join() === '타이머,공지 메모,자리 배치,정보 게시판,AI 실험실,설문지' && await tp.evaluate(() => document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '도구'));
     await tp.goto('http://localhost:8098/timer.html'); await tp.waitForURL('**/k/timer.html'); await tp.waitForSelector('.presets');
     ok('옛 timer.html → k/timer.html', true);
     await tp.fill('#title', '문제 풀기');
@@ -471,6 +472,64 @@ try {
     ok('열 모두 켜기 = 보이는 반만(1학년)', await until(async () => (await fsGet('appSettings/S중__g1__c3'))?.apps?.ai === true) && !(await fsGet('appSettings/S중__g2__c1')) && (await mp.textContent('th:has([data-col="ai"]) small')) === '2/2반');
     if (SHOT) await mp.screenshot({ path: path.join(SHOT, 'manage-apps.png'), fullPage: true });
     await mctx.close();
+  }
+  // ── 정보 게시판·AI 실험실 관리 ──
+  {
+    const fsGet = async p => { let d; await env.withSecurityRulesDisabled(async c => { const s = await getDoc(doc(c.firestore(), p)); d = s.exists() ? s.data() : null; }); return d; };
+    const fsAll = async col => { let d; await env.withSecurityRulesDisabled(async c => { d = (await getDocs(collection(c.firestore(), col))).docs.map(x => ({ id: x.id, ...x.data() })); }); return d; };
+    await env.withSecurityRulesDisabled(async c => {
+      const db = c.firestore();
+      await setDoc(doc(db, 'classes/B1'), { name: '정보 게시판', schoolName: 'S중', grade: '1', group: '2', status: 'ON', boardLayout: 'grid', columns: [], desc: '', ex: '', popup: '', createdAt: Timestamp.now() });
+      await setDoc(doc(db, 'classes/B2'), { name: '정보 게시판', schoolName: 'S중', grade: '1', group: '3', status: 'OFF', boardLayout: 'grid', columns: [], createdAt: Timestamp.now() });
+      await setDoc(doc(db, 'posts/P1'), { classTitle: '정보 게시판', boardKey: '정보 게시판__S중__g1__c2', srcLang: 'ko', subKo: '안녕', msgKo: '내용', num: '3', name: '김학생' });
+      await setDoc(doc(db, 'posts/P2'), { classTitle: '정보 게시판', boardKey: '정보 게시판__S중__g1__c3', srcLang: 'ko', subKo: '다른 반', msgKo: '' });
+    });
+    const bctx = await newCtx(A); const bp = await bctx.newPage(); watch(bp);
+    await bp.goto('http://localhost:8098/admin.html#paddlet'); await bp.waitForURL('**/k/boards.html'); await bp.waitForSelector('tr.g');
+    ok('옛 admin.html#paddlet → k/boards.html, 머리글 [도구]', await bp.evaluate(() => document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '도구'));
+    ok('같은 게시판끼리 묶음(반 2곳, 켜짐 1)', (await bp.textContent('tr.g small')).includes('2개 반 · 켜짐 1') && (await bp.$$('tr[data-id]')).length === 2);
+    await bp.click('tr.g [data-act="all"]');
+    ok('모두 켜기', await until(async () => (await fsGet('classes/B2'))?.status === 'ON'));
+    await bp.waitForSelector('tr.g:has-text("켜짐 2")');
+    await bp.uncheck('tr[data-id="B1"] [data-act="onoff"]');
+    ok('하나 끄기', await until(async () => (await fsGet('classes/B1'))?.status === 'OFF') && (await fsGet('classes/B2')).status === 'ON');
+    await bp.click('[data-act="new"]'); await bp.waitForSelector('#ed');
+    await bp.fill('#ed [name="name"]', '새 게시판'); await bp.fill('#ed [name="ex"]', '안내 글');
+    await bp.click('label.k-choice:has(input[value="columns"])'); await bp.fill('#ed [name="columns"]', 'A\nB');
+    await bp.selectOption('#p-school', 'S중'); await bp.selectOption('#p-grade', '1'); await bp.selectOption('#p-class', '2'); await bp.click('[data-act="pend"]');
+    await bp.selectOption('#p-class', '3'); await bp.click('[data-act="pend"]');
+    ok('반 두 곳 담기', (await bp.$$('#chips .k-chip')).length === 2);
+    await bp.click('#save');
+    let made;
+    ok('만들기 → 반마다 문서 + 네 언어 + 칼럼', await until(async () => (made = (await fsAll('classes')).filter(c => c.name === '새 게시판')).length === 2)
+      && made.every(c => c.status === 'ON' && c.boardLayout === 'columns' && c.columnsEn.join() === '[en] A,[en] B' && c.nameZh === '[zh-cn] 새 게시판' && c.exRu === '[ru] 안내 글' && c.schoolName === 'S중' && c.grade === '1')
+      && made.map(c => c.group).sort().join() === '2,3');
+    await bp.waitForSelector('tr.g:has-text("새 게시판")');
+    await bp.click('tr[data-id="B1"] [data-act="edit"] >> nth=-1'); await bp.waitForSelector('#ed');
+    ok('고치기: 지금 반이 골라져 있음', (await bp.inputValue('#p-grade')) === '1' && (await bp.inputValue('#p-class')) === '2');
+    await bp.fill('#ed [name="desc"]', '설명 바꿈'); await bp.click('#save');
+    ok('고치기 저장(반 그대로)', await until(async () => { const b = await fsGet('classes/B1'); return b.desc === '설명 바꿈' && b.descEn === '[en] 설명 바꿈' && b.group === '2' && b.status === 'OFF'; }));
+    await bp.waitForSelector('tr.g');
+    await bp.click('tr.g:has-text("새 게시판") [data-act="copy"]'); await bp.waitForSelector('#ed .note');
+    ok('다른 반에 복사: 내용 채워짐', (await bp.inputValue('#ed [name="name"]')) === '새 게시판' && (await bp.inputValue('#ed [name="columns"]')) === 'A\nB');
+    await bp.click('#ed a[href="#"]'); await bp.waitForSelector('tr.g');
+    await bp.click('tr[data-id="B1"] [data-act="tx"]'); await bp.waitForSelector('.k-dialog .tx');
+    ok('학생 글 번역: 이 반 글만, 빠진 글 골라짐', (await bp.$$('.k-dialog .tx label')).length === 1 && await bp.isChecked('.k-dialog .tx input[value="P1"]'));
+    await bp.click('.k-dialog .k-dialog__actions button:last-child');
+    ok('번역 → 글에 네 언어', await until(async () => { const p = await fsGet('posts/P1'); return p.subEn === '[en] 안녕' && p.msgZh === '[zh-cn] 내용' && p.subKo === '안녕'; }));
+    await bp.click('tr[data-id="B2"] [data-act="del"]'); await bp.click('.k-dialog .k-dialog__actions button:last-child');
+    ok('지우기(글은 남김)', await until(async () => !(await fsGet('classes/B2'))) && !!(await fsGet('posts/P2')));
+    if (SHOT) await bp.screenshot({ path: path.join(SHOT, 'boards.png'), fullPage: true });
+
+    await bp.goto('http://localhost:8098/admin.html#ailab'); await bp.waitForURL('**/k/ailab.html'); await bp.waitForSelector('#aiT_title');
+    ok('옛 admin.html#ailab → k/ailab.html(옛 배정 화면이 kaká 머리글 안에)', await bp.evaluate(() => !!document.querySelector('.k-header') && document.querySelector('[data-ai-tab="assign"]').classList.contains('accent')));
+    await bp.selectOption('#aiT_school', 'S중'); await bp.fill('#aiT_title', '개 고양이');
+    await bp.click('#aiT_go');
+    ok('AI 수업 배정(옛 동작 그대로)', await until(async () => (await fsAll('ai_assignments')).some(a => a.title === '개 고양이' && a.schoolName === 'S중')));
+    await bp.click('[data-ai-tab="pairs"]'); await bp.waitForSelector('[data-ai-tab="pairs"].accent');
+    ok('모둠 탭: 수업 고르기', !!(await bp.$('#aiPane select[data-ai="pickAs"] optgroup[label="개 고양이 · S중"]')));
+    if (SHOT) await bp.screenshot({ path: path.join(SHOT, 'ailab-admin.png'), fullPage: true });
+    await bctx.close();
   }
   ok('화면 오류 없음(전체)', !errors.length, errors.join(' | '));
 } catch (e) { fails++; console.log('❌ 실패: ' + e.message); }

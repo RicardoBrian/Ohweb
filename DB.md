@@ -10,7 +10,7 @@
 
 | 컬렉션 | 쓰는 앱 | 내용 |
 |---|---|---|
-| `schools`, `classes` | ohweb(관리), ohinfo | 학교·반 |
+| `schools`, `classes` | ohweb(관리 `k/manage.html`, 게시판 `k/boards.html`), ohinfo | 학교·반(`classes` = 반마다 정보 게시판 하나) |
 | `students` | ohweb(관리 `k/manage.html`), ohinfo(로그인) | 학생 계정. 로그인은 Firebase Auth `${id}@ohinfo.local` |
 | `student_directory` | ohweb, ohinfo | 공개용 학생 명단(이름만) |
 | `appSettings` | ohweb, ohinfo, ohnotion | 반 × 앱 공개 설정 · `ohnotion_site` = 노션 페이지 숨기기(closedSlugs)·다국어 링크(langs) · `ohnotion_site.kaka` = kaká로 옮긴 노션 수업 페이지 → 차시 ID(note.kakainfo.com 302, `tools/kaka-migrate`) · `ohnotion_follow_{주소}` = 발표 따라가기 · `ohnotion_ink_{주소}` = 발표 필기·스크롤 · `aiGradingWorker` = 맥 AI 채점 워커 연결 표시(lastSeen) |
@@ -19,7 +19,7 @@
 | `score_templates`, `score_assessments`, `score_results`(+하위 `history`), `score_notes` | ohweb `score.html`(입력·공개), ohinfo `score.html`(학생 확인·이의신청), Apps Script `score-drive.gs`(제출물) | 수행평가 점수·항목별 점수·감점사유·제출물 목록(`files`, 파일은 선생님 드라이브). 시험에서 가져온 평가는 `source {type:'exam', examId, asIds}`, 결과에 `fromExam`·`examSync.score`(마지막으로 시험에서 보낸 점수 — 다르면 선생님이 고친 것). 관리자 문항별 채점 [공개]가 자동으로 만들고 갱신(`ohweb/public/exam-score-sync.js`). 학생은 본인 결과 중 공개된 것만 읽는다. `score_notes` = 선생님만 보는 비고 |
 | `student_forms`, `student_form_responses` | ohweb `k/forms.html`, ohinfo `k/forms.html`·`k/form.html` (옛 forms·formlab·formfill 은 여기로 보냄) | 설문·제출 |
 | `exams`, `exam_questions`, `exam_assignments`, `exam_progress`, `exam_answers`, `exam_results` | ohweb `admin.html`(시험 관리), ohinfo `exam.html`, `ohinfo/functions/api/exam.js`, 채점 도구 `tools/exam-grading`(서비스 밖, 선생님 CLI 로그인), ohweb `score.html`(시험에서 가져오기, 읽기만), 맥 AI 채점 워커 `tools/ai-grading` | 시험. AI 채점: `exams.aiRubric`·`aiJob`, `exam_answers.rubric`, `exam_results.aiScore·aiReason·aiFlag…`(제안만). `exam_progress.scoreLinked` = 점수가 시험 점수 확인으로 넘어감(학생 시험 화면은 점수 대신 링크) |
-| `ai_projects`(+하위 `images`, `feedback`), `ai_apps`, `ai_pairs`, `ai_assignments` | ohinfo `ailab*`, `aiapp.html`, ohweb `admin-ailab.js` | AI 실습실 |
+| `ai_projects`(+하위 `images`, `feedback`), `ai_apps`, `ai_pairs`, `ai_assignments` | ohinfo `ailab*`, `aiapp.html`, ohweb `admin-ailab.js`(`k/ailab.html`에서 엶) | AI 실습실 |
 | `seat_rooms`, `seat_plans` | ohweb `seats.html`(자리 배치) | 교실 모양(`cells` 글자열: `s`=자리 `.`=통로, 번호 순서 `order`)·저장한 자리 배치(그때의 교실 모양·`seats [{no, sid, number, name}]`·결석). 관리자만 |
 | `courses`, `course_lessons` | ohweb `k/`(새 선생님 화면: 오늘·과목) | 과목(학년도·학기·학교·학년·듣는 반·단원 `units`)과 차시(과목·단원·순서·문서 `docId`·공개한 반 `openTo`·성취기준). 관리자만. 학생은 ohinfo `/api/lesson`(kakainfo.com/k/)으로 본인 반에 공개된 것만. 구조: `PLATFORM-DESIGN.md` §8 |
 | `docs` | ohweb `k/lesson.html`(편집)·`k/present.html`(발표) | 차시 문서: Editor.js 블록(`blocks`)과 블록별 번역(`tr.{zh,ru,en}.{블록id}`). 관리자만(학생은 `/api/lesson`으로, 발표자 메모 뺀 것만). 표 칸은 `{_a:[...]}`로 감싸 저장. 구조: `PLATFORM-DESIGN.md` §8.5 |
