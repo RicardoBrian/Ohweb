@@ -429,10 +429,12 @@ async function startApp() {
   go(location.hash.slice(1) || defaultView(), true);
   if (cached) renderAll();
   try { await loadWeek(null); } catch (e) { toast(ttError(e)); reportComciFailure(e); applyFallback(); }
-  // 주말이면 다음 주를 먼저 보여준다
+  // 주말이면 다음 주(다가오는 월요일이 든 주)를 먼저 보여준다.
+  // 컴시간은 일요일에 이미 다음 주를 '이번 주'로 주기도 해서, 이번 주 + 1 로 세면 2주 뒤가 나온다 → 날짜로 찾는다.
   if ([0, 6].includes(dow(todayISO()))) {
-    const nx = S.weeks[S.weeks.findIndex((w) => w.r === S.curWeek) + 1];
-    if (nx?.start) { S.week = nx.r; S.date = nx.start; }
+    const mon = mondayOf(addDays(todayISO(), 2));
+    const nx = S.weeks.find((w) => !w.arch && w.start && w.start <= mon && mon < addDays(w.start, 7));
+    if (nx) { S.week = nx.r; S.date = mon; }
   }
   renderAll();
   for (const r of [...S.stale]) loadWeek(r, true).then(renderAll).catch(() => {});
