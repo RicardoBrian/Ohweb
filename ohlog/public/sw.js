@@ -4,7 +4,7 @@
 //   · 그 밖의 것(/api/*, Firebase·구글 로그인, 아이콘 등)은 손대지 않는다(그대로 인터넷).
 // 이 파일 자체는 _headers 에서 보관 금지라 브라우저가 늘 새로 받는다.
 const CACHE = 'classlog-shell-v1';
-const SHELL = ['/', '/app.js', '/firebase-config.js', '/theme.css', '/admin-sky.css', '/ohlog.css'];
+const SHELL = ['/', '/app.js', '/firebase-config.js', '/theme.css', '/admin-sky.css', '/ohlog.css', '/kaka-skin.css'];
 const keyOf = (url) => { const u = new URL(url); return u.pathname === '/index.html' ? '/' : u.pathname; };
 
 async function fetchAll() {

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#dbe3f6" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#1c2142" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f4f4f0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#121413" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="수업일지">
@@ -19,10 +19,13 @@
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js" crossorigin>
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js" crossorigin>
   <title>수업일지 — kakainfo</title>
-  <!-- 아이콘: 달력에 체크(시간표 + 일지). 브라우저·iOS 가 아이콘을 오래 붙잡고 있어 주소에 버전(?v=)을 붙인다 -->
-  <link rel="icon" type="image/svg+xml" href="icon.svg?v=2">
-  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2">
-  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
+  <!-- 아이콘: 초록 네모에 달력 + 체크(kaká 색, 2026-11-29). 브라우저·iOS 가 아이콘을 오래 붙잡고 있어 주소에 버전(?v=)을 붙인다 -->
+  <link rel="icon" type="image/svg+xml" href="icon.svg?v=3">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=3">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=3">
+  <!-- 글꼴(IBM Plex Sans KR)은 화면 그리기를 막지 않게 따로 받는다. 못 받으면 시스템 글꼴 -->
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="theme.css">
   <style>
     /* 기본 부품 — admin.html과 같은 값(하늘 모양은 admin-sky.css·theme.css의 body.ui-sky가 덮는다) */
@@ -256,6 +259,7 @@
   </style>
   <link rel="stylesheet" href="admin-sky.css">
   <link rel="stylesheet" href="ohlog.css">
+  <link rel="stylesheet" href="kaka-skin.css">
 </head>
 <body class="ui-sky">
 
@@ -269,8 +273,7 @@
 <div class="screen" id="screenLogin">
   <div class="auth-card" style="margin-top:12vh">
     <div class="auth-head">
-      <img class="auth-logo" src="logo.png" alt="kakainfo">
-      <div class="auth-word">수업일지</div>
+      <div class="cn-logo" role="img" aria-label="수업일지">수업일지<i></i></div>
       <div class="auth-sub">컴시간 시간표로 반별 수업과 진도를 기록해요</div>
     </div>
     <button class="auth-btn" id="loginBtn">Google 계정으로 로그인</button>
@@ -331,7 +334,7 @@
 <div class="screen" id="screenPending">
   <div class="auth-card" style="margin-top:12vh">
     <div class="auth-head">
-      <img class="auth-logo" src="logo.png" alt="kakainfo">
+      <div class="cn-logo" aria-hidden="true">수업일지<i></i></div>
       <div class="auth-word" id="pendTitle">승인 대기 중</div>
       <div class="auth-sub" id="pendSub"></div>
     </div>
@@ -344,7 +347,7 @@
 <!-- 앱 -->
 <div id="app" class="hidden">
   <nav class="nav">
-    <a class="nav-brand" href="#" data-home><img src="logo.png" alt="kakainfo"><span class="nav-brand-title" id="navTitle">수업일지</span><span class="nav-brand-sub">수업일지</span></a>
+    <a class="nav-brand" href="#" data-home><span class="nav-brand-title" id="navTitle">수업일지</span><span class="nav-brand-sub cn-logo">수업일지<i></i></span></a>
     <div class="side-menu" id="sideMenu"></div>
 </nav>
   <nav class="tabbar" id="tabbar"></nav>
