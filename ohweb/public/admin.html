@@ -3203,11 +3203,15 @@
         }
       }
       const sub = [a.code ? `코드 <b style="letter-spacing:0.08em;">${escHtml(a.code)}</b>` : '코드 없음', a.duration>0 ? Number(a.duration)+'분' : '무제한',
-        Number(a.entryMinutes) > 0 ? `입장 마감 ON 후 ${Number(a.entryMinutes)}분` : '', escHtml(formInfo)].filter(Boolean).join(' · ');
+        Number(a.entryMinutes) > 0 ? `입장 마감 ${lockOf(a) ? '시작' : 'ON'} 후 ${Number(a.entryMinutes)}분` : '', escHtml(formInfo),
+        lockOf(a) ? `<span style="color:${lockLive(a) ? '#ef4444' : 'inherit'};font-weight:${lockLive(a) ? 800 : 400};">${lockLive(a) ? '시험 중 · ' : '시험 시간 '}${escHtml(lockLabel(a))}</span>` : ''].filter(Boolean).join(' · ');
       return `<div class="ag-r">
         <div class="ag-rl"><div class="ag-rn">${escHtml(AG.classLabel(a.grade, a.class))}</div><div class="ag-rs">${sub}</div></div>
         <div class="ag-ra">
           ${forms.length ? `<button class="btn ghost sm" title="반 전체 유형을 바꾸거나 학생마다 유형을 정합니다" onclick="openFormModal(${jsArg(a.id)})">유형</button>` : ''}
+          ${lockLive(a)
+            ? `<button class="btn sm" style="background:#ef4444;color:#fff;" title="지금 시험을 끝냅니다 — 학생들이 다른 화면으로 갈 수 있게 됩니다" onclick="endExamLock(${jsArg(a.id)})">시험 끝내기</button>`
+            : `<button class="icon-action" title="시험 시간 — 이 시간 동안 이 반 학생은 시험 화면만 열립니다" onclick="openLockModal(${jsArg(a.id)})"><svg width="16" height="16"><use href="#ic-timer"/></svg></button>`}
           <label class="as-switch" title="켜면 학생이 입장할 수 있습니다">
             <span class="as-switch-label">${a.status==='ON'?'열림':'닫힘'}</span>
             <span class="toggle"><input type="checkbox" ${a.status==='ON'?'checked':''} onchange="toggleAsStatus(${jsArg(a.id)},this)"><span class="toggle-track"></span></span>
@@ -3233,6 +3237,8 @@
               <span class="ag-pill${on ? ' on' : ''}">${on ? `열림 ${on}/${items.length}` : '모두 닫힘'}</span></div></div>
           <div class="ag-acts">
             ${items.length > 1 ? `<button class="btn ghost sm" onclick="setAssignGroupStatus(${gid}, ${on === items.length ? 'false' : 'true'})">${on === items.length ? '모두 닫기' : '모두 열기'}</button>` : ''}
+            ${items.some(lockLive) ? `<button class="btn sm" style="background:#ef4444;color:#fff;" onclick="endExamLock(${jsArg(items.filter(lockLive).map(a => a.id))})">시험 끝내기</button>`
+              : `<button class="btn ghost sm" title="반 전체에 같은 시험 시간을 겁니다 — 이 시간 동안 학생은 시험 화면만 열립니다" onclick="openLockModal(${jsArg(items.map(a => a.id))})">시험 시간</button>`}
             <button class="btn ghost sm" title="이 시험을 다른 반에 더 배정합니다" onclick="prefillAssign(${jsArg(items[0].examId)}, ${jsArg(items[0].schoolName || '')})">＋ 반</button>
           </div>
         </div>
@@ -3242,6 +3248,80 @@
     const onTotal = shown.filter(a => a.status === 'ON').length;
     el.innerHTML = bar + `<div class="ag-sum">시험 ${new Set(shown.map(a => a.examId)).size}개 · 배정 ${shown.length}개 · 열림 ${onTotal}개</div><div class="ag-list wide">${groups.map(card).join('')}</div>`;
   }
+  // ── 시험 시간(§8.32): lockStart~lockEnd 사이에는 ON 스위치를 안 켜도 열리고,
+  // 대상 학생은 학생 사이트 어느 화면을 열어도 시험 화면으로 간다(제출 뒤에도).
+  const lkMs = v => v instanceof Date ? v.getTime() : tsOf(v);
+  const lockOf = a => { const s = lkMs(a.lockStart), e = lkMs(a.lockEnd); return s && e && e > Date.now() ? { s, e } : null; };
+  const lockLive = a => { const l = lockOf(a); return !!l && l.s <= Date.now(); };
+  const hm = ms => { const d = new Date(ms); return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; };
+  const lockLabel = a => { const l = lockOf(a); if (!l) return ''; const d = new Date(l.s); return `${d.getMonth()+1}/${d.getDate()} ${hm(l.s)}~${hm(l.e)}`; };
+  const idList = ids => String(ids).split(',').filter(Boolean); // jsArg는 문자열만 넘긴다
+  window.openLockModal = (ids) => {
+    ids = idList(ids);
+    const a0 = _assignCache[ids[0]] || {};
+    const now = new Date(), l = lockOf(a0);
+    const s0 = l ? new Date(l.s) : new Date(Math.ceil(now.getTime() / 300000) * 300000);
+    const e0 = l ? new Date(l.e) : new Date(s0.getTime() + 50 * 60000);
+    const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    const labels = ids.map(id => _assignCache[id]).filter(Boolean).map(a => AG.classLabel(a.grade, a.class)).join(', ');
+    const m = document.createElement('div');
+    m.id = 'lockModal';
+    m.style.cssText = 'position:fixed;inset:0;z-index:9000;display:flex;align-items:flex-start;justify-content:center;background:rgba(0,0,0,0.5);padding:20px;overflow-y:auto;';
+    m.innerHTML = `<div class="card" style="max-width:420px;width:100%;margin:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <b>시험 시간</b>
+        <button class="btn ghost sm" onclick="document.getElementById('lockModal').remove()">닫기</button>
+      </div>
+      <div style="font-size:0.8rem;color:var(--sub);margin-bottom:12px;line-height:1.5;">${escHtml(labels)}<br>이 시간 동안 이 반 학생은 로그인하면 시험 화면만 열립니다. 제출한 뒤에도 끝날 때까지 그대로이고, 스위치를 안 켜도 시험이 열립니다.</div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <input class="inp" type="date" id="lk_date" value="${ymd(s0)}" style="flex:1 1 140px;">
+        <input class="inp" type="time" id="lk_s" value="${hm(s0.getTime())}" style="width:110px;">
+        <span>~</span>
+        <input class="inp" type="time" id="lk_e" value="${hm(e0.getTime())}" style="width:110px;">
+      </div>
+      <div style="display:flex;justify-content:space-between;margin-top:14px;">
+        ${l ? `<button class="btn ghost sm" onclick="saveLockModal(${jsArg(ids)}, true)">시간 지우기</button>` : '<span></span>'}
+        <button class="btn accent sm" onclick="saveLockModal(${jsArg(ids)})">저장</button>
+      </div>
+    </div>`;
+    document.body.appendChild(m);
+  };
+  window.saveLockModal = async (ids, clear = false) => {
+    ids = idList(ids);
+    let data;
+    if (clear) data = { lockStart: deleteField(), lockEnd: deleteField() };
+    else {
+      const day = document.getElementById('lk_date').value, s = document.getElementById('lk_s').value, e = document.getElementById('lk_e').value;
+      const start = new Date(`${day}T${s}`), end = new Date(`${day}T${e}`);
+      if (isNaN(start) || isNaN(end)) { toast('날짜와 시각을 넣어 주세요.', 'error'); return; }
+      if (end <= start) { toast('끝 시각이 시작보다 늦어야 합니다.', 'error'); return; }
+      if (end <= new Date()) { toast('끝 시각이 이미 지났습니다.', 'error'); return; }
+      data = { lockStart: start, lockEnd: end };
+    }
+    showLoading(true);
+    try {
+      await Promise.all(ids.map(id => updateDoc(doc(db, 'exam_assignments', id), data)));
+      ids.forEach(id => { const a = _assignCache[id]; if (!a) return;
+        if (clear) { delete a.lockStart; delete a.lockEnd; } else { a.lockStart = data.lockStart; a.lockEnd = data.lockEnd; } });
+      document.getElementById('lockModal')?.remove();
+      toast(clear ? '시험 시간을 지웠습니다.' : `시험 시간 ${hm(data.lockStart.getTime())}~${hm(data.lockEnd.getTime())} 저장`, 'success');
+    } catch (e) { toast('저장 오류: ' + e.message, 'error'); }
+    renderAssignList();
+    showLoading(false);
+  };
+  window.endExamLock = async (ids) => {
+    ids = idList(ids);
+    if (!confirm('지금 시험을 끝낼까요?\n학생들이 다른 화면으로 갈 수 있게 되고, 새로 입장할 수 없습니다.\n(풀던 학생의 제출은 받습니다.)')) return;
+    const data = { lockEnd: new Date(), status: 'OFF' };
+    showLoading(true);
+    try {
+      await Promise.all(ids.map(id => updateDoc(doc(db, 'exam_assignments', id), data)));
+      ids.forEach(id => { if (_assignCache[id]) Object.assign(_assignCache[id], data); });
+      toast('시험을 끝냈습니다. 학생 화면은 1분 안에 풀립니다.', 'success');
+    } catch (e) { toast('저장 오류: ' + e.message, 'error'); }
+    renderAssignList();
+    showLoading(false);
+  };
   window.setAssignGroupStatus = async (gid, open) => {
     const items = _assignList.filter(a => asGroupId(a) === gid && (a.status === 'ON') !== open);
     if (!items.length) return;
