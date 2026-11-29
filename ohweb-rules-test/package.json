@@ -20,6 +20,7 @@
     "test:settle": "firebase emulators:exec --only firestore --project ohsettle-10d43 \"node settle-rules.test.mjs\"",
     "test:kaka-student": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node kaka-student.e2e.mjs\"",
     "test:kaka-python": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node kaka-python.e2e.mjs\"",
+    "test:notion-tools": "node notion-tools.test.mjs",
     "test:kaka-flow": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node kaka-flow.e2e.mjs\"",
     "test:kaka-scratch": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node kaka-scratch.e2e.mjs\"",
     "test:kaka-tools": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node kaka-tools.e2e.mjs\"",

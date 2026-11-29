@@ -120,6 +120,7 @@ export function clean(html) {
       for (const a of [...c.attributes]) c.removeAttribute(a.name);
       if (cls) c.setAttribute('class', cls);
       if (href && /^https?:\/\//.test(href)) { c.setAttribute('href', href); c.setAttribute('target', '_blank'); c.setAttribute('rel', 'noopener'); }
+      else if (href && /^#lesson=[\w-]+$/.test(href)) c.setAttribute('href', href); // 같은 과목의 다른 차시(노션 하위 페이지를 옮긴 것)
       walk(c);
     }
   };
