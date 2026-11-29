@@ -51,7 +51,9 @@ html body.ui-sky *, html body.ui-sky *::before, html body.ui-sky *::after { back
 html body.ui-sky .nav { background: var(--bg); box-shadow: none; border: 0; border-bottom: 1px solid var(--hairline); }
 @media (min-width: 900px) {
   html body.ui-sky .nav { top: 0; left: 0; bottom: 0; border-radius: 0; border: 0; border-right: 1px solid var(--hairline); background: var(--bg); box-shadow: none; padding-top: 20px; }
-  html body.ui-sky .wrap { margin-left: calc(14.75rem + 24px); }
+  /* 내용 폭은 kaká 처럼 72rem(약 1150px)까지 — 넓은 화면에서 끝까지 늘어나지 않게, 사이드바 오른쪽 남은 자리의 가운데 */
+  html body.ui-sky .wrap { --side: calc(14.75rem + 24px); max-width: 72rem; box-sizing: content-box;
+    margin-left: calc(var(--side) + max(0px, (100vw - var(--side) - 72rem - 56px) / 2)); margin-right: 0; padding-right: 28px; }
 }
 html body.ui-sky .tabbar { background: var(--surface); border: 1px solid var(--hairline); box-shadow: var(--shadow-md); border-radius: 14px; }
 html body.ui-sky .side-item { border-radius: 6px; color: var(--text-2); font-weight: 500; }
