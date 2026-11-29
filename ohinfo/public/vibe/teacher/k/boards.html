@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <script src="/vibe/shared/demo.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>정보 게시판 · kaká</title>
+<link rel="icon" href="https://kakainfo.com/kaka/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://kakainfo.com/kaka/kaka.css?v=1128">
+<link rel="stylesheet" href="k.css?v=1128">
+<style>
+  .bar { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: 0 0 var(--space-3); }
+  .bar .k-input { width: auto; min-width: 110px; }
+  .bar #q { width: 200px; }
+  .bar .grow { flex: 1; }
+  .sum { margin: 0 0 var(--space-4); color: var(--ink-2); font: 400 15px/22px var(--font-sans); }
+  .none { color: var(--ink-3); font: 400 15px/22px var(--font-sans); }
+  .k-table { width: auto; min-width: 560px; }
+  .k-table td, .k-table th { white-space: nowrap; }
+  .k-table .g td { padding-top: var(--space-5); background: none; border-bottom: 1px solid var(--line-strong); }
+  .k-table .g b { font: 600 16px/24px var(--font-sans); white-space: normal; }
+  .k-table .g small { margin-left: var(--space-2); color: var(--ink-2); font: 400 13px/18px var(--font-sans); }
+  .k-table tbody tr:hover { background: none; }
+  .k-table tbody tr[data-id]:hover { background: var(--surface-2); }
+  .k-table tr[data-id] td:first-child { padding-left: var(--space-5); cursor: pointer; }
+  .k-table .acts { display: flex; gap: 2px; justify-content: flex-end; }
+  .k-table .off td:not(.acts):not(.c) { color: var(--ink-3); }
+  .c { text-align: center; }
+  .mini { appearance: none; border: 0; background: none; padding: 2px 6px; border-radius: var(--radius-sm); font: 500 13px/18px var(--font-sans); color: var(--accent-ink); cursor: pointer; }
+  .mini:hover { background: var(--surface-2); }
+  .sw { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; vertical-align: middle; }
+  /* 만들기·고치기 */
+  .ed { max-width: 720px; }
+  .ed .k-field { margin: 0 0 var(--space-4); }
+  .ed .k-hint { display: block; }
+  .ed .two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+  .ed .pick { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+  .ed .pick .k-input { width: auto; min-width: 120px; }
+  .ed .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+  .ed .chips .k-chip { gap: 4px; }
+  .ed .chips button { appearance: none; border: 0; background: none; padding: 0; cursor: pointer; color: inherit; display: inline-grid; }
+  .ed .note { margin: 0 0 var(--space-4); padding: 8px 12px; border-radius: var(--radius-md); background: var(--accent-soft); color: var(--accent-ink); font: 500 14px/20px var(--font-sans); }
+  .ed .acts { display: flex; gap: var(--space-2); margin-top: var(--space-5); }
+  /* 글 번역 */
+  .tx { max-height: 50vh; overflow: auto; margin: var(--space-3) 0; }
+  .tx label { display: flex; gap: var(--space-2); align-items: flex-start; padding: 6px 0; border-bottom: 1px solid var(--line); font: 400 14px/20px var(--font-sans); cursor: pointer; }
+  .tx label small { color: var(--ink-2); }
+  .tx input { margin-top: 2px; accent-color: var(--accent); }
+  .k-dialog { max-width: 560px; }
+  @media (max-width: 600px) { .ed .two { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="sk-head" aria-hidden="true"><span class="sk" style="width:92px;height:22px"></span><span class="sk" style="width:96px;height:16px"></span></div>
+<script type="module">
+// 정보 게시판 관리(옛 admin.html 정보 게시판 구역, PLATFORM-DESIGN §8.19). 데이터 그대로:
+// classes{name, schoolName, grade, group('' = 전체), desc, ex(게시판 맨 위 안내), popup(들어올 때 알림),
+//   boardLayout('grid'|'columns'), columns[], name/desc/ex/columns + Zh·Ru·En(저장할 때 번역), status('ON'|'OFF'), createdAt}
+// 학생 글은 posts — boardKey(이름__학교__g학년__c반, ohdlet.html과 같아야 함), 옛 글은 classTitle(이름)만.
+import { $, esc, header, toast, requireAdmin, nv, skel, dialog, db, collection, doc, getDocs, updateDoc, deleteDoc, query, where, serverTimestamp, writeBatch } from './k.js?v=1128';
+import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
+
+await requireAdmin();
+document.body.innerHTML = header('tools') + `<main class="k-page"><div class="k-page__head"><h1 class="t-display">정보 게시판</h1></div><div id="body">${skel(5)}</div></main>`;
+
+const DEF_SCHOOL = '관산중학교';   // 학교가 비어 있는 옛 게시판
+const schoolOf = c => c.schoolName || DEF_SCHOOL;
+const num = v => parseInt(nv(v), 10) || 0;
+const sortSet = vals => [...new Set(vals.map(v => String(v ?? '').trim()).filter(Boolean))].sort((a, b) => num(a) - num(b) || a.localeCompare(b, 'ko'));
+const opts = (vals, all, cur) => (all ? `<option value="">${all}</option>` : '') + vals.map(v => `<option value="${esc(v)}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(v)}</option>`).join('');
+const ib = (act, ic, tip, danger) => `<button class="k-ibtn" data-act="${act}" data-tip="${esc(tip)}" aria-label="${esc(tip)}" ${danger ? 'style="color:var(--danger)"' : ''}>${icon(ic)}</button>`;
+const where_ = c => !c.grade ? '학교 전체' : !c.group ? `${nv(c.grade)}학년 전체` : `${nv(c.grade)}학년 ${nv(c.group)}반`;
+const tsOf = v => v?.toMillis ? v.toMillis() : (v?.seconds ? v.seconds * 1000 : 0);
+const groupKey = c => `${(c.name || '').trim()}|${schoolOf(c)}`;
+const F = Object.assign({ school: '', grade: '', status: '', q: '' }, JSON.parse(localStorage.getItem('boards_f') || '{}'), { q: '' });
+let boards = [], students = null;
+
+async function load() { boards = (await getDocs(collection(db, 'classes'))).docs.map(d => ({ id: d.id, ...d.data() })); }
+async function loadStudents() { if (!students) students = (await getDocs(collection(db, 'students'))).docs.map(d => d.data()); return students; }
+
+// ── 번역(옛 화면과 같은 /api/translate) ──
+async function tr(texts, targetLang, sourceLang = 'ko') {
+  const res = await fetch('/api/translate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texts, targetLang, sourceLang }) });
+  const d = await res.json();
+  if (!res.ok || d.error || !d.translations) throw new Error(d.error || `HTTP ${res.status}`);
+  return d.translations.map(t => t.text);
+}
+// 게시판 이름·설명·안내·칼럼 → 중국어·러시아어·영어(실패한 언어만 빈 값)
+async function translateFields(name, desc, ex, columns) {
+  const out = { nameZh: '', nameRu: '', nameEn: '', descZh: '', descRu: '', descEn: '', exZh: '', exRu: '', exEn: '', columnsZh: [], columnsRu: [], columnsEn: [] };
+  const langs = [['zh-cn', 'Zh'], ['ru', 'Ru'], ['en', 'En']];
+  const got = await Promise.allSettled(langs.map(([code]) => tr([name || '', desc || '', ex || '', ...columns], code)));
+  langs.forEach(([, s], i) => {
+    if (got[i].status !== 'fulfilled') return;
+    const [n, d, e, ...cols] = got[i].value;
+    Object.assign(out, { ['name' + s]: n || '', ['desc' + s]: d || '', ['ex' + s]: e || '', ['columns' + s]: cols.length === columns.length ? cols.map(x => x || '') : [] });
+  });
+  return out;
+}
+
+// ── 목록 ──
+function list() {
+  const all = boards;
+  if (!all.length) { $('#body').innerHTML = `<div class="bar"><span class="grow"></span><button class="k-btn k-btn--primary" data-act="new">${icon('plus')} 새 게시판</button></div><p class="none">아직 게시판이 없습니다.</p>`; return; }
+  const schools = sortSet(all.map(schoolOf)), grades = sortSet(all.map(c => nv(c.grade)));
+  const shown = all.filter(c => (!F.school || schoolOf(c) === F.school) && (!F.grade || nv(c.grade) === F.grade)
+    && (!F.status || (F.status === 'on') === (c.status === 'ON')) && (!F.q || (c.name || '').toLowerCase().includes(F.q.toLowerCase())));
+  const groups = new Map();
+  shown.forEach(c => { const k = groupKey(c); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); });
+  const gs = [...groups].map(([key, items]) => ({ key, items: items.sort((a, b) => num(a.grade) - num(b.grade) || num(a.group) - num(b.group)), live: items.some(c => c.status === 'ON'), last: Math.max(...items.map(c => tsOf(c.createdAt))) }))
+    .sort((x, y) => (y.live - x.live) || (y.last - x.last));
+  const on = shown.filter(c => c.status === 'ON').length;
+  const rows = gs.map(g => {
+    const n = g.items.filter(c => c.status === 'ON').length, f = g.items[0];
+    return `<tr class="g" data-g="${esc(g.key)}"><td colspan="3"><b>${esc(f.name)}</b><small>${esc(schoolOf(f))} · ${g.items.length}개 반 · 켜짐 ${n}</small></td>
+      <td class="acts">${g.items.length > 1 ? `<button class="mini" data-act="all" data-on="${n === g.items.length ? '' : '1'}">${n === g.items.length ? '모두 끄기' : '모두 켜기'}</button>` : ''}${ib('copy', 'copy', '같은 내용으로 다른 반에 더 만들기')}</td></tr>`
+      + g.items.map(c => `<tr data-id="${esc(c.id)}" class="${c.status === 'ON' ? '' : 'off'}"><td data-act="edit">${esc(where_(c))}</td>
+        <td>${c.boardLayout === 'columns' ? `칼럼 ${(c.columns || []).length}개` : '격자'}</td>
+        <td class="c"><input type="checkbox" class="sw" data-act="onoff" ${c.status === 'ON' ? 'checked' : ''} aria-label="학생에게 보이기"></td>
+        <td class="acts">${ib('edit', 'pencil', '고치기')}${ib('tx', 'languages', '학생 글 번역 채우기')}${ib('del', 'trash', '지우기', true)}</td></tr>`).join('');
+  }).join('');
+  $('#body').innerHTML = `<div class="bar">
+      <select class="k-input" id="f-school">${opts(schools, '모든 학교', F.school)}</select>
+      <select class="k-input" id="f-grade">${opts(grades, '모든 학년', F.grade).replace(/>(\d+)</g, '>$1학년<')}</select>
+      <select class="k-input" id="f-status"><option value="">켜짐·꺼짐</option><option value="on" ${F.status === 'on' ? 'selected' : ''}>켜짐만</option><option value="off" ${F.status === 'off' ? 'selected' : ''}>꺼짐만</option></select>
+      <input class="k-input" id="q" placeholder="게시판 이름 찾기" value="${esc(F.q)}">
+      <span class="grow"></span><button class="k-btn k-btn--primary" data-act="new">${icon('plus')} 새 게시판</button></div>
+    <p class="sum">게시판 ${gs.length}개, 반 ${shown.length}곳, 학생에게 보이는 곳 ${on}곳${shown.length !== all.length ? ` (전체 ${all.length}곳 중)` : ''}</p>
+    ${gs.length ? `<table class="k-table"><thead><tr><th>반</th><th>모양</th><th class="c">보이기</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="none">맞는 게시판이 없습니다.</p>'}`;
+}
+
+async function setStatus(items, status) {
+  try {
+    await Promise.all(items.map(c => updateDoc(doc(db, 'classes', c.id), { status })));
+    items.forEach(c => { c.status = status; });
+    if (items.length > 1) toast(`${items.length}개 반 ${status === 'ON' ? '켰습니다' : '껐습니다'}`);
+  } catch (e) { toast('저장하지 못했습니다: ' + e.message); }
+  list();
+}
+
+// ── 만들기·고치기 (#new · #edit=ID · #copy=ID) ──
+let pend = [];
+async function editor(mode, src) {
+  await loadStudents();
+  const c = src || {};
+  const editing = mode === 'edit';
+  pend = [];
+  const schools = sortSet(students.map(s => s.schoolName));
+  const sch0 = editing ? schoolOf(c) : (c.name ? schoolOf(c) : (schools[0] || ''));
+  $('#body').innerHTML = `<form class="ed" id="ed">
+    ${mode === 'copy' ? `<p class="note">「${esc(c.name)}」을 복사합니다 — 반을 담고 저장하세요.</p>` : ''}
+    <label class="k-field"><span class="k-label">게시판 이름</span><input class="k-input" name="name" value="${esc(c.name || '')}" required></label>
+    <label class="k-field"><span class="k-label">설명</span><textarea class="k-textarea" name="desc" rows="2">${esc(c.desc || '')}</textarea></label>
+    <label class="k-field"><span class="k-label">선생님 안내</span><textarea class="k-textarea" name="ex" rows="3">${esc(c.ex || '')}</textarea><span class="k-hint">게시판 맨 위에 늘 보입니다.</span></label>
+    <label class="k-field"><span class="k-label">들어올 때 알림</span><textarea class="k-textarea" name="popup" rows="2">${esc(c.popup || '')}</textarea><span class="k-hint">비우면 알림 창이 뜨지 않습니다.</span></label>
+    <div class="k-field"><span class="k-label">모양</span><div class="two">
+      <label class="k-choice"><input type="radio" name="layout" value="grid" ${c.boardLayout !== 'columns' ? 'checked' : ''}><span class="k-choice__key">${icon('board', 14)}</span>격자 — 글 카드가 차례로</label>
+      <label class="k-choice"><input type="radio" name="layout" value="columns" ${c.boardLayout === 'columns' ? 'checked' : ''}><span class="k-choice__key">${icon('columns', 14)}</span>칼럼 — 칸을 나눠 올리기</label></div></div>
+    <label class="k-field" id="colwrap" ${c.boardLayout === 'columns' ? '' : 'hidden'}><span class="k-label">칼럼 이름</span><textarea class="k-textarea" name="columns" rows="4" placeholder="한 줄에 하나씩">${esc((c.columns || []).join('\n'))}</textarea></label>
+    <div class="k-field"><span class="k-label">${editing ? '반' : '보일 반'}</span>
+      <div class="pick"><select class="k-input" id="p-school">${opts(editing && !schools.includes(sch0) ? [...schools, sch0] : schools, '', sch0)}</select>
+        <select class="k-input" id="p-grade"></select><select class="k-input" id="p-class"></select>
+        ${editing ? '' : `<button type="button" class="k-btn" data-act="pend">${icon('plus')} 담기</button>`}</div>
+      ${editing ? '' : '<div class="chips" id="chips"></div>'}</div>
+    <div class="acts"><button class="k-btn k-btn--primary" id="save">${editing ? '저장' : '만들기'}</button><a class="k-btn k-btn--ghost" href="#">취소</a></div></form>`;
+  const gradeOpts = school => sortSet(students.filter(s => (s.schoolName || '').trim() === school).map(s => nv(s.grade)));
+  const classOpts = (school, grade) => sortSet(students.filter(s => (s.schoolName || '').trim() === school && nv(s.grade) === grade).map(s => nv(s.class)));
+  const fillGrade = keep => {
+    const g = gradeOpts($('#p-school').value);
+    if (keep && keep !== '전체' && !g.includes(keep)) g.push(keep);
+    $('#p-grade').innerHTML = `<option value="">학년 전체</option>` + g.map(v => `<option value="${esc(v)}" ${v === keep ? 'selected' : ''}>${esc(v)}학년</option>`).join('');
+    fillClass();
+  };
+  const fillClass = keep => {
+    const gr = $('#p-grade').value, cs = gr ? classOpts($('#p-school').value, gr) : [];
+    if (keep && !cs.includes(keep)) cs.push(keep);
+    $('#p-class').disabled = !gr;
+    $('#p-class').innerHTML = `<option value="">반 전체</option>` + cs.map(v => `<option value="${esc(v)}" ${v === keep ? 'selected' : ''}>${esc(v)}반</option>`).join('');
+  };
+  fillGrade(editing ? nv(c.grade) : '');
+  if (editing) fillClass(nv(c.group));
+  $('#p-school').onchange = () => fillGrade();
+  $('#p-grade').onchange = () => fillClass();
+  const chips = () => { $('#chips').innerHTML = pend.length ? pend.map((p, i) => `<span class="k-chip">${esc(p.school)} ${esc(where_({ grade: p.grade, group: p.group }))}<button type="button" data-rm="${i}" aria-label="빼기">${icon('x', 14)}</button></span>`).join('') : '<span class="k-hint">학교·학년·반을 고르고 [담기]를 누르세요. 여러 반을 한 번에 만들 수 있습니다.</span>'; };
+  if (!editing) chips();
+  const ed = $('#ed');
+  ed.addEventListener('change', e => { if (e.target.name === 'layout') $('#colwrap').hidden = e.target.value !== 'columns'; });
+  ed.addEventListener('click', e => {
+    const rm = e.target.closest('[data-rm]');
+    if (rm) { pend.splice(+rm.dataset.rm, 1); return chips(); }
+    if (!e.target.closest('[data-act="pend"]')) return;
+    const p = { school: $('#p-school').value, grade: $('#p-grade').value, group: $('#p-class').value };
+    if (!p.school) return toast('학교를 고르세요.');
+    if (pend.some(x => x.school === p.school && x.grade === p.grade && x.group === p.group)) return toast('이미 담은 반입니다.');
+    pend.push(p); chips();
+  });
+  ed.addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = new FormData(ed);
+    const name = f.get('name').trim(), desc = f.get('desc'), ex = f.get('ex'), popup = f.get('popup');
+    const boardLayout = f.get('layout') === 'columns' ? 'columns' : 'grid';
+    const columns = boardLayout === 'columns' ? f.get('columns').split('\n').map(s => s.trim()).filter(Boolean) : [];
+    if (!name) return toast('이름을 쓰세요.');
+    if (boardLayout === 'columns' && !columns.length) return toast('칼럼을 하나 이상 쓰세요.');
+    if (!editing && !pend.length) {   // 담지 않고 저장하면 지금 고른 반 하나
+      if (!$('#p-school').value) return toast('반을 담으세요.');
+      pend.push({ school: $('#p-school').value, grade: $('#p-grade').value, group: $('#p-class').value });
+    }
+    $('#save').disabled = true; $('#save').textContent = '번역하는 중…';
+    try {
+      const t = await translateFields(name, desc, ex, columns);
+      const data = { name, desc, ex, popup, boardLayout, columns, ...t };
+      if (editing) {
+        await updateDoc(doc(db, 'classes', c.id), { ...data, schoolName: $('#p-school').value, grade: $('#p-grade').value, group: $('#p-grade').value ? $('#p-class').value : '' });
+        toast('저장했습니다');
+      } else {
+        const b = writeBatch(db);
+        pend.forEach(p => b.set(doc(collection(db, 'classes')), { ...data, schoolName: p.school, grade: p.grade, group: p.group, status: 'ON', createdAt: serverTimestamp() }));
+        await b.commit();
+        toast(`${pend.length}개 반에 만들었습니다`);
+      }
+      await load(); location.hash = '';
+    } catch (err) { toast('저장하지 못했습니다: ' + err.message); $('#save').disabled = false; $('#save').textContent = editing ? '저장' : '만들기'; }
+  });
+}
+
+// ── 학생 글 번역 채우기(옛 화면의 [번역]) ──
+const boardKey = c => `${c.name || ''}__${c.schoolName || ''}${c.grade ? '__g' + c.grade : ''}${c.group ? '__c' + c.group : ''}`;   // ohdlet.html classBoardKey와 같아야 함
+const SFX = { ko: 'Ko', zh: 'Zh', ru: 'Ru', en: 'En' };
+async function translatePosts(c) {
+  const key = boardKey(c);
+  const posts = (await getDocs(query(collection(db, 'posts'), where('classTitle', '==', c.name)))).docs.map(d => ({ id: d.id, ...d.data() })).filter(p => !p.boardKey || p.boardKey === key);
+  if (!posts.length) return toast('이 게시판에는 학생 글이 없습니다.');
+  const missing = p => ['Ko', 'Zh', 'Ru', 'En'].filter(l => !p['sub' + l] && !p['msg' + l]);
+  const title = p => p['sub' + (SFX[p.srcLang] || 'Ko')] || p.subKo || p['msg' + (SFX[p.srcLang] || 'Ko')] || p.msgKo || '(제목 없음)';
+  const need = posts.filter(p => missing(p).length);
+  const extra = `<div class="tx">${posts.map(p => `<label><input type="checkbox" name="p" value="${esc(p.id)}" ${missing(p).length ? 'checked' : ''}><span>${esc(String(title(p)).slice(0, 60))}<br><small>${esc([p.num, p.name].filter(Boolean).join(' '))} · ${missing(p).length ? '빠진 말: ' + missing(p).map(l => ({ Ko: '한', Zh: '中', Ru: 'Рус', En: 'En' })[l]).join(' ') : '네 언어 있음'}</small></span></label>`).join('')}</div>`;
+  const wrap = dialog({ title: `학생 글 번역 — ${c.name}`, body: `글 ${posts.length}개 중 ${need.length}개에 빠진 언어가 있습니다. 고른 글을 네 언어로 다시 번역합니다.`, ok: '번역', extra });
+  const form = document.querySelector('.k-dialog');
+  const picked = new Set(need.map(p => p.id));
+  form.addEventListener('change', e => { if (e.target.name === 'p') e.target.checked ? picked.add(e.target.value) : picked.delete(e.target.value); });
+  if (!(await wrap)) return;
+  const ids = [...picked];
+  let done = 0;
+  for (const id of ids) {
+    const p = posts.find(x => x.id === id), src = p.srcLang || 'ko', s = SFX[src] || 'Ko';
+    const sub = p['sub' + s] || p.subKo || '', msg = p['msg' + s] || p.msgKo || '';
+    toast(`${done + 1}/${ids.length} 번역하는 중…`);
+    try {
+      const from = src === 'zh' ? 'zh-cn' : src;
+      const targets = [['ko', 'Ko'], ['zh-cn', 'Zh'], ['ru', 'Ru'], ['en', 'En']].filter(([code]) => code !== from);
+      const got = await Promise.all(targets.map(([code]) => tr([sub, msg], code, from)));
+      const up = { ['sub' + s]: sub, ['msg' + s]: msg };
+      targets.forEach(([, l], i) => { up['sub' + l] = got[i][0] || ''; up['msg' + l] = got[i][1] || ''; });
+      await updateDoc(doc(db, 'posts', id), up);
+      done++;
+    } catch (e) { console.error('번역', id, e); }
+  }
+  toast(`${done}개 번역했습니다${done < ids.length ? ` (${ids.length - done}개 실패)` : ''}`);
+}
+
+// ── 이벤트 ──
+$('#body').addEventListener('input', e => { if (e.target.id === 'q') { F.q = e.target.value; const p = e.target.selectionStart; list(); const q = $('#q'); q.focus(); q.setSelectionRange(p, p); } });
+$('#body').addEventListener('change', e => {
+  const k = { 'f-school': 'school', 'f-grade': 'grade', 'f-status': 'status' }[e.target.id];
+  if (k) { F[k] = e.target.value; localStorage.setItem('boards_f', JSON.stringify({ school: F.school, grade: F.grade, status: F.status })); return list(); }
+  if (e.target.dataset.act === 'onoff') { const c = boards.find(x => x.id === e.target.closest('tr').dataset.id); e.target.disabled = true; setStatus([c], e.target.checked ? 'ON' : 'OFF'); }
+});
+$('#body').addEventListener('click', async e => {
+  const a = e.target.closest('[data-act]'); if (!a || a.dataset.act === 'onoff' || a.dataset.act === 'pend') return;
+  const tr_ = a.closest('tr'), c = tr_?.dataset.id && boards.find(x => x.id === tr_.dataset.id);
+  const gItems = tr_?.dataset.g != null ? boards.filter(x => groupKey(x) === tr_.dataset.g) : null;
+  switch (a.dataset.act) {
+    case 'new': location.hash = 'new'; break;
+    case 'edit': location.hash = 'edit=' + c.id; break;
+    case 'copy': location.hash = 'copy=' + gItems[0].id; break;
+    case 'all': setStatus(gItems.filter(x => (x.status === 'ON') !== !!a.dataset.on), a.dataset.on ? 'ON' : 'OFF'); break;
+    case 'tx': translatePosts(c).catch(err => toast('글을 읽지 못했습니다: ' + err.message)); break;
+    case 'del':
+      if (!(await dialog({ title: '게시판 지우기', body: `${esc(c.name)} · ${esc(schoolOf(c))} ${esc(where_(c))} 게시판을 지웁니다. 학생 글은 남습니다.`, ok: '지우기', danger: true }))) return;
+      try { await deleteDoc(doc(db, 'classes', c.id)); boards = boards.filter(x => x !== c); toast('지웠습니다'); list(); } catch (err) { toast('지우지 못했습니다: ' + err.message); }
+  }
+});
+
+async function route() {
+  const h = location.hash.slice(1), [k, id] = h.split('=');
+  const c = id && boards.find(x => x.id === id);
+  if (k === 'new') return editor('new');
+  if ((k === 'edit' || k === 'copy') && c) return editor(k, c);
+  list();
+}
+window.addEventListener('hashchange', () => route().catch(e => toast(e.message)));
+try { await load(); await route(); } catch (e) { $('#body').innerHTML = `<p class="none">불러오지 못했습니다: ${esc(e.message)}</p>`; }
+</script>
+</body>
+</html>
