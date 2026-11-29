@@ -81,6 +81,42 @@ export function scratchStats(json) {
   return { sprites: targets.filter(t => !t.isStage).length, blocks, variables: [...vars.values()], operators: [...ops], loops, ifs, nested };
 }
 
+// ── 앱 인벤터 .aia(zip) 읽기: 화면(.scm)에 놓인 센서와 블록(.bky)에서 쓰는 센서 ──
+// 실행기(kakainfo.com/kaka/aia/run.html)의 센서 목록과 같다.
+export const AIA_SENSORS = new Set(['AccelerometerSensor', 'BarcodeScanner', 'Barometer', 'Clock', 'GyroscopeSensor', 'Hygrometer', 'LightSensor', 'LocationSensor', 'MagneticFieldSensor', 'NearField', 'OrientationSensor', 'Pedometer', 'ProximitySensor', 'Thermometer']);
+// zip 안의 글 파일 중 keep(이름) 이 참인 것만 → { 이름: 글 }. 압축 방식은 0(그대로)·8(deflate)만.
+export async function unzipText(bytes, keep) {
+  const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
+  let e = -1;
+  for (let i = u.length - 22; i >= Math.max(0, u.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error('zip 이 아님');
+  const n = dv.getUint16(e + 10, true), dec = new TextDecoder();
+  let p = dv.getUint32(e + 16, true);
+  const out = {};
+  for (let k = 0; k < n; k++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const method = dv.getUint16(p + 10, true), size = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+    const name = dec.decode(u.subarray(p + 46, p + 46 + nl));
+    p += 46 + nl + xl + cl;
+    if (!keep(name) || (method !== 0 && method !== 8)) continue;
+    const start = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true), raw = u.subarray(start, start + size);
+    out[name] = method === 0 ? dec.decode(raw)
+      : await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+  }
+  return out;
+}
+// .scm·.bky 글 → { placed: [화면에 놓은 센서 종류], used: [블록에서 쓰는 센서 종류] }
+export function aiaSensorUse(files) {
+  const placed = new Set(), used = new Set();
+  const walk = c => { if (!c) return; if (AIA_SENSORS.has(c.$Type)) placed.add(c.$Type); (c.$Components || []).forEach(walk); };
+  for (const [name, text] of Object.entries(files)) {
+    if (name.endsWith('.scm')) { try { walk(JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)).Properties); } catch { /* 깨진 화면 파일 */ } }
+    if (name.endsWith('.bky')) for (const m of text.matchAll(/<mutation\b[^>]*\bcomponent_type="(\w+)"/g)) if (AIA_SENSORS.has(m[1])) used.add(m[1]);
+  }
+  return { placed: [...placed].sort(), used: [...used].sort() };
+}
+export const readAiaUse = async bytes => aiaSensorUse(await unzipText(bytes, n => /\.(scm|bky)$/.test(n)));
+
 const OP_KO = { add: '+', subtract: '−', multiply: '×', divide: '÷', gt: '>', lt: '<', equals: '=', and: '그리고', or: '또는', not: '아니다', join: '결합', random: '난수', mod: '나머지', round: '반올림', mathop: '수학 함수', letter_of: '글자', length: '길이', contains: '포함' };
 const ARRANGE = /Arrangement$/;
 
@@ -138,11 +174,19 @@ export function autoCrit(criterion, rule, data) {
     const s = data?.app;
     if (!s) return r([{ item: '앱', pass: false, note: '제출한 .aia 가 없음' }], null);
     if (rule === 'app-sensor') {
-      const n = (s.sensors || []).length;
-      return r([
-        { item: `센서 ${n}개`, pass: n > 0, note: (s.sensors || []).join(', ') },
-        { item: '블록에서 쓰는지', pass: null, note: '자동으로 못 봄 — 실행해 보고 확인' },
+      const placed = s.sensors || [], n = placed.length;
+      if (!Array.isArray(s.usedSensors)) return r([
+        { item: `센서 ${n}개`, pass: n > 0, note: placed.join(', ') },
+        { item: '블록에서 쓰는지', pass: null, note: n ? '.aia 를 못 읽음 — 실행해 보고 확인' : '' },
       ], levelForCount(levels, n));
+      // .aia 블록까지 읽은 경우: 블록에서 쓰는 센서 수로. 놓기만 하고 안 쓰면 "놓기만" 수준
+      const used = s.usedSensors, idle = placed.filter(t => !used.includes(t));
+      const onlyPlaced = levels.findIndex(l => !countCond(l.desc) && /놓기만|안\s*씀|쓰지\s*않/.test(l.desc || ''));
+      const sug = !used.length && n && onlyPlaced >= 0 ? onlyPlaced : levelForCount(levels, used.length);
+      return r([
+        { item: `블록에서 쓰는 센서 ${used.length}개`, pass: used.length > 0, note: used.join(', ') },
+        ...(idle.length ? [{ item: `놓기만 한 센서 ${idle.length}개`, pass: false, note: idle.join(', ') }] : []),
+      ], sug);
     }
     const kinds = Object.keys(s.types || {}).filter(k => !ARRANGE.test(k));
     return r([{ item: `요소 ${kinds.length}가지`, pass: kinds.length > 0, note: kinds.join(', ') + ' (배치 빼고, 컴포넌트 종류)' }], levelForCount(levels, kinds.length));
