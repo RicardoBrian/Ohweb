@@ -9,6 +9,7 @@ import path from 'node:path';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import { doc, setDoc, getDoc, getDocs, collection, Timestamp } from 'firebase/firestore';
 import { termOf, dayOf, seatLayout, periodNow, obsForSetuk } from '../ohweb/public/k/obs-core.js';
+import { periodTimes, nowSlot, courseFor, hm } from '../ohweb/public/k/now-class.js';
 
 const ADMIN_ROOT = new URL('../ohweb/public', import.meta.url).pathname;
 const KAKA = new URL('../ohinfo/public/kaka', import.meta.url).pathname;
@@ -29,6 +30,16 @@ ok('자리판: 교실 모양·번호 순서(뱀) 그대로, 지금 반에 없는
 ok('관찰 기간: 날짜·반', periodNow([{ id: 'p', start: '2026-11-01', end: '2026-11-30', classKeys: ['K'] }], 'K', Date.UTC(2026, 10, 29)) && !periodNow([{ id: 'p', start: '2026-11-01', end: '2026-11-30', classKeys: ['K'] }], 'X', Date.UTC(2026, 10, 29)));
 ok('세특 근거: 학기·과목', obsForSetuk([{ term: 't', subject: '정보', at: 2 }, { term: 't', at: 1 }, { term: 'x' }, { term: 't', subject: '윤리' }], 't', '정보').map(o => o.at).join() === '1,2');
 
+// 지금 수업(§8.26): 수업 길이(점심 간격은 빼고), 종 5분 전~끝, 쉬는 시간은 없음, 학교(…학교 생략)·학년·반·과목 이름으로 과목
+{
+  const T = ['1(09:10)', '2(10:05)', '3(11:00)', '4(11:55)', '5(13:35)'], L = [{ date: '2026-11-30', period: 4, grade: 1, class: 2, subjectName: '정보' }];
+  const at = (h, m) => Date.UTC(2026, 10, 30, h - 9, m);
+  ok('시간표: 45분 수업(점심 간격 무시), 4교시 11:55~12:40', periodTimes(T)[3].end === 12 * 60 + 40);
+  ok('지금 교시: 종 5분 전·수업 중이면 그 반, 쉬는 시간·다른 날이면 없음', nowSlot(L, T, at(11, 50))?.class === 2 && nowSlot(L, T, at(12, 39))?.period === 4 && !nowSlot(L, T, at(12, 41)) && !nowSlot(L, T, at(11, 30)) && !nowSlot(L, T, at(11, 50) + 86400000));
+  const cs = [{ id: 'a', name: '스포츠', schoolName: 'S중학교', grade: '1', classes: ['2'], year: 2026, semester: 2 }, { id: 'b', name: '정보', schoolName: 'S중학교', grade: '1', classes: ['2반'], year: 2026, semester: 2 }, { id: 'c', name: '정보', schoolName: 'S중학교', grade: '1', classes: ['2'], status: 'archived' }];
+  const m = courseFor(cs, 'S중', nowSlot(L, T, at(12, 0)));
+  ok('과목 잇기: 학교 이름(학교 생략)·학년·반, 여럿이면 과목 이름, 지난 과목 빼기', m?.course.id === 'b' && m.cls === '2반' && !courseFor(cs, '다른중', nowSlot(L, T, at(12, 0))));
+}
 const KEY = 'S중__g1__c2', TERM = termOf(), TODAY = dayOf();
 await env.withSecurityRulesDisabled(async c => {
   const db = c.firestore();
@@ -150,6 +161,20 @@ try {
   await pp.tap('#list');
   ok('폰: 이 반 기록 목록', await pp.locator('#panel').isVisible() && await pp.locator('#panel .ob-list li').count() === 2);
   await pctx.close();
+
+  // ── 시간표로 지금 반(§8.26): 수업일지 계정이 있으면 지금 교시 반으로 연다. 이 교시에 손으로 고른 반은 다시 열어도 그대로 ──
+  await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'classlog_users', adminUid), { status: 'approved', schoolCode: '99', teacherId: 5, schoolName: 'S중학교' }); });
+  const k = new Date(Date.now() + 9 * 3600000), nowMin = k.getUTCHours() * 60 + k.getUTCMinutes(), s0 = Math.max(0, nowMin - 10);
+  const tctx = await newCtx(); let ttCalls = 0;
+  await tctx.route('https://classnote.gwansan.com/api/comci**', route => { ttCalls++; route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ times: [`1(${hm(s0)})`, `2(${hm(s0 + 55)})`], lessons: [{ date: TODAY, period: 1, grade: 1, class: 3, subjectName: '정보' }] }) }); });
+  const tp = await tctx.newPage(); watch(tp);
+  await tp.goto('http://localhost:8098/k/obs.html');
+  await tp.waitForSelector('.k-seat[data-sid]', { timeout: 15000 });
+  ok('시간표: 주소에 반이 없으면 지금 교시 반(1학년 3반)·교시 시각', (await tp.inputValue('#cls')) === 'S중__g1__c3' && (await tp.textContent('#sub')).startsWith(`1교시 ${hm(s0)}~`), await tp.textContent('#sub'));
+  await tp.selectOption('#cls', KEY); await tp.waitForSelector('.k-seat[data-sid="StuA"]');
+  await tp.reload(); await tp.waitForSelector('.k-seat[data-sid]', { timeout: 15000 });
+  ok('이 교시에 손으로 고른 반은 다시 열어도 그대로, 시간표는 이 기기에 둠(한 번만 받음)', (await tp.inputValue('#cls')) === KEY && ttCalls === 1 && !/교시/.test(await tp.textContent('#sub')), `calls ${ttCalls}`);
+  await tctx.close();
 
   let plans; await env.withSecurityRulesDisabled(async c => { plans = (await getDocs(collection(c.firestore(), 'seat_plans'))).docs.map(d => d.data()); });
   ok('자리 배치는 그대로(읽기만)', plans.length === 2 && plans.every(p => !p.updatedAt));

@@ -133,6 +133,12 @@ await fetch('http://127.0.0.1:9099/emulator/v1/projects/ohweb-93062/accounts', {
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 let fails = 0;
 const ok = (label, cond, extra = '') => { if (cond) console.log('✅ ' + label); else { fails++; console.log('❌ ' + label + (extra ? ' — ' + extra : '')); } };
+// kaká(admin.kakainfo.com)만 시간표를 읽을 수 있게 CORS(§8.26) — 다른 주소·수업일지 자체 요청엔 헤더 없음, 오류 코드는 그대로
+{
+  const call = (origin) => comci.onRequestGet({ request: new Request('http://localhost/api/comci?code=abc', { headers: origin ? { origin } : {} }), env: {} });
+  const [a, b, c] = await Promise.all([call('https://admin.kakainfo.com'), call('https://evil.example'), call('')]);
+  ok('시간표 CORS: kaká 주소만 허용, 나머지는 그대로', a.status === 400 && a.headers.get('access-control-allow-origin') === 'https://admin.kakainfo.com' && !b.headers.get('access-control-allow-origin') && !c.headers.get('access-control-allow-origin') && c.status === 400);
+}
 async function open(email, viewport = { width: 1440, height: 1000 }, now = '2026-10-29T10:00:00+09:00') {
   const ctx = await browser.newContext({ viewport, acceptDownloads: true, timezoneId: 'Asia/Seoul' });
   await ctx.addInitScript(() => { window.__obPoll = [200, 200]; window.__regPoll = [300, 300]; }); // 새 학교 등록 확인 간격(앱은 20·15초)

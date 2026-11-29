@@ -284,6 +284,18 @@ try {
   await page.waitForSelector('.kb-colors');
   await page.click('.kb-colors [data-c="kc-blue"]');
   ok('글자색 도구: 고른 글이 파랑으로 저장', !!await until(async () => (await L2())?.blocks?.[1]?.data?.text?.includes('<span class="kc-blue">'), 10000), (await L2())?.blocks?.[1]?.data?.text);
+  // "/" 블록 메뉴(§8.7): 빈 줄에서 "/" → 글자 없이 메뉴, 고른 블록이 그 줄을 바꿈. 글이 있는 줄의 "/" 는 글자
+  {
+    const n0 = (await page.evaluate(() => window.kEditor.save())).blocks.length;
+    await page.evaluate(() => { const e = window.kEditor; e.blocks.insert('paragraph', {}, {}, e.blocks.getBlocksCount(), true); e.caret.setToLastBlock('end'); });
+    await page.keyboard.type('/'); await page.waitForSelector('#editor > .codex-editor > .ce-toolbar .ce-popover--opened', { state: 'attached', timeout: 5000 });
+    const mid = await page.evaluate(async () => { const b = (await window.kEditor.save()).blocks; return { n: b.length, last: b.at(-1), focus: document.activeElement.className }; });
+    await page.keyboard.type('제목'); await page.click('#editor > .codex-editor > .ce-toolbar .ce-popover-item[data-item-name="header"]');
+    await page.keyboard.type('a/b');
+    const after = (await page.evaluate(() => window.kEditor.save())).blocks;
+    ok('"/" 메뉴: 빈 줄에 "/" 가 안 남고, 고른 제목이 그 줄을 바꿈, 글 안의 "/" 는 글자', !JSON.stringify(after).includes('"text":"/"') && after.length === n0 + 1 && after.at(-1).type === 'header' && after.at(-1).data.text === 'a/b' && /search/.test(mid.focus),
+      JSON.stringify({ mid, last: after.slice(-2) }));
+  }
   if (SHOT) for (const [n, sel] of [['color', '#live p:has(.kc-red)'], ['math', '#live .kd-math'], ['code', '#live .kd-code'], ['bm', '#live a.kd-bm']]) await page.locator(sel).first().screenshot({ path: SHOT + '/rich-' + n + '.png' });
   if (SHOT) await page.screenshot({ path: SHOT + '/doc-notion.png', clip: { x: 0, y: 0, width: 1280, height: 560 } });
   ok('화면 오류 없음', errors.length === 0, errors.join(' / '));

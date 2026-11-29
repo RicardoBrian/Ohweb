@@ -16,6 +16,8 @@ export const nv = v => String(v ?? '').replace(/학년|반/g, '').trim();
 export const skel = (n = 4) => `<div class="sk-list" aria-busy="true">${'<div class="sk-item"><span class="sk" style="height:14px;margin-top:4px"></span><div><span class="sk" style="width:55%;height:18px"></span><span class="sk" style="width:35%;height:12px;margin-top:8px"></span></div></div>'.repeat(n)}</div>`;
 export const chip = (cls, text) => `<span class="k-chip ${cls ? 'k-chip--' + cls : ''}">${esc(text)}</span>`;
 import { LOGO_SVG } from 'https://kakainfo.com/kaka/logo.js?v=1128';
+import { COMCI, nowSlot, courseFor } from './now-class.js?v=1';
+export { nowSlot, courseFor, periodTimes, hm } from './now-class.js?v=1';
 
 // 로그인: 선생님 계정이 아니면 로그인 버튼만 보여 주고 멈춘다.
 export function requireAdmin() {
@@ -113,6 +115,32 @@ export async function loadClassLogs() {
     if (!p.exists()) return null;
     const logs = (await getDocs(collection(db, 'classlog_users', uid, 'logs'))).docs.map(d => ({ id: d.id, ...d.data() }));
     return { school: p.data().schoolName || '', logs };
+  } catch { return null; }
+}
+// 지금 수업하는 반(§8.26): 수업일지 계정(classlog_users)의 학교·컴시간 교사 번호로 이번 주 시간표를 받아(2시간 이 기기에 둠)
+// 지금 교시 수업 → kaká 과목·반. 수업일지를 안 쓰거나, 쉬는 시간·수업 없음·못 받으면 null(그때는 화면마다 지금처럼).
+export async function loadNowClass(courses, ms = Date.now()) {
+  try {
+    const uid = auth.currentUser?.uid; if (!uid) return null;
+    const p = await getDoc(doc(db, 'classlog_users', uid));
+    const { schoolCode, teacherId, schoolName } = p.exists() ? p.data() : {};
+    if (!schoolCode || !teacherId) return null;
+    const KEY = 'kaka_tt', id = `${schoolCode}:${teacherId}`, today = new Date(ms + 9 * 3600000).toISOString().slice(0, 10);
+    let tt = null; try { tt = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch {}
+    if (!tt || tt.id !== id || ms - tt.at > 2 * 3600000 || !tt.lessons.some(l => l.date >= today)) {
+      try {
+        const r = await fetch(`${COMCI}?code=${encodeURIComponent(schoolCode)}&teacher=${encodeURIComponent(teacherId)}`, { signal: AbortSignal.timeout(4000) });
+        const d = await r.json();
+        if (r.ok && d.lessons) {
+          tt = { id, at: ms, times: d.times || [], lessons: d.lessons.map(l => ({ date: l.date, period: l.period, grade: l.grade, class: l.class, subjectName: l.subjectName })) };
+          try { localStorage.setItem(KEY, JSON.stringify(tt)); } catch {}
+        }
+      } catch {}
+    }
+    if (!tt || tt.id !== id) return null;
+    const slot = nowSlot(tt.lessons, tt.times, ms);
+    const m = courseFor(courses, schoolName, slot);
+    return m ? { ...slot, ...m } : null;
   } catch { return null; }
 }
 // 그 과목 반의 가장 최근(오늘까지) 일지. 학교·학년·반이 같은 것만.
