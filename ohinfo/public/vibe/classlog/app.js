@@ -9,13 +9,13 @@
 // Firebase SDK(수백 KB)는 첫 화면을 그린 뒤에 받는다 — 앱을 켜면 저장해 둔 시간표가 먼저 보이고(bootFromCache),
 // SDK 는 그동안 index.html 의 modulepreload 로 이미 받는 중이다. SDK 를 쓰는 곳은 sdkReady 뒤에서만 실행된다.
 let auth, db, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged;
-let doc, setDoc, updateDoc, deleteDoc, addDoc, collection, onSnapshot, serverTimestamp, query, orderBy, limit, getDoc, increment;
+let doc, setDoc, updateDoc, deleteDoc, addDoc, collection, onSnapshot, serverTimestamp, query, orderBy, limit, getDoc, increment, runTransaction;
 const GS = '/vibe/shared/fake-firebase/';
 const sdkReady = (async () => {
   const [cfg, A, F] = await Promise.all([import('./firebase-config.js'), import(GS + 'firebase-auth.js'), import(GS + 'firebase-firestore.js')]);
   ({ auth, db } = cfg);
   ({ GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } = A);
-  ({ doc, setDoc, updateDoc, deleteDoc, addDoc, collection, onSnapshot, serverTimestamp, query, orderBy, limit, getDoc, increment } = F);
+  ({ doc, setDoc, updateDoc, deleteDoc, addDoc, collection, onSnapshot, serverTimestamp, query, orderBy, limit, getDoc, increment, runTransaction } = F);
 })();
 
 const ADMIN_EMAIL = 'teacher@example.com';
@@ -719,7 +719,50 @@ function go(view, replace) {
 }
 window.addEventListener('popstate', () => { if (!$('app').classList.contains('hidden')) go(location.hash.slice(1) || defaultView(), true); });
 
-function renderAll() { if ($('app').classList.contains('hidden')) return; buildMenu(); renderView(); }
+function renderAll() { if ($('app').classList.contains('hidden')) return; buildMenu(); renderView(); relocateLogs(); }
+
+// 시간표가 바뀌어 미리 써 둔 일지가 시간표에 없는 칸에 남으면(그 칸이 다른 반 수업이 되면 한 칸에 둘이 겹쳐 화면이 깨졌다)
+// 그 반·과목의 다음 수업(일지 없는 칸)으로 옮긴다. 오늘 이후 일지만, 컴시간에서 새로 받은 주만 믿는다(기기 보관본·저장본·대체 시간표는 안 씀).
+const moving = new Set();
+let relocating = false;
+const freshWeek = (w) => !!w && !w.arch && S.tt.has(w.r) && !S.stale.has(w.r) && !S.ttStale && !S.fallbackFrom;
+const after = (x, l) => x.date > l.date || (x.date === l.date && x.period > l.period);
+async function relocateLogs() {
+  if (relocating || !S.live || !S.weeks.length) return;
+  relocating = true;
+  try {
+    const today = todayISO();
+    for (const l of [...S.logs.values()]) {
+      if (moving.has(l.id) || !l.date || l.date < today || !l.period) continue;
+      const w = weekOf(l.date); if (!freshWeek(w)) continue;
+      const here = S.tt.get(w.r).some((x) => logId(x) === l.id) || [...S.extras.values()].some((x) => logId(x) === l.id);
+      if (here) continue;
+      const next = S.weeks.filter(freshWeek).flatMap((x) => S.tt.get(x.r))
+        .filter((x) => String(x.grade) === String(l.grade) && String(x.cls) === String(l.cls) && x.subject === l.subject && after(x, l) && !S.logs.has(logId(x)))
+        .sort((a, b) => a.date.localeCompare(b.date) || a.period - b.period)[0];
+      if (!next) { // 다음 주를 아직 안 받았으면 받아 보고 다시
+        const nw = S.weeks.find((x) => !x.arch && w.start && x.start > w.start && needWeek(x));
+        if (nw) loadWeek(nw.r).then(renderAll).catch(() => {});
+        continue;
+      }
+      moving.add(l.id);
+      await sdkReady;
+      const from = doc(sub('logs'), l.id), to = doc(sub('logs'), logId(next));
+      try {
+        // 폰·PC 가 함께 열려 있거나 새로고침 도중이어도 한 번만 옮기도록: 서버에서 원래 일지가 아직 있고 갈 칸이 비어 있을 때만
+        const done = await runTransaction(db, async (tx) => {
+          const [a, b] = [await tx.get(from), await tx.get(to)];
+          if (!a.exists() || b.exists()) return false;
+          tx.set(to, { ...a.data(), date: next.date, period: next.period, movedFrom: l.id, updatedAt: serverTimestamp() });
+          tx.delete(from);
+          return true;
+        });
+        if (!done) { moving.delete(l.id); continue; }
+        toast(`시간표가 바뀌어 ${md(l.date)} ${l.period}교시 ${classLabel(l)} 일지를 ${md(next.date)} ${next.period}교시로 옮겼어요`);
+      } catch (e) { moving.delete(l.id); console.warn('일지 옮기기 실패', e); }
+    }
+  } finally { relocating = false; }
+}
 function renderView() {
   ({ today: renderToday, week: renderWeek, class: renderClass, progress: renderProgress, plan: renderPlan, export: renderExport, settings: renderSettings, admin: renderAdmin })[S.view]?.();
 }
