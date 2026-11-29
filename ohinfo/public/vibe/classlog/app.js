@@ -9,13 +9,13 @@
 // Firebase SDK(수백 KB)는 첫 화면을 그린 뒤에 받는다 — 앱을 켜면 저장해 둔 시간표가 먼저 보이고(bootFromCache),
 // SDK 는 그동안 index.html 의 modulepreload 로 이미 받는 중이다. SDK 를 쓰는 곳은 sdkReady 뒤에서만 실행된다.
 let auth, db, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged;
-let doc, setDoc, updateDoc, deleteDoc, addDoc, collection, onSnapshot, serverTimestamp, query, orderBy, limit, getDoc, increment, runTransaction;
+let doc, setDoc, updateDoc, deleteDoc, addDoc, collection, onSnapshot, serverTimestamp, query, orderBy, limit, getDoc, increment, runTransaction, where;
 const GS = '/vibe/shared/fake-firebase/';
 const sdkReady = (async () => {
   const [cfg, A, F] = await Promise.all([import('./firebase-config.js'), import(GS + 'firebase-auth.js'), import(GS + 'firebase-firestore.js')]);
   ({ auth, db } = cfg);
   ({ GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } = A);
-  ({ doc, setDoc, updateDoc, deleteDoc, addDoc, collection, onSnapshot, serverTimestamp, query, orderBy, limit, getDoc, increment, runTransaction } = F);
+  ({ doc, setDoc, updateDoc, deleteDoc, addDoc, collection, onSnapshot, serverTimestamp, query, orderBy, limit, getDoc, increment, runTransaction, where } = F);
 })();
 
 const ADMIN_EMAIL = 'teacher@example.com';
@@ -27,7 +27,7 @@ const KIND = { makeup: '보강', swap: '교환', etc: '기타' };
 
 const S = {
   user: null, profile: null, admin: false,
-  logs: new Map(), plans: new Map(), extras: new Map(), users: [],
+  logs: new Map(), plans: new Map(), extras: new Map(), users: [], kaka: { courses: [], lessons: [] },
   weeks: [], times: [], tt: new Map(), ttLoading: new Map(), ttFail: new Set(), curWeek: null, ttDebug: null,
   view: 'today', date: todayISO(), week: null,
   progressKey: null, planKey: null, adminFilter: 'pending',
@@ -396,7 +396,7 @@ $('setChange').onclick = async () => {
 function stopApp() {
   S.unsub.forEach((u) => u()); S.unsub = [];
   S.live = false;
-  S.logs.clear(); S.plans.clear(); S.extras.clear(); S.tt.clear(); S.ttLoading.clear(); S.ttFail.clear(); S.clsTT.clear(); S.stale.clear(); S.users = []; S.feedback = []; S.usage = null;
+  S.logs.clear(); S.plans.clear(); S.extras.clear(); S.tt.clear(); S.ttLoading.clear(); S.ttFail.clear(); S.clsTT.clear(); S.stale.clear(); S.users = []; S.feedback = []; S.usage = null; S.kaka = { courses: [], lessons: [] };
   S.weeks = []; S.curWeek = null; S.week = null;
 }
 async function startApp() {
@@ -414,6 +414,7 @@ async function startApp() {
     renderAll();
   }, (e) => toast(`${name} 읽기 실패: ${e.code}`));
   S.unsub.push(live('logs', S.logs), live('plans', S.plans), live('extras', S.extras));
+  if (S.admin) watchKaka();
   if (S.admin) {
     checkComciSync();
     S.unsub.push(onSnapshot(collection(db, 'classlog_users'), (snap) => {
@@ -631,7 +632,42 @@ function myClasses() {
 }
 const ord = (l) => l.date + String(l.period).padStart(2, '0');
 const logsOf = (k) => [...S.logs.values()].filter((l) => classKey(l) === k).sort((a, b) => ord(b).localeCompare(ord(a)));
-const planOf = (grade, subject) => S.plans.get(planId(grade, subject));
+// kaká(kakainfo.com 수업 플랫폼) 과목의 차시 = 진도 계획(§8.25). 만든 사람(견본 선생님) 계정만 — 관리자 규칙으로만 읽힌다.
+// 차시 번호는 '단원-차시'(예: 2-1) — ohweb/public/k/k.js orderLessons 와 같은 방식.
+let kakaLessonsUnsub = null;
+function watchKaka() {
+  S.unsub.push(onSnapshot(query(collection(db, 'courses'), where('status', '==', 'active')), (snap) => {
+    S.kaka.courses = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    const ids = S.kaka.courses.filter((c) => c.schoolName === S.profile?.schoolName).map((c) => c.id).slice(0, 30);
+    kakaLessonsUnsub?.(); kakaLessonsUnsub = null;
+    if (!ids.length) { S.kaka.lessons = []; return renderAll(); }
+    kakaLessonsUnsub = onSnapshot(query(collection(db, 'course_lessons'), where('courseId', 'in', ids)), (ls) => {
+      S.kaka.lessons = ls.docs.map((d) => ({ id: d.id, ...d.data() })); renderAll();
+    }, () => {});
+  }, () => {}));
+  S.unsub.push(() => { kakaLessonsUnsub?.(); kakaLessonsUnsub = null; });
+}
+const nvGC = (v) => String(v ?? '').replace(/학년|반/g, '').trim();
+function kakaPlan(grade) {
+  const c = S.kaka.courses.filter((x) => x.schoolName === S.profile?.schoolName && nvGC(x.grade) === String(grade))
+    .sort((a, b) => (b.year - a.year) || (b.semester - a.semester))[0];
+  if (!c) return null;
+  const uIdx = Object.fromEntries((c.units || []).map((u, i) => [u.id, i]));
+  const seen = {};
+  const items = S.kaka.lessons.filter((l) => l.courseId === c.id)
+    .sort((a, b) => ((uIdx[a.unitId] ?? 1e9) - (uIdx[b.unitId] ?? 1e9)) || ((a.order || 0) - (b.order || 0)))
+    .map((l) => {
+      const u = uIdx[l.unitId]; seen[u] = (seen[u] || 0) + 1;
+      return { id: 'k:' + l.id, unit: c.units?.[u]?.name || '', title: `${u == null ? '' : u + 1}-${seen[u]} ${l.name}`, kaka: true, openTo: l.openTo || [] };
+    });
+  return items.length ? { course: c, items } : null;
+}
+// 진도 계획 = kaká 차시(있으면 먼저) + 여기서 만든 계획표. 계획 화면에서 고치는 것은 여기서 만든 계획표뿐(S.plans).
+const planOf = (grade, subject) => {
+  const own = S.plans.get(planId(grade, subject)), k = S.admin ? kakaPlan(grade) : null;
+  if (!k) return own;
+  return { ...(own || {}), kaka: k.course, items: [...k.items, ...(own?.items || [])] };
+};
 
 // 반의 진도 = 계획표에서 기록된 가장 뒤 차시
 function progressOf(k, grade, subject) {
@@ -644,6 +680,12 @@ function progressOf(k, grade, subject) {
   }
   let last = -1;
   plan.items.forEach((it, i) => { if (done.has(it.id)) last = i; });
+  // kaká 차시를 아직 한 번도 일지에 안 골랐으면: kaká 에서 그 반에 마지막으로 연 차시를 '다음'으로 권한다
+  if (last < 0 && plan.kaka) {
+    const cls = k.split('|')[0].split('-')[1];
+    const open = plan.items.findLastIndex((it) => it.kaka && it.openTo.includes(cls));
+    if (open >= 0) return { plan, done, last, next: plan.items[open] };
+  }
   return { plan, done, last, next: plan.items[last + 1] || null };
 }
 
@@ -1039,9 +1081,9 @@ function unitMenuHtml(slot) {
   const prog = progressOf(k, slot.grade, slot.subject);
   let h = '';
   if (plan?.items?.length) {
-    h += '<div class="combo-sec">진도 계획표에서 고르기</div>';
-    let unit = null;
+    let unit = null, src = null;
     for (const it of plan.items) {
+      if (!!it.kaka !== src) { src = !!it.kaka; unit = null; h += `<div class="combo-sec">${src ? `kaká 차시에서 고르기 · ${esc(plan.kaka?.name || '')}` : '진도 계획표에서 고르기'}</div>`; }
       if (it.unit !== unit) { unit = it.unit; h += `<div class="combo-grp">${esc(unit || '단원 없음')}</div>`; }
       const d = prog?.done.get(it.id), isNext = prog?.next?.id === it.id;
       h += `<button type="button" class="combo-opt ${isNext ? 'next' : ''} ${d ? 'done' : ''}" data-plan="${esc(it.id)}" data-text="${esc(it.title)}"><span class="tx">${esc(it.title)}</span><small>${isNext ? '다음 차시' : d ? `✓ ${md(d)}` : ''}</small></button>`;
@@ -1058,7 +1100,7 @@ function unitMenuHtml(slot) {
     h += '<div class="combo-sec">이전에 쓴 진도</div>';
     for (const p of prev) h += `<button type="button" class="combo-opt" data-plan="${esc(p.plan)}" data-text="${esc(p.t)}"><span class="tx">${esc(p.t)}</span><small>${esc(p.from)}</small></button>`;
   }
-  const hasPlan = !!plan?.items?.length;
+  const hasPlan = !!S.plans.get(planId(slot.grade, slot.subject))?.items?.length;
   if (noPlan(slot.subject) && !hasPlan) return h || '<div class="combo-empty">직접 적으면 다음부터 여기에 나타나요.</div>';
   return (h || '<div class="combo-empty">아직 고를 항목이 없어요. 직접 적으면 다음부터 여기에 나타나요.</div>')
     + `<button type="button" class="combo-opt go-plan" data-go-plan="1"><span class="tx">${slot.grade}학년 ${esc(slot.subject)} 진도 계획 ${hasPlan ? '고치기' : '만들기'} →</span></button>`;

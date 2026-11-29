@@ -2,7 +2,7 @@
 //   scratch_projects/{id} { json, assets('a.svg,b.wav'), bytes, blocks, sprites, createdAt }
 //   scratch_assets/{md5.확장자} { bytes, parts, d } + 조각 {id}_1 … { d }
 // 편집기는 다른 사이트(kakainfo.com/scratch/editor.html)라 postMessage 로 주고받는다.
-import { db, doc, getDoc, setDoc, addDoc, collection } from './k.js?v=1128';
+import { db, doc, getDoc, setDoc, addDoc, collection } from './k.js?v=1150';
 import { md5Hex } from 'https://kakainfo.com/kaka/md5.js?v=1128';
 
 export const EDITOR = 'https://kakainfo.com/scratch/editor.html?locale=ko';

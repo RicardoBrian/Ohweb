@@ -1,7 +1,7 @@
 // 발표 중 반 응답 보기(확인 문제) — PLATFORM-DESIGN §8.23.
 // 학생 고정 화면에서 푼 답(work/{학생_차시_블록}, tool 'quiz')을 실시간으로 모아 지금 장의 문제마다 보여 준다.
 // 객관식 = 보기별 막대, 단답형 = 같은 답끼리 묶어 개수, 코드 = 통과 수. 오늘(한국 시간) 답한 것만, 반 하나씩. 이름은 [이름]을 눌러야 보인다.
-import { db, collection, query, where, getDocs, esc, nv } from './k.js?v=1128';
+import { db, collection, query, where, getDocs, esc, nv } from './k.js?v=1150';
 import { onSnapshot } from '/vibe/shared/fake-firebase/firebase-firestore.js';
 import { splitSlides, localized } from 'https://kakainfo.com/kaka/render.js?v=1141';
 

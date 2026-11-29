@@ -57,7 +57,7 @@
 // classes{name, schoolName, grade, group('' = 전체), desc, ex(게시판 맨 위 안내), popup(들어올 때 알림),
 //   boardLayout('grid'|'columns'), columns[], name/desc/ex/columns + Zh·Ru·En(저장할 때 번역), status('ON'|'OFF'), createdAt}
 // 학생 글은 posts — boardKey(이름__학교__g학년__c반, ohdlet.html과 같아야 함), 옛 글은 classTitle(이름)만.
-import { $, esc, header, toast, requireAdmin, nv, skel, dialog, db, collection, doc, getDocs, updateDoc, deleteDoc, query, where, serverTimestamp, writeBatch } from './k.js?v=1128';
+import { $, esc, header, toast, requireAdmin, nv, skel, dialog, db, collection, doc, getDocs, updateDoc, deleteDoc, query, where, serverTimestamp, writeBatch } from './k.js?v=1150';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 
 await requireAdmin();
