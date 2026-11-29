@@ -419,6 +419,42 @@ ok(lastCall('start').res.form === 'A', '입장 뒤 선생님이 유형을 바꿔
   await ctx2.close();
 }
 
+// 7) 시험 시간 잠금(§8.32): 시간 안에는 스위치가 꺼져 있어도 열리고, 다른 학생 화면은 시험 화면으로 간다
+{
+  const minsLater = m => new Date(Date.now() + m * 60000);
+  await env.withSecurityRulesDisabled(async c => {
+    const fdb = c.firestore();
+    await setDoc(doc(fdb, 'exam_assignments/AS8'), { examId: 'EX2', code: '', status: 'OFF', grade: '1', class: '2', schoolName: 'S중', duration: 0, lockStart: minsAgo(5), lockEnd: minsLater(30) });
+    await setDoc(doc(fdb, 'exam_assignments/AS9'), { examId: 'EX1', code: '', status: 'OFF', grade: '2', class: '1', schoolName: 'S중', duration: 0, lockStart: minsAgo(5), lockEnd: minsLater(60) });
+  });
+  await page.evaluate(() => sessionStorage.removeItem('ohinfo_examlock'));
+  await page.goto('http://localhost:8099/home.html');
+  await page.waitForURL(/\/exam\.html/, { timeout: 15000 });
+  ok(lastCall('lock')?.res?.lock?.asId === 'AS8', '시험 시간 중 홈 → 시험 화면으로 이동 (다른 반 배정 AS9는 상관없음)');
+  await page.waitForSelector('#lockBanner:not(.hidden)', { timeout: 15000 });
+  ok(await page.isHidden('#ui-back-btn'), '시험 화면: 시험 시간 안내 보이고 [홈으로] 숨김');
+  await page.waitForFunction(() => /AS8/.test(document.getElementById('examListArea').innerHTML), null, { timeout: 15000 });
+  await page.evaluate(() => enterExamWithCode('AS8', ''));
+  await page.waitForSelector('#step2:not(.hidden)', { timeout: 15000 });
+  ok(lastCall('start').res.ok === true, '스위치가 꺼져 있어도 시험 시간 안이면 입장됨');
+  await page.goto('http://localhost:8099/k/index.html');
+  await page.waitForURL(/\/exam\.html/, { timeout: 15000 });
+  ok(true, 'kaká 수업 화면도 시험 화면으로 되돌아옴');
+  // 선생님이 [시험 끝내기] → 끝 시각이 지나면 다른 화면이 다시 열린다
+  await env.withSecurityRulesDisabled(async c => { await updateDoc(doc(c.firestore(), 'exam_assignments/AS8'), { lockEnd: minsAgo(1), status: 'OFF' }); });
+  await page.evaluate(() => sessionStorage.removeItem('ohinfo_examlock'));
+  await page.goto('http://localhost:8099/home.html');
+  await page.waitForTimeout(2500);
+  ok(!/exam/.test(page.url()) && lastCall('lock')?.res?.lock === null, '시험이 끝나면 시험 화면으로 안 보냄 (' + page.url() + ')');
+  const listAfter = await page.evaluate(async () => {
+    const { auth } = await import('/firebase-config.js');
+    const s = JSON.parse(localStorage.getItem('ohinfo_student'));
+    const r = await fetch('/api/exam', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'start', asId: 'AS8', idToken: await auth.currentUser.getIdToken(), studentDocId: s.id }) });
+    return r.status;
+  });
+  ok(listAfter === 403, `시험이 끝난 뒤에는 입장 막힘 (HTTP ${listAfter})`);
+}
+
 const realErr = errors.filter(e => !/net::ERR_FAILED|Failed to load resource|ERR_BLOCKED|CodeMirror script not ready|Could not reach Cloud Firestore backend|exam api|login:/.test(e));
 ok(realErr.length === 0, '페이지 스크립트 오류 없음' + (realErr.length ? ' — ' + realErr.slice(0, 5).join(' | ') : ''));
 console.log(fails ? `실패 ${fails}건` : '전부 통과');

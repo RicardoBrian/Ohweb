@@ -227,6 +227,10 @@ function makeDb(projectId, token, emulatorHost) {
     queryAll(collectionId) {
       return runQuery({ from: [{ collectionId }] }, collectionId);
     },
+    // where(field > 시각) — 한 필드 범위 조건이라 따로 색인이 필요 없다.
+    queryAfter(collectionId, field, date) {
+      return runQuery({ from: [{ collectionId }], where: { fieldFilter: { field: { fieldPath: field }, op: 'GREATER_THAN', value: { timestampValue: date.toISOString() } } } }, collectionId);
+    },
     // where(field == value) 조건들(AND)
     queryEq(collectionId, conds) {
       const filters = Object.entries(conds).map(([f, v]) => eq(f, v));
@@ -282,7 +286,15 @@ function isTarget(a, student) {
   const schoolOk = !a.schoolName || a.schoolName === (student.schoolName || '');
   return gradeOk && clsOk && schoolOk;
 }
-const isOpen = a => a.status === 'ON';
+// 시험 시간(lockStart~lockEnd): 선생님이 배정에 시간을 걸어 두면 그 사이에는
+// ON 스위치를 안 켜도 열리고, 대상 학생은 다른 화면에 못 가고 시험 화면으로만
+// 간다(action: lock, exam-lock.js). 시간표에 없는 과목도 이걸로 시험을 본다.
+const msOf = v => (v ? Date.parse(v) : NaN);
+function inWindow(a, now = Date.now()) {
+  const s = msOf(a?.lockStart), e = msOf(a?.lockEnd);
+  return !Number.isNaN(s) && !Number.isNaN(e) && now >= s && now < e;
+}
+const isOpen = a => a.status === 'ON' || inWindow(a);
 const normCode = v => String(v ?? '').trim().toUpperCase();
 
 // 결과 문서에 문항 제목을 같이 남긴다 — 나중에 학생이 결과를 다시 볼 때는
@@ -452,6 +464,8 @@ async function actionList(db, studentDocId, student) {
       titles: titlesOf.get(a.examId) || {},
       duration: Number(a.duration) || 0,
       open: isOpen(a),
+      lockStart: Number.isNaN(msOf(a.lockStart)) ? null : msOf(a.lockStart),
+      lockEnd: Number.isNaN(msOf(a.lockEnd)) ? null : msOf(a.lockEnd),
       needsCode: !student.isMaster && !!normCode(a.code),
       progress: p ? {
         status: p.status || '',
@@ -461,6 +475,26 @@ async function actionList(db, studentDocId, student) {
         scoreLinked: p.scoreLinked === true,
       } : null,
     })),
+  });
+}
+
+// ── action: lock ──
+// 지금 이 학생이 시험 시간 안에 있는 배정. 있으면 학생 화면(exam-lock.js)이
+// 시험 화면으로 보낸다 — 제출한 뒤에도 끝나는 시각까지는 그대로 묶어 둔다.
+// 마스터 계정은 묶지 않는다.
+async function actionLock(db, studentDocId, student) {
+  if (student.isMaster) return json({ ok: true, lock: null });
+  const now = Date.now();
+  // 학생 화면마다 1분에 한 번씩 부르니, 끝나는 시각이 아직 안 지난 배정만 읽는다.
+  const live = (await db.queryAfter('exam_assignments', 'lockEnd', new Date(now)))
+    .filter(a => inWindow(a, now) && isTarget(a, student))
+    .sort((x, y) => msOf(y.lockEnd) - msOf(x.lockEnd));
+  if (!live.length) return json({ ok: true, lock: null, serverNow: now });
+  const a = live[0];
+  const exam = isSafeId(a.examId) ? await db.get(`exams/${a.examId}`) : null;
+  return json({
+    ok: true, serverNow: now,
+    lock: { asId: a.id, title: exam?.title || '', titles: examTitles(exam), endAt: msOf(a.lockEnd), startAt: msOf(a.lockStart) },
   });
 }
 
@@ -480,7 +514,10 @@ async function actionStart(db, studentDocId, student, asId, code) {
   // (openedAt)부터 그 시간이 지난 뒤에는 새로 들어오지 못한다. 이미 시작한
   // 학생의 재입장(새로고침 등)은 막지 않는다.
   const entryMin = Number(assignment.entryMinutes) || 0;
-  const openedMs = assignment.openedAt ? Date.parse(assignment.openedAt) : NaN;
+  // 시험 시간으로 열린 배정은 시작 시각부터 센다.
+  const openedMs = assignment.status !== 'ON' && inWindow(assignment)
+    ? msOf(assignment.lockStart)
+    : (assignment.openedAt ? Date.parse(assignment.openedAt) : NaN);
   if (!student.isMaster && firstEntry && entryMin > 0 && !Number.isNaN(openedMs)
       && now.getTime() > openedMs + entryMin * 60000) {
     return json({ error: '입장 시간이 지났습니다. 선생님께 문의해 주세요.' }, 403);
@@ -750,8 +787,8 @@ async function handle(request, env) {
   const { action, idToken, studentDocId, asId, answers, lang, code } = body || {};
   if (!idToken || !studentDocId) return json({ error: '요청 정보가 부족합니다.' }, 400);
   if (!isSafeId(studentDocId)) return json({ error: '요청 정보가 올바르지 않습니다.' }, 400);
-  if (action !== 'list' && !isSafeId(asId)) return json({ error: '요청 정보가 올바르지 않습니다.' }, 400);
-  if (!['list', 'start', 'submit', 'result'].includes(action)) return json({ error: '알 수 없는 요청입니다.' }, 400);
+  if (action !== 'list' && action !== 'lock' && !isSafeId(asId)) return json({ error: '요청 정보가 올바르지 않습니다.' }, 400);
+  if (!['list', 'lock', 'start', 'submit', 'result'].includes(action)) return json({ error: '알 수 없는 요청입니다.' }, 400);
 
   try {
     await verifyStudent(idToken, studentDocId, env);
@@ -767,6 +804,7 @@ async function handle(request, env) {
     if (!student) return json({ error: '학생 정보를 찾을 수 없습니다.' }, 404);
 
     if (action === 'list') return await actionList(db, studentDocId, student);
+    if (action === 'lock') return await actionLock(db, studentDocId, student);
     if (action === 'start') return await actionStart(db, studentDocId, student, asId, code);
     if (action === 'result') return await actionResult(db, studentDocId, asId);
     return await actionSubmit(db, env, studentDocId, student, asId, answers, lang);

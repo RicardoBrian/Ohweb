@@ -1,5 +1,6 @@
 // 학생 수업 화면(k/)이 같이 쓰는 것: 세션, /api/lesson 부르기, 언어, 글자 이스케이프.
 import { loadSession, verifyStudentAuth, authReady, clearSession } from '/session.js';
+import '/exam-lock.js'; // 시험 시간이면 시험 화면으로(§8.32)
 
 export const LOGIN = '/index.html';
 export let session = loadSession();
