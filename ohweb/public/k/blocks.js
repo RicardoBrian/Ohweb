@@ -210,13 +210,26 @@ export class MathInline {
   checkState(sel) { const a = !!(sel?.rangeCount && spanOf(sel.getRangeAt(0), /\bkd-eq\b/)); this.btn?.classList.toggle('ce-inline-tool--active', a); return a; }
 }
 
+// ── "/" 로 블록 메뉴: Editor.js 2.31 은 빈 줄에 "/" 를 글자로 넣고 메뉴를 열어, 고른 블록이 "/" 줄 아래에 새로 생기고 "/" 가 남는다.
+// 빈 글·제목 줄에서는 글자 없이 메뉴만 연다(빈 줄이라 고른 블록이 그 자리를 바꾼다). 글이 있는 줄의 "/" 는 그냥 글자.
+export function slashMenu(holder, editor) {
+  holder.addEventListener('keydown', e => {
+    if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    const t = e.target;
+    if (!t?.isContentEditable || !t.matches('.ce-paragraph, .ce-header') || t.closest('.codex-editor') !== holder.querySelector('.codex-editor')) return; // 안쪽 편집기 줄은 그쪽이
+    if (t.textContent.trim() || t.querySelector('img')) return;
+    e.preventDefault(); e.stopPropagation();
+    editor.toolbar.toggleToolbox(true);
+  }, true);
+}
+
 // ── 안쪽 편집기(접기·2단): 블록 안에 작은 Editor.js 를 하나 더 띄운다 ──
 // 안쪽에는 글·제목·목록·안내 상자·그림·임베드·코드·표만(도구·슬라이드·타이머·메모·접기·2단은 바깥에서만).
 // 키·붙여넣기 이벤트가 바깥 편집기로 새면 Enter 가 바깥 블록을 나누므로 막는다.
 function innerEditor(holder, blocks, onChange) {
   const G = globalThis;
   for (const ev of ['keydown', 'keyup', 'paste', 'input', 'cut', 'copy', 'drop']) holder.addEventListener(ev, e => e.stopPropagation());
-  return new G.EditorJS({
+  const ed = new G.EditorJS({
     holder, data: { blocks: blocks || [] }, minHeight: 24, placeholder: '여기에 씁니다.',
     tools: {
       header: { class: G.Header, inlineToolbar: true, config: { levels: [2, 3], defaultLevel: 3 } },
@@ -229,6 +242,8 @@ function innerEditor(holder, blocks, onChange) {
       ui: { toolbar: { toolbox: { Add: '넣기' } }, popover: { Filter: '찾기', 'Nothing found': '없습니다' } } } },
     onChange,
   });
+  slashMenu(holder, ed);
+  return ed;
 }
 const innerSave = async ed => { try { await ed.isReady; return (await ed.save()).blocks; } catch { return []; } };
 
@@ -282,14 +297,14 @@ export class Columns {
 // 반마다 고르는 도구: 목록 불러오기 → [{ v: 블록에 저장할 값, label, cls: 그 반 것이면 반 }]
 const PICK = {
   board: { field: 'boards', what: '게시판', load: async (c, nv) => {
-    const { db, collection, getDocs } = await import('./k.js?v=1150');
+    const { db, collection, getDocs } = await import('./k.js?v=1151');
     return (await getDocs(collection(db, 'classes'))).docs.map(d => d.data())
       .filter(x => x.status === 'ON' && (x.schoolName || '관산중학교') === (c.schoolName || '관산중학교') && (!x.grade || nv(x.grade) === nv(c.grade)))
       .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko'))
       .map(x => ({ v: { name: x.name || '', school: x.schoolName || '', grade: x.grade || '', group: x.group || '' }, cls: x.group || '', label: (x.name || '') + (x.group ? '' : x.grade ? ' · 학년 전체' : ' · 학교 전체') }));
   } },
   ailab: { field: 'labs', what: 'AI 실험실 수업', load: async (c, nv) => {
-    const { db, collection, getDocs, query, where } = await import('./k.js?v=1150');
+    const { db, collection, getDocs, query, where } = await import('./k.js?v=1151');
     return (await getDocs(query(collection(db, 'ai_assignments'), where('status', '==', 'ON')))).docs.map(d => ({ id: d.id, ...d.data() }))
       .filter(a => (!a.schoolName || a.schoolName === c.schoolName) && (!a.grade || nv(a.grade) === nv(c.grade)))
       .sort((a, b) => (a.title || a.id).localeCompare(b.title || b.id, 'ko'))

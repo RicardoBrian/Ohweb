@@ -10,10 +10,15 @@
 // 등록 안 된 학교는 424 + diag.unregistered → 앱이 POST /api/comci-sync {code,name} 으로 등록(그 학교만 1~3분 안에 받음).
 import { listSchools, readSchool, autoKick } from '../../lib/github.js';
 
-const json = (body, status = 200) =>
+// kaká(admin.kakainfo.com)가 '지금 수업하는 반'을 고르려고 읽는다(PLATFORM-DESIGN §8.26). 읽기(GET)만, 그 주소만 허용.
+const CORS_OK = new Set(['https://admin.kakainfo.com']);
+const jsonRes = (body, status = 200, origin = '') =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+    headers: {
+      'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store',
+      ...(CORS_OK.has(origin) ? { 'access-control-allow-origin': origin, vary: 'Origin' } : {}),
+    },
   });
 const norm = (s) => String(s || '').replace(/\s+/g, '').toLowerCase();
 
@@ -112,6 +117,8 @@ function addDays(iso, n) {
 
 export async function onRequestGet({ request, env, waitUntil }) {
   const url = new URL(request.url);
+  const origin = request.headers.get('origin') || '';
+  const json = (body, status) => jsonRes(body, status, origin);
   if (url.searchParams.get('diag')) {
     // 저장소(GitHub)·컴시간 서버가 응답하는지
     const t = Date.now();

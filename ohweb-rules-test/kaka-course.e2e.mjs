@@ -70,10 +70,15 @@ await ctx.route('**/*', route => {
     if (!body.partial) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ incomplete: true, partial: { kids: { a: [] } }, done: 1 }) });
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ title: '노션', blocks: [{ type: 'header', data: { text: '폭탄 돌리기', level: 1 } }, { type: 'paragraph', data: { text: '시작을 누르면' } }, { type: 'toggle', data: { text: '더 해 보기', blocks: [{ type: 'paragraph', data: { text: '안쪽 글' } }] } }], skipped: {} }) });
   }
+  if (u.startsWith('https://classnote.gwansan.com/api/comci?')) { // 수업일지 시간표: 지금(10분 전 시작) 1교시 = 1학년 1반 정보(§8.26)
+    const k = new Date(Date.now() + 9 * 3600000), s0 = Math.max(0, k.getUTCHours() * 60 + k.getUTCMinutes() - 10), hm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    ttQs.push(new URL(u).search);
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ times: [`1(${hm(s0)})`], lessons: [{ date: k.toISOString().slice(0, 10), period: 1, grade: 1, class: 1, subjectName: '정보' }] }) });
+  }
   if (u.startsWith('http://localhost:') || u.startsWith('http://127.0.0.1')) return route.continue();
   return route.abort();
 });
-const noteCalls = [];
+const noteCalls = [], ttQs = [];
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));
@@ -141,7 +146,7 @@ try {
   const myUid = await page.evaluate(async () => (await import('/firebase-config.js')).auth.currentUser?.uid);
   await env.withSecurityRulesDisabled(async c => {
     const db = c.firestore();
-    await setDoc(doc(db, 'classlog_users/' + myUid), { email: ADMIN_EMAIL, status: 'approved', schoolName: 'S중', teacherId: 1 });
+    await setDoc(doc(db, 'classlog_users/' + myUid), { email: ADMIN_EMAIL, status: 'approved', schoolName: 'S중', schoolCode: '99', teacherId: 7 });
     await setDoc(doc(db, `classlog_users/${myUid}/logs/2020-03-02_1_1-1`), { date: '2020-03-02', period: 1, grade: 1, cls: 1, subject: '정보', status: 'normal', unit: '1-1 반복문', content: '' });
     await setDoc(doc(db, `classlog_users/${myUid}/logs/2099-03-02_1_1-1`), { date: '2099-03-02', period: 1, grade: 1, cls: 1, subject: '정보', status: 'normal', unit: '미래 일지', content: '' });
   });
@@ -156,8 +161,11 @@ try {
   await page.waitForSelector('text=다음: 1-1 반복문');
   ok('오늘: 1반 다음 = 1-1(순서 바꾼 뒤 안 연 첫 차시)', true);
   await page.waitForSelector('[data-log]');
-  const logLines = await page.locator('[data-log]').allTextContents();
+  const logLines = await page.locator('.k-columns [data-log]').allTextContents();
   ok('오늘: 수업일지의 그 반 마지막 일지(오늘까지)가 반 줄에 보임', logLines.length === 1 && logLines[0] === '일지 3/2 · 1-1 반복문', JSON.stringify(logLines));
+  const nowTxt = await page.textContent('#now');
+  ok('오늘: 맨 위 "지금 수업" — 시간표(내 학교·교사 번호)의 지금 교시 반·다음 차시·일지·관찰 링크', /지금 수업 · 1교시/.test(nowTxt) && nowTxt.includes('1학년 정보') && nowTxt.includes('다음: 1-1 반복문') && nowTxt.includes('일지 3/2')
+    && await page.locator('#now a[href^="obs.html?class=S%EC%A4%91__g1__c1"]').count() === 1 && ttQs[0] === '?code=99&teacher=7', nowTxt + ' ' + ttQs.join());
   if (SHOT) await page.screenshot({ path: SHOT + '/k-today.png' });
   await page.click('[data-cls="1"]');
   await page.waitForSelector('text=다음: 1-3 조건 고르기');
