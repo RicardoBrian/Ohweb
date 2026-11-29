@@ -73,6 +73,7 @@ const check = async (label, url, ready) => {
   const t = Date.now();
   await page.goto(url);
   const ok = await page.waitForFunction(ready, null, { timeout: 20000 }).then(() => true, () => false);
+  if (process.env.SHOT) await page.screenshot({ path: path.join(process.env.SHOT, label.replace(/[^가-힣A-Za-z0-9]+/g, "-") + ".png") }).catch(() => {});   // SHOT=폴더 → 화면마다 찍기
   const bad = !ok || errors.length;
   if (bad) fails++;
   console.log(`${bad ? '❌' : '✅'} ${label} (${Date.now() - t}ms)${!ok ? ' — 화면이 안 뜸' : ''}${errors.length ? ' — ' + errors.join(' | ').slice(0, 300) : ''}`);
