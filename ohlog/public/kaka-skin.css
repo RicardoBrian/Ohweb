@@ -1,0 +1,130 @@
+/* 수업일지 kaká 모양(2026-11-29) — 맨 마지막에 불러와 theme.css·admin-sky.css·ohlog.css 의 하늘·유리 모양을 덮는다.
+   마크업·JS 는 그대로, 색·글꼴·상자만 바꾼다. 원본 규칙: kakainfo.com/kaka/kaka.css, PLATFORM-DESIGN.md §7.2
+   - 초록 기운 회색 바탕, 초록(행동·완료) / 겨자(봐야 함) / 벽돌(오류). 파란색 없음.
+   - 유리(블러)·그림자·그라데이션 없음. 내용 판은 상자 없이 줄과 여백으로(대화창·떠 있는 메뉴만 판).
+   - 학년·과목 색(--gh·--sh)은 남기되 채도를 낮춘다. */
+
+html body.ui-sky {
+  --font: "IBM Plex Sans KR", "IBM Plex Sans", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --bg: #f4f4f0; --bg-elevated: #fbfbf8;
+  --surface: #fbfbf8; --surface-2: #ebebe5;
+  --glass: #fbfbf8; --glass-strong: #fbfbf8; --glass-nav: #f4f4f0; --nav-glass: #f4f4f0;
+  --blur: none; --nav-blur: none;
+  --text: #1c1e1d; --text-2: #565a57; --text-3: #646865; --sub: #565a57;
+  --accent: #2f6a4f; --accent-hover: #255a42; --accent-press: #255a42;
+  --accent-light: #e2ede6; --accent-text: #ffffff; --accent-grad: #2f6a4f; --accent-ink: #24563f;
+  --sky-cta: #2f6a4f; --sky-cta-text: #ffffff;
+  --success: #2f6a4f; --success-light: #e2ede6;
+  --warn: #7c5a0c; --warn-light: #f5ecd3;
+  --danger: #a13d2a; --danger-light: #f7e3de;
+  --border: #d9d9d0; --border-card: #d9d9d0; --hairline: #d9d9d0; --line-strong: #868a83;
+  --highlight: none; --shadow-sm: none; --shadow: none;
+  --shadow-md: 0 1px 2px rgba(20,24,22,0.06), 0 8px 24px rgba(20,24,22,0.12); --shadow-lg: var(--shadow-md);
+  --radius: 10px; --radius-sm: 6px; --radius-lg: 10px;
+  --fill: #ebebe5; --fill-strong: #e2e2da; --sky-chip: #ebebe5; --sky-chip-line: transparent;
+  --card-bg: transparent; --card-solid: #fbfbf8; --card-line: #d9d9d0;
+  --tint-s: 22%; --tint-l: 52%; --dot-s: 20%; --dot-l: 50%;
+  background: var(--bg); font-family: var(--font); letter-spacing: 0;
+}
+html body.ui-sky.dark {
+  --bg: #121413; --bg-elevated: #1a1c1b;
+  --surface: #1a1c1b; --surface-2: #232625;
+  --glass: #1a1c1b; --glass-strong: #1a1c1b; --glass-nav: #121413; --nav-glass: #121413;
+  --text: #e9eae5; --text-2: #a9ada8; --text-3: #8d918c; --sub: #a9ada8;
+  --accent: #6fb08d; --accent-hover: #86c3a2; --accent-press: #86c3a2;
+  --accent-light: #1d2d25; --accent-text: #0f1a14; --accent-grad: #6fb08d; --accent-ink: #8fcaa9;
+  --sky-cta: #6fb08d; --sky-cta-text: #0f1a14;
+  --success: #6fb08d; --success-light: #1d2d25;
+  --warn: #e0b44a; --warn-light: #2e2614;
+  --danger: #e58a76; --danger-light: #33201b;
+  --border: #2e3230; --border-card: #2e3230; --hairline: #2e3230; --line-strong: #6a6f6b;
+  --shadow-md: 0 8px 24px rgba(0,0,0,0.55); --shadow-lg: var(--shadow-md);
+  --fill: #232625; --fill-strong: #2b2f2d; --sky-chip: #232625;
+  --card-bg: transparent; --card-solid: #1a1c1b; --card-line: #2e3230;
+  --tint-s: 24%; --tint-l: 66%; --dot-s: 24%; --dot-l: 66%;
+}
+
+/* 유리·그림자 끄기 */
+html body.ui-sky *, html body.ui-sky *::before, html body.ui-sky *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+
+/* 머리글·사이드바·하단 탭: 바탕색 그대로, 줄 하나로만 나눈다 */
+html body.ui-sky .nav { background: var(--bg); box-shadow: none; border: 0; border-bottom: 1px solid var(--hairline); }
+@media (min-width: 900px) {
+  html body.ui-sky .nav { top: 0; left: 0; bottom: 0; border-radius: 0; border: 0; border-right: 1px solid var(--hairline); background: var(--bg); box-shadow: none; padding-top: 20px; }
+  html body.ui-sky .wrap { margin-left: calc(14.75rem + 24px); }
+}
+html body.ui-sky .tabbar { background: var(--surface); border: 1px solid var(--hairline); box-shadow: var(--shadow-md); border-radius: 14px; }
+html body.ui-sky .side-item { border-radius: 6px; color: var(--text-2); font-weight: 500; }
+html body.ui-sky .side-item:hover { background: var(--fill); color: var(--text); }
+html body.ui-sky .side-item.on { background: var(--accent-light); color: var(--accent-ink); font-weight: 600; }
+html body.ui-sky .side-item.on svg { color: var(--accent); }
+html body.ui-sky .side-head { letter-spacing: 0; font-weight: 500; }
+
+/* 로고: 수업일지_ (밑줄 커서가 깜빡임, 움직임 줄이기면 멈춤) */
+.cn-logo { display: inline-flex; align-items: flex-end; font-family: var(--font); font-weight: 700; letter-spacing: -0.01em; color: var(--text); line-height: 1; white-space: nowrap; }
+.cn-logo i { display: inline-block; width: 0.6em; height: 0.13em; margin-left: 0.06em; margin-bottom: 0.02em; background: var(--accent); animation: cn-blink 1.06s steps(1) infinite; }
+@keyframes cn-blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .cn-logo i { animation: none; } }
+html body.ui-sky .nav-brand .cn-logo { font-size: 1.25rem; }
+.auth-head .cn-logo { font-size: 2rem; margin-bottom: 6px; }
+
+/* 내용 판(.card): 상자 없이 — 위 줄과 여백으로 구역을 나눈다 */
+html body.ui-sky .card { background: transparent; border: 0; border-top: 1px solid var(--hairline); border-radius: 0; box-shadow: none; padding-left: 0; padding-right: 0; }
+html body.ui-sky .card h2 { font-size: 1.06rem; font-weight: 600; letter-spacing: 0; }
+html body.ui-sky .card h2 .icon { width: auto; height: auto; background: none; border-radius: 0; color: var(--accent); }
+html body.ui-sky .inset { background: var(--fill); border: 0; box-shadow: none; border-radius: 6px; }
+
+/* 큰 제목: 굵기 600, 크기 kaká(28px) */
+html body.ui-sky .section-header h1 { font-size: 1.75rem; font-weight: 600; letter-spacing: -0.01em; }
+html body.ui-sky .section-header p { color: var(--text-2); }
+
+/* 대화창·떠 있는 메뉴: 판(바탕 + 얇은 줄 + 그림자 하나) */
+html body.ui-sky :is(.modal-box, .auth-card, .app-modal-card, .combo-menu) { background: var(--surface); border: 1px solid var(--hairline); box-shadow: var(--shadow-md); border-radius: 10px; }
+html body.ui-sky .modal-overlay { background: rgba(20,24,22,0.32); }
+html body.ui-sky .toast { background: var(--text); color: var(--bg); box-shadow: var(--shadow-md); border-radius: 6px; }
+
+/* 버튼: 주 버튼 초록 채움, 나머지 옅은 회색 채움 + 진한 글자. 캡슐 대신 6px 모서리 */
+html body.ui-sky .btn { background: var(--fill); color: var(--text); border-radius: 6px; font-weight: 500; }
+html body.ui-sky .btn:hover { background: var(--fill-strong); }
+html body.ui-sky .btn.ghost { background: transparent; color: var(--text-2); }
+html body.ui-sky .btn.ghost:hover { background: var(--fill); color: var(--text); }
+html body.ui-sky .btn.danger { background: var(--danger-light); color: var(--danger); }
+html body.ui-sky :is(.btn.accent, .auth-btn) { background: var(--accent); color: var(--accent-text); border-radius: 6px; font-weight: 600; }
+html body.ui-sky :is(.btn.accent, .auth-btn):hover { background: var(--accent-hover); }
+html body.ui-sky .icon-btn { border-radius: 6px; }
+html body.ui-sky .seg { border-radius: 6px; }
+html body.ui-sky .seg button { border-radius: 5px; font-weight: 500; }
+html body.ui-sky .seg button.on { box-shadow: 0 1px 2px rgba(20,24,22,0.12); color: var(--text); }
+html body.ui-sky :is(.inp, .modal-inp) { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
+html body.ui-sky :is(.inp, .modal-inp):focus { background: var(--surface); box-shadow: 0 0 0 3px var(--accent-light); border-color: var(--accent); outline: 0; }
+html body.ui-sky :focus-visible { outline-color: var(--accent); }
+html body.ui-sky .ios-switch input:checked + span { background: var(--accent); }
+
+/* 배지: 0 채운 점 없이 옅은 바탕 + 진한 글자 */
+html body.ui-sky .badge { border-radius: 4px; font-weight: 500; }
+html body.ui-sky .badge.ok { background: var(--accent-light); color: var(--accent-ink); }
+html body.ui-sky .badge.warn { background: var(--warn-light); color: var(--warn); }
+html body.ui-sky .badge.on { background: var(--accent-light); color: var(--accent-ink); }
+
+/* 목록 줄 */
+html body.ui-sky :is(.pick-item, .mini-item, .user-row, .tl-item) { border-radius: 6px; }
+html body.ui-sky .suggest { border-radius: 4px; }
+html body.ui-sky .combo-opt.next { background: var(--accent-light); }
+html body.ui-sky .spinner { border-top-color: var(--accent); }
+
+/* 시간표: 칸 모서리 작게. 오늘 열은 옅은 초록, 컴시간 변경 = 겨자 테두리, 직접 추가 = 초록 테두리 */
+html body.ui-sky .slot { border-radius: 6px; }
+html body.ui-sky .week-grid td.tdy { background: color-mix(in srgb, var(--accent) 7%, transparent); border-radius: 8px; }
+html body.ui-sky .week-grid th.today { color: var(--accent-ink); font-weight: 600; }
+html body.ui-sky :is(.slot.chg, .legend i.chg) { box-shadow: inset 0 0 0 1.5px var(--warn); }
+html body.ui-sky :is(.slot.extra, .legend i.extra) { box-shadow: inset 0 0 0 1.5px var(--accent); }
+html body.ui-sky .slot.mine { box-shadow: inset 0 0 0 2px var(--accent); }
+html body.ui-sky .fallback-note { background: var(--warn-light); border-radius: 6px; }
+html body.ui-sky .row-open:focus-visible { outline-color: var(--accent); }
+html body.ui-sky .week-grid th { font-weight: 500; color: var(--text-2); }
+html body.ui-sky.dark .week-grid td.tdy { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+
+/* 로그인·승인 대기: 로고 아래 여백, 버튼 모서리 6px */
+html body.ui-sky .auth-card .auth-btn { border-radius: 6px; }
+html body.ui-sky .auth-head .cn-logo { margin-bottom: 14px; }
+html body.ui-sky .auth-head .cn-logo + .auth-word { font-size: 1.15rem; font-weight: 600; }

@@ -32,3 +32,8 @@
 ## 수업일지(ohlog) — kaká 와 잇기(관리자 계정만)
 - 관리자(`ADMIN_EMAIL`) 계정이면 kaká 과목(`courses`·`course_lessons`, 규칙 `isAdmin()`)을 실시간으로 읽어 진도 계획 앞에 붙인다(`app.js` `watchKaka`·`kakaPlan`·`planOf`). 다른 선생님은 읽지 않는다. 자세한 것: `PLATFORM-DESIGN.md` §8.25.
 - 미리 쓴 일지의 칸이 시간표 변경으로 없어지면 같은 반·과목의 다음 빈 수업으로 옮긴다(`relocateLogs`, 트랜잭션 — 폰·PC 동시에 열려 있어도 한 번만). 지난 날짜·저장본·대체 시간표 주는 안 옮긴다.
+
+## 수업일지(ohlog) — 모양(kaká, 2026-11-29)
+- 로고 `수업일지_`(초록 밑줄 커서가 깜빡임, `.cn-logo`), 파비콘·앱 아이콘은 초록 네모에 달력 + 체크(`icon.svg`, PNG 는 홈 화면용으로 꽉 찬 네모). `logo.png`(kakainfo 로고)는 이제 안 쓴다.
+- 색·글꼴·상자는 `kaka-skin.css` 하나가 맨 마지막에 덮는다(theme.css·admin-sky.css·ohlog.css 는 그대로). 마크업·JS 는 안 바꿨다. 새 색을 넣을 때 파란색 대신 `--accent`(초록)·`--warn`(겨자)·`--danger`(벽돌)를 쓴다.
+- 글꼴 IBM Plex Sans KR 은 화면 그리기를 막지 않게 `media="print" onload` 로 받는다(못 받으면 시스템 글꼴).
