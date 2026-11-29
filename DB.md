@@ -11,7 +11,7 @@
 | 컬렉션 | 쓰는 앱 | 내용 |
 |---|---|---|
 | `schools`, `classes` | ohweb(관리), ohinfo | 학교·반 |
-| `students` | ohweb(관리), ohinfo(로그인) | 학생 계정. 로그인은 Firebase Auth `${id}@ohinfo.local` |
+| `students` | ohweb(관리 `k/manage.html`), ohinfo(로그인) | 학생 계정. 로그인은 Firebase Auth `${id}@ohinfo.local` |
 | `student_directory` | ohweb, ohinfo | 공개용 학생 명단(이름만) |
 | `appSettings` | ohweb, ohinfo, ohnotion | 반 × 앱 공개 설정 · `ohnotion_site` = 노션 페이지 숨기기(closedSlugs)·다국어 링크(langs) · `ohnotion_site.kaka` = kaká로 옮긴 노션 수업 페이지 → 차시 ID(note.kakainfo.com 302, `tools/kaka-migrate`) · `ohnotion_follow_{주소}` = 발표 따라가기 · `ohnotion_ink_{주소}` = 발표 필기·스크롤 · `aiGradingWorker` = 맥 AI 채점 워커 연결 표시(lastSeen) |
 | `posts` | ohinfo `ohdlet.html`(게시판), ohweb | 게시판 글 |
