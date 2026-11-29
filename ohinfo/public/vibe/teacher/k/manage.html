@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <script src="/vibe/shared/demo.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>관리 · kaká</title>
+<link rel="icon" href="https://kakainfo.com/kaka/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://kakainfo.com/kaka/kaka.css?v=1128">
+<link rel="stylesheet" href="k.css?v=1128">
+<style>
+  .tabs { max-width: 960px; margin: 0 0 var(--space-5); }
+  .bar { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: 0 0 var(--space-3); }
+  .bar .k-input { width: auto; min-width: 110px; }
+  .bar #q { width: 180px; }
+  .sum { margin: 0 0 var(--space-3); color: var(--ink-2); font: 400 15px/22px var(--font-sans); }
+  .k-table { width: auto; min-width: 480px; }
+  .k-table td, .k-table th { white-space: nowrap; }
+  .k-table tbody tr[data-id] { cursor: pointer; }
+  .k-table .acts { display: flex; gap: 2px; justify-content: flex-end; }
+  .k-table .k-chip { margin-right: 4px; }
+  .csv { margin: 0 0 var(--space-5); max-width: 640px; }
+  .csv p { margin: 0 0 var(--space-2); font: 400 15px/22px var(--font-sans); }
+  .csv .k-table { margin: 0 0 var(--space-3); }
+  .row-form { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: flex-end; margin: 0 0 var(--space-5); }
+  .row-form .k-field { width: 200px; }
+  .none { color: var(--ink-3); font: 400 15px/22px var(--font-sans); }
+  .mx th { vertical-align: bottom; }
+  .mx .col { display: grid; gap: 2px; justify-items: center; font-weight: 600; }
+  .mx .col small { font: 400 12px/16px var(--font-sans); color: var(--ink-3); }
+  .mx .col span { display: flex; gap: 2px; }
+  .mx td.c, .mx th.c { text-align: center; }
+  .mx input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+  .mx .g td { font-weight: 600; color: var(--ink-2); background: none; padding-top: var(--space-4); }
+  .mx tbody tr:hover { background: none; }
+  .mini { appearance: none; border: 0; background: none; padding: 2px 4px; border-radius: var(--radius-sm); font: 500 12px/16px var(--font-sans); color: var(--accent-ink); cursor: pointer; }
+  .mini:hover { background: var(--surface-2); }
+  .k-dialog .k-field { margin-top: var(--space-3); }
+  .k-dialog .chk { display: flex; gap: var(--space-2); align-items: flex-start; margin-top: var(--space-3); font: 400 14px/20px var(--font-sans); cursor: pointer; }
+  .k-dialog .chk small { display: block; color: var(--ink-2); font-size: 13px; }
+  .k-dialog .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--space-3); }
+</style>
+</head>
+<body>
+<div class="sk-head" aria-hidden="true"><span class="sk" style="width:92px;height:22px"></span><span class="sk" style="width:96px;height:16px"></span></div>
+<script type="module">
+// 관리(옛 admin.html 학교·학생·앱 공개 구역, PLATFORM-DESIGN §8.19). 데이터 그대로:
+// schools{name, code} · students{schoolName, grade, class, number, name, registered, mustChangePassword, isMaster, locked}
+// · student_directory(로그인 화면용 공개 명단 — 학생 화면을 열 때마다 students 기준으로 맞춘다, 잠금은 명단이 기준)
+// · appSettings/{학교__g학년__c반}{apps:{ohdlet, exam, form, ai, score}} = 학생 메뉴에 보일 것.
+// 로그인 계정은 /api/reset-student-password(서비스 계정)가 만들거나 1234로 바꾼다.
+import { $, esc, chip, header, toast, requireAdmin, nv, skel, dialog, db, collection, doc, getDoc, getDocs, addDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch } from './k.js?v=1128';
+import { auth } from '../firebase-config.js';
+import { deleteField } from '/vibe/shared/fake-firebase/firebase-firestore.js';
+import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1135';
+
+await requireAdmin();
+const TABS = [['students', '학생'], ['schools', '학교'], ['apps', '앱 공개']];
+const APPS = [['ohdlet', '게시판'], ['exam', '시험'], ['form', '설문지'], ['ai', 'AI 실험실'], ['score', '시험 점수']];
+const PW = '1234';
+const tabOf = () => TABS.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) : 'students';
+document.body.innerHTML = header('manage') + `<main class="k-page"><div class="k-page__head"><h1 class="t-display">관리</h1></div>
+  <div class="k-tabs tabs" role="tablist">${TABS.map(([k, n]) => `<a class="k-tab" role="tab" href="#${k}" data-tab="${k}">${n}</a>`).join('')}</div><div id="body"></div></main>`;
+
+const num = v => parseInt(nv(v), 10) || 0;
+const sortSet = vals => [...new Set(vals.map(v => String(v || '').trim()).filter(Boolean))].sort((a, b) => (parseInt(a, 10) || 0) - (parseInt(b, 10) || 0) || a.localeCompare(b, 'ko'));
+const opts = (vals, all, cur) => `<option value="">${all}</option>` + vals.map(v => `<option ${v === cur ? 'selected' : ''}>${esc(v)}</option>`).join('');
+const ib = (act, ic, tip, danger) => `<button class="k-ibtn" data-act="${act}" data-tip="${esc(tip)}" aria-label="${esc(tip)}" ${danger ? 'style="color:var(--danger)"' : ''}>${icon(ic)}</button>`;
+const cls = s => `${s.schoolName || ''} ${nv(s.grade)}학년 ${nv(s.class)}반 ${s.number || ''}번`.trim();
+const dirOf = s => ({ schoolName: s.schoolName || '', grade: s.grade ?? '', class: s.class ?? '', number: s.number ?? '' });
+let students = [];
+
+// ── 학생 ──
+// 공개 명단(student_directory)을 students 에 맞춘다: 빠진 학생 추가, 학교·학년·반·번호 바뀐 것, 지워진 학생 정리(옛 화면과 같음)
+async function syncDirectory() {
+  let snap;
+  try { snap = await getDocs(collection(db, 'student_directory')); } catch { return null; }
+  const dir = new Map(snap.docs.map(d => [d.id, d.data()])), ops = [];
+  students.forEach(st => {
+    const want = dirOf(st), cur = dir.get(st.id);
+    if (!cur) return ops.push(b => b.set(doc(db, 'student_directory', st.id), { ...want, registered: !!st.registered, locked: !!st.locked, failedAttempts: Number(st.failedAttempts) || 0 }));
+    const diff = {};
+    Object.entries(want).forEach(([k, v]) => { if (String(cur[k] ?? '') !== String(v)) diff[k] = v; });
+    if (st.registered && !cur.registered) diff.registered = true;
+    if (Object.keys(diff).length) ops.push(b => b.update(doc(db, 'student_directory', st.id), diff));
+  });
+  const ids = new Set(students.map(s => s.id));
+  dir.forEach((_, id) => { if (!ids.has(id)) ops.push(b => b.delete(doc(db, 'student_directory', id))); });
+  for (let i = 0; i < ops.length; i += 400) { const b = writeBatch(db); ops.slice(i, i + 400).forEach(f => f(b)); await b.commit(); }
+  return dir;
+}
+async function loadStudents() {
+  students = (await getDocs(collection(db, 'students'))).docs.map(d => ({ id: d.id, ...d.data() }));
+  const dir = await syncDirectory().catch(() => null);
+  if (dir) students.forEach(s => { const d = dir.get(s.id); if (d) { s.locked = !!d.locked; s.failedAttempts = d.failedAttempts || 0; } });
+}
+// 로그인 계정을 1234로(없으면 만들고) → 등록·첫 로그인 때 비밀번호 바꾸기 표시
+async function setPasswords(ids) {
+  const res = await fetch('/api/reset-student-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ studentDocIds: ids, newPassword: PW, idToken: await auth.currentUser.getIdToken() }) });
+  const d = await res.json().catch(() => ({ error: `계정 설정 실패 (HTTP ${res.status})` }));
+  if (!res.ok || d.error) throw new Error(d.error + (d.detail ? ' — ' + d.detail : ''));
+  const ok = d.results.filter(r => r.ok).map(r => r.id), failed = d.results.filter(r => !r.ok);
+  for (let i = 0; i < ok.length; i += 200) {
+    const b = writeBatch(db);
+    ok.slice(i, i + 200).forEach(id => {
+      b.update(doc(db, 'students', id), { registered: true, mustChangePassword: true, password: deleteField(), locked: false, failedAttempts: 0 });
+      b.set(doc(db, 'student_directory', id), { registered: true, locked: false, failedAttempts: 0 }, { merge: true });
+    });
+    await b.commit();
+  }
+  ok.forEach(id => Object.assign(students.find(s => s.id === id) || {}, { registered: true, mustChangePassword: true, locked: false, failedAttempts: 0 }));
+  return failed;
+}
+async function accountsAfterAdd(ids) {
+  try {
+    const failed = [];
+    for (let i = 0; i < ids.length; i += 300) failed.push(...await setPasswords(ids.slice(i, i + 300)));
+    if (failed.length) toast(`${failed.length}명은 로그인 계정을 만들지 못했습니다. 학생을 눌러 [1234로 초기화]로 다시 하세요.`);
+    return !failed.length;
+  } catch (e) { toast('학생은 더했지만 로그인 계정을 만들지 못했습니다: ' + e.message); return false; }
+}
+async function addStudents(rows) {
+  const ids = [];
+  for (let i = 0; i < rows.length; i += 200) {
+    const b = writeBatch(db);
+    rows.slice(i, i + 200).forEach(r => {
+      const ref = doc(collection(db, 'students')); ids.push(ref.id);
+      b.set(ref, { name: r.name, schoolName: r.schoolName || '', grade: r.grade, class: r.class, number: r.number, registered: false, password: null, createdAt: serverTimestamp() });
+      b.set(doc(db, 'student_directory', ref.id), { ...dirOf(r), registered: false, locked: false, failedAttempts: 0 });
+      students.push({ id: ref.id, ...r, registered: false });
+    });
+    await b.commit();
+  }
+  return accountsAfterAdd(ids);
+}
+const F = { school: '', grade: '', cls: '', q: '' };
+let csvRows = null;
+function paintStudents() {
+  const inS = students.filter(s => !F.school || (s.schoolName || '').trim() === F.school);
+  const grades = sortSet(inS.map(s => nv(s.grade))); if (!grades.includes(F.grade)) F.grade = '';
+  const classes = sortSet(inS.filter(s => !F.grade || nv(s.grade) === F.grade).map(s => nv(s.class))); if (!classes.includes(F.cls)) F.cls = '';
+  const q = F.q.trim().toLowerCase();
+  const list = inS.filter(s => (!F.grade || nv(s.grade) === F.grade) && (!F.cls || nv(s.class) === F.cls) && (!q || (s.name || '').toLowerCase().includes(q)))
+    .sort((a, b) => (a.schoolName || '').localeCompare(b.schoolName || '', 'ko') || num(a.grade) - num(b.grade) || num(a.class) - num(b.class) || (parseInt(a.number, 10) || 0) - (parseInt(b.number, 10) || 0));
+  const unreg = list.filter(s => !s.registered).length, locked = list.filter(s => s.locked).length;
+  const showSchool = !F.school;
+  $('#body').innerHTML = `<div class="bar"><select class="k-input" id="f-school" aria-label="학교">${opts(sortSet(students.map(s => s.schoolName)), '학교 전체', F.school)}</select>
+      <select class="k-input" id="f-grade" aria-label="학년">${opts(grades, '학년 전체', F.grade)}</select><select class="k-input" id="f-cls" aria-label="반">${opts(classes, '반 전체', F.cls)}</select>
+      <input class="k-input" id="q" type="search" placeholder="이름 찾기" aria-label="이름 찾기" value="${esc(F.q)}">
+      <button class="k-btn k-btn--sm" data-act="add">${icon('plus', 16)} 학생 더하기</button><button class="k-btn k-btn--sm k-btn--ghost" data-act="csv">${icon('upload', 16)} CSV 올리기</button><input type="file" id="csvfile" accept=".csv" hidden></div>
+    ${csvRows ? `<div class="csv"><p>CSV에서 ${csvRows.length}명을 읽었습니다. 처음 비밀번호는 ${PW}이고 처음 로그인할 때 바꿉니다.</p>
+      <table class="k-table"><thead><tr><th>학교</th><th>학년</th><th>반</th><th>번호</th><th>이름</th></tr></thead><tbody>${csvRows.slice(0, 20).map(r => `<tr><td>${esc(r.schoolName)}</td><td>${esc(r.grade)}</td><td>${esc(r.class)}</td><td>${esc(r.number)}</td><td>${esc(r.name)}</td></tr>`).join('')}</tbody></table>
+      ${csvRows.length > 20 ? `<p class="none">… 그리고 ${csvRows.length - 20}명</p>` : ''}<button class="k-btn k-btn--primary" data-act="csv-go">${csvRows.length}명 올리기</button> <button class="k-btn k-btn--ghost" data-act="csv-x">그만두기</button></div>` : ''}
+    <p class="sum">${list.length}명${unreg ? `, 계정 없음 ${unreg}명` : ''}${locked ? `, 잠김 ${locked}명` : ''}</p>
+    ${list.length ? `<table class="k-table"><thead><tr>${showSchool ? '<th>학교</th>' : ''}<th>학년</th><th>반</th><th>번호</th><th>이름</th><th>상태</th><th></th></tr></thead><tbody>${list.map(s => `<tr data-id="${esc(s.id)}" title="눌러서 고치기">
+      ${showSchool ? `<td>${esc(s.schoolName)}</td>` : ''}<td>${esc(nv(s.grade))}</td><td>${esc(nv(s.class))}</td><td>${esc(s.number)}</td><td><b>${esc(s.name)}</b></td>
+      <td>${s.registered ? (s.mustChangePassword ? chip('warn', '처음 비밀번호') : '') : chip('', '계정 없음')}${s.locked ? chip('danger', '잠김') : ''}${s.isMaster ? chip('', '마스터') : ''}</td>
+      <td><span class="acts">${s.locked ? ib('unlock', 'unlock', '잠금 풀기') : ''}${ib('del', 'trash', '지우기')}</span></td></tr>`).join('')}</tbody></table>` : `<p class="none">${students.length ? '조건에 맞는 학생이 없습니다.' : '학생이 없습니다.'}</p>`}`;
+}
+// CSV: 학교, 학년, 반, 번호, 이름(첫 줄이 제목이면 건너뜀). UTF-8 이 깨지면 EUC-KR 로 다시 읽는다(엑셀 저장).
+const parseCsv = text => { const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean); return lines.slice(/학교|학년|번호|이름/.test(lines[0] || '') ? 1 : 0)
+  .map(l => { const c = l.split(',').map(x => x.trim().replace(/^"|"$/g, '')); return { schoolName: c[0] || '', grade: c[1] || '', class: c[2] || '', number: c[3] || '', name: c[4] || '' }; }).filter(r => r.name); };
+const readAs = (f, enc) => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result)); fr.readAsText(f, enc); });
+async function studentAct(a, s) {
+  if (a === 'edit') {
+    const v = await dialog({ title: '학생 고치기', body: esc(cls(s)), fields: [{ key: 'name', label: '이름', value: s.name || '' }],
+      extra: `<label class="chk"><input type="checkbox" name="reset"><span>비밀번호를 ${PW}로 초기화<small>지금 비밀번호는 볼 수 없습니다. 초기화하면 ${PW}로 로그인한 뒤 새 비밀번호를 정합니다.</small></span></label>
+        <label class="chk"><input type="checkbox" name="master" ${s.isMaster ? 'checked' : ''}><span>마스터 계정<small>모든 시험지·게시판을 열 수 있습니다.</small></span></label>` });
+    if (!v) return;
+    if (!v.name.trim()) return toast('이름을 쓰세요.');
+    try {
+      if (v.reset) { const f = await setPasswords([s.id]); if (f.length) throw new Error(f[0].error || '초기화 실패'); }
+      await updateDoc(doc(db, 'students', s.id), { name: v.name.trim(), isMaster: !!v.master });
+      Object.assign(s, { name: v.name.trim(), isMaster: !!v.master });
+      toast(v.reset ? `저장했습니다. 비밀번호는 ${PW}입니다.` : '저장했습니다.');
+    } catch (e) { toast('저장하지 못했습니다: ' + e.message); }
+  } else if (a === 'unlock') {
+    try {
+      await setDoc(doc(db, 'student_directory', s.id), { locked: false, failedAttempts: 0 }, { merge: true });
+      await updateDoc(doc(db, 'students', s.id), { locked: false, failedAttempts: 0 });
+      Object.assign(s, { locked: false, failedAttempts: 0 }); toast('잠금을 풀었습니다.');
+    } catch (e) { toast('풀지 못했습니다: ' + e.message); }
+  } else if (a === 'del') {
+    if (!await dialog({ title: '학생 지우기', body: `${esc(cls(s))} <b>${esc(s.name)}</b>을(를) 지울까요? 로그인할 수 없게 됩니다.`, ok: '지우기', danger: true })) return;
+    try {
+      await deleteDoc(doc(db, 'students', s.id));
+      await deleteDoc(doc(db, 'student_directory', s.id)).catch(() => {});
+      students = students.filter(x => x !== s); toast('지웠습니다.');
+    } catch (e) { toast('지우지 못했습니다: ' + e.message); }
+  }
+  paintStudents();
+}
+async function addOne() {
+  const schools = sortSet(students.map(s => s.schoolName));
+  const v = await dialog({ title: '학생 더하기', body: `처음 비밀번호는 ${PW}입니다.`, ok: '더하기',
+    extra: `<label class="k-field"><span class="k-label">학교</span><input class="k-input" name="schoolName" list="dl-school" value="${esc(F.school)}" autocomplete="off"><datalist id="dl-school">${schools.map(s => `<option value="${esc(s)}">`).join('')}</datalist></label>
+      <div class="grid"><label class="k-field"><span class="k-label">학년</span><input class="k-input" name="grade" value="${esc(F.grade)}" autocomplete="off"></label><label class="k-field"><span class="k-label">반</span><input class="k-input" name="class" value="${esc(F.cls)}" autocomplete="off"></label>
+      <label class="k-field"><span class="k-label">번호</span><input class="k-input" name="number" inputmode="numeric" autocomplete="off"></label><label class="k-field"><span class="k-label">이름</span><input class="k-input" name="name" autocomplete="off"></label></div>` });
+  if (!v) return;
+  const r = Object.fromEntries(['schoolName', 'grade', 'class', 'number', 'name'].map(k => [k, String(v[k] || '').trim()]));
+  if (!r.name || !r.grade || !r.number) return toast('학년·번호·이름은 꼭 써야 합니다.');
+  try { if (await addStudents([r])) toast(`${r.name} 학생을 더했습니다. 처음 비밀번호는 ${PW}입니다.`); } catch (e) { toast('더하지 못했습니다: ' + e.message); }
+  paintStudents();
+}
+
+// ── 학교 ──
+async function paintSchools() {
+  const list = (await getDocs(collection(db, 'schools'))).docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+  const count = n => students.filter(s => (s.schoolName || '').trim() === n).length;
+  $('#body').innerHTML = `<form class="row-form" id="addschool"><label class="k-field"><span class="k-label">학교 이름</span><input class="k-input" name="name" placeholder="예: 관산중학교" autocomplete="off"></label>
+      <label class="k-field"><span class="k-label">학교 코드(선택)</span><input class="k-input" name="code" placeholder="예: gwansan" autocomplete="off"></label><button class="k-btn k-btn--primary">${icon('plus', 16)} 학교 더하기</button></form>
+    <p class="sum">학교 ${list.length}개, 학생 ${students.length}명</p>
+    ${list.length ? `<table class="k-table"><thead><tr><th>학교</th><th>코드</th><th>학생</th><th></th></tr></thead><tbody>${list.map(s => `<tr data-sid="${esc(s.id)}" data-name="${esc(s.name)}"><td><b>${esc(s.name)}</b></td><td>${esc(s.code || '')}</td><td>${count(s.name)}명</td><td><span class="acts">${ib('delschool', 'trash', '지우기')}</span></td></tr>`).join('')}</tbody></table>` : '<p class="none">학교가 없습니다.</p>'}`;
+  $('#addschool').addEventListener('submit', async e => {
+    e.preventDefault();
+    const v = Object.fromEntries(new FormData(e.target).entries()), name = v.name.trim();
+    if (!name) return toast('학교 이름을 쓰세요.');
+    try { await addDoc(collection(db, 'schools'), { name, code: v.code.trim(), createdAt: serverTimestamp() }); toast('학교를 더했습니다.'); paintSchools(); } catch (er) { toast('더하지 못했습니다: ' + er.message); }
+  });
+}
+
+// ── 앱 공개 ──
+const appKey = (school, g, c) => `${String(school || '').replace(/\//g, '_')}__g${nv(g)}__c${nv(c)}`;
+let appSchool = (() => { try { return localStorage.getItem('adm_app_school') || ''; } catch { return ''; } })(), appGrade = '', rows = [];
+async function loadApps() {
+  const names = sortSet(students.map(s => s.schoolName));
+  if (!names.includes(appSchool)) appSchool = names.length === 1 ? names[0] : '';
+  rows = [];
+  if (appSchool) {
+    const m = new Map();
+    students.filter(s => (s.schoolName || '').trim() === appSchool).forEach(s => { const g = nv(s.grade), c = nv(s.class); if (!g || !c) return; const k = g + '|' + c; if (!m.has(k)) m.set(k, { grade: g, class: c, count: 0 }); m.get(k).count++; });
+    rows = await Promise.all([...m.values()].sort((a, b) => num(a.grade) - num(b.grade) || num(a.class) - num(b.class)).map(async r => {
+      const id = appKey(appSchool, r.grade, r.class), d = await getDoc(doc(db, 'appSettings', id));
+      return { ...r, id, apps: d.exists() ? { ...(d.data().apps || {}) } : {} };
+    }));
+  }
+  paintApps(names);
+}
+function paintApps(names = sortSet(students.map(s => s.schoolName))) {
+  const grades = [...new Set(rows.map(r => r.grade))]; if (!grades.includes(appGrade)) appGrade = '';
+  const shown = rows.filter(r => !appGrade || r.grade === appGrade);
+  let last = null;
+  $('#body').innerHTML = `<div class="bar"><select class="k-input" id="a-school" aria-label="학교"><option value="">학교 고르기</option>${names.map(n => `<option ${n === appSchool ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+      ${grades.length > 1 ? `<select class="k-input" id="a-grade" aria-label="학년"><option value="">학년 전체</option>${grades.map(g => `<option value="${esc(g)}" ${g === appGrade ? 'selected' : ''}>${esc(g)}학년</option>`).join('')}</select>` : ''}</div>
+    <p class="sum">학생 화면(kaká 언어 메뉴·옛 첫 화면)에 보일 것을 반마다 켜고 끕니다. 저장은 누르는 즉시.</p>
+    ${!appSchool ? '<p class="none">학교를 고르세요.</p>' : !shown.length ? '<p class="none">이 학교에 학생이 있는 반이 없습니다.</p>' : `<table class="k-table mx"><thead><tr><th>반</th>${APPS.map(([k, n]) => `<th class="c"><span class="col">${esc(n)}<small>${shown.filter(r => r.apps[k]).length}/${shown.length}반</small><span><button class="mini" data-col="${k}" data-on="1">모두 켜기</button><button class="mini" data-col="${k}" data-on="">끄기</button></span></span></th>`).join('')}<th></th></tr></thead>
+      <tbody>${shown.map(r => { const g = !appGrade && grades.length > 1 && r.grade !== last ? `<tr class="g"><td colspan="${APPS.length + 2}">${esc(r.grade)}학년</td></tr>` : ''; last = r.grade;
+        return g + `<tr data-row="${esc(r.id)}"><td><b>${esc(r.grade)}학년 ${esc(r.class)}반</b> <span class="k-muted">${r.count}명</span></td>${APPS.map(([k, n]) => `<td class="c"><input type="checkbox" data-app="${k}" ${r.apps[k] ? 'checked' : ''} aria-label="${esc(`${r.grade}학년 ${r.class}반 ${n}`)}"></td>`).join('')}
+          <td><button class="mini" data-rowall="1">모두 켜기</button><button class="mini" data-rowall="">끄기</button></td></tr>`; }).join('')}</tbody></table>`}`;
+}
+const writeRow = r => setDoc(doc(db, 'appSettings', r.id), { schoolName: appSchool, grade: r.grade, class: r.class, apps: r.apps }, { merge: true });
+async function setMany(targets, keys, on) {
+  const changed = targets.filter(r => keys.some(k => !!r.apps[k] !== on));
+  if (!changed.length) return toast('바꿀 것이 없습니다.');
+  try { await Promise.all(changed.map(r => { keys.forEach(k => { r.apps[k] = on; }); return writeRow(r); })); toast(`${changed.length}개 반을 ${on ? '켰습니다' : '껐습니다'}.`); }
+  catch (e) { toast('저장하지 못했습니다: ' + e.message); await loadApps(); return; }
+  paintApps();
+}
+
+// ── 공통 ──
+async function show() {
+  const tab = tabOf();
+  document.querySelectorAll('[data-tab]').forEach(a => a.setAttribute('aria-selected', a.dataset.tab === tab));
+  $('#body').innerHTML = skel(5);
+  try {
+    if (!students.length) await loadStudents();
+    if (tab === 'students') paintStudents(); else if (tab === 'schools') await paintSchools(); else await loadApps();
+  } catch (e) { $('#body').innerHTML = `<p class="none">불러오지 못했습니다: ${esc(e.message)}</p>`; }
+}
+$('#body').addEventListener('input', e => {
+  const id = e.target.id;
+  if (id === 'q') { F.q = e.target.value; const p = e.target.selectionStart; paintStudents(); const q = $('#q'); q.focus(); q.setSelectionRange(p, p); }
+});
+$('#body').addEventListener('change', async e => {
+  const el = e.target, id = el.id;
+  if (id === 'f-school') { F.school = el.value; paintStudents(); }
+  else if (id === 'f-grade') { F.grade = el.value; paintStudents(); }
+  else if (id === 'f-cls') { F.cls = el.value; paintStudents(); }
+  else if (id === 'csvfile') {
+    const f = el.files?.[0]; el.value = ''; if (!f) return;
+    let text = await readAs(f, 'UTF-8');
+    if (/�/.test(text)) text = await readAs(f, 'EUC-KR');
+    csvRows = parseCsv(text); if (!csvRows.length) { csvRows = null; toast('CSV에서 학생을 찾지 못했습니다(학교, 학년, 반, 번호, 이름).'); } paintStudents();
+  }
+  else if (id === 'a-school') { appSchool = el.value; appGrade = ''; try { localStorage.setItem('adm_app_school', appSchool); } catch {} $('#body').innerHTML = skel(5); loadApps(); }
+  else if (id === 'a-grade') { appGrade = el.value; paintApps(); }
+  else if (el.dataset.app) {
+    const r = rows.find(x => x.id === el.closest('[data-row]').dataset.row), k = el.dataset.app, prev = r.apps[k];
+    r.apps[k] = el.checked; el.disabled = true;
+    try { await writeRow(r); toast(`${r.grade}학년 ${r.class}반 ${APPS.find(a => a[0] === k)[1]} ${el.checked ? '켬' : '끔'}`); paintApps(); }
+    catch (er) { r.apps[k] = prev; el.checked = !!prev; el.disabled = false; toast('저장하지 못했습니다: ' + er.message); }
+  }
+});
+$('#body').addEventListener('click', async e => {
+  const b = e.target.closest('[data-act], [data-col], [data-rowall]');
+  if (b?.dataset.col) return setMany(rows.filter(r => !appGrade || r.grade === appGrade), [b.dataset.col], !!b.dataset.on);
+  if (b && 'rowall' in b.dataset) return setMany(rows.filter(r => r.id === b.closest('[data-row]').dataset.row), APPS.map(a => a[0]), !!b.dataset.rowall);
+  const a = b?.dataset.act;
+  if (a === 'add') return addOne();
+  if (a === 'csv') return $('#csvfile').click();
+  if (a === 'csv-x') { csvRows = null; return paintStudents(); }
+  if (a === 'csv-go') {
+    b.disabled = true; b.textContent = '올리는 중…';
+    try { const n = csvRows.length; if (await addStudents(csvRows)) toast(`${n}명을 올렸습니다. 처음 비밀번호는 ${PW}입니다.`); csvRows = null; } catch (er) { toast('올리지 못했습니다: ' + er.message); }
+    return paintStudents();
+  }
+  if (a === 'delschool') {
+    const tr = b.closest('tr');
+    if (!await dialog({ title: '학교 지우기', body: `"${esc(tr.dataset.name)}"을(를) 지울까요? 학생 데이터는 남습니다.`, ok: '지우기', danger: true })) return;
+    try { await deleteDoc(doc(db, 'schools', tr.dataset.sid)); toast('지웠습니다.'); paintSchools(); } catch (er) { toast('지우지 못했습니다: ' + er.message); }
+    return;
+  }
+  const tr = e.target.closest('tr[data-id]');
+  if (tr && !e.target.closest('.k-input')) { const s = students.find(x => x.id === tr.dataset.id); if (s) studentAct(a || 'edit', s); }
+});
+addEventListener('hashchange', show);
+show();
+</script>
+</body>
+</html>

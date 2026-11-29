@@ -4,6 +4,7 @@
   <script src="/vibe/shared/demo.js"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+<script>/* 학교·학생·앱 공개 = kaká 관리(PLATFORM-DESIGN 8.19) */ if (/^#(schools|students|apps)$/.test(location.hash)) location.replace('k/manage.html' + location.hash);</script>
   <title>kakainfo 관리자</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -1108,6 +1109,8 @@
 <script>
   var currentSection = 'schools';
   function showSection(name) {
+    // 학교·학생·앱 공개는 kaká 관리(k/manage.html)로 옮겼다(PLATFORM-DESIGN 8.19)
+    if (name === 'schools' || name === 'students' || name === 'apps') { location.href = 'k/manage.html#' + name; return; }
     document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
     var sec = document.getElementById('section-' + name);
     if (sec) sec.classList.add('active');
@@ -1865,7 +1868,7 @@
     // 다른 페이지의 와플에서 #섹션으로 들어온 경우 해당 섹션, 아니면 기본 학생 관리
     const target = location.hash.replace('#','');
     if (target && document.getElementById('section-' + target)) showSection(target);
-    else showSection('students');
+    else showSection('paddlet');
   }
 
   init();

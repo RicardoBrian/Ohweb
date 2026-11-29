@@ -161,11 +161,14 @@ const hasMsg = new Map(); // id → { at, v }
 const checkMsgs = list => Promise.all(list.filter(t => { const h = hasMsg.get(t.id); return !h || (!h.v && h.at !== ms(t.lastMessageAt)); })
   .map(t => getDocs(query(collection(db, 'qna_threads', t.id, 'messages'), limit(1)))
     .then(s => hasMsg.set(t.id, { at: ms(t.lastMessageAt), v: !s.empty }), () => hasMsg.set(t.id, { at: ms(t.lastMessageAt), v: true }))));
-let first = true;
+let first = true, seq = 0;
 onSnapshot(collection(db, 'qna_threads'), async snap => {
   const all = snap.docs.filter(d => SAFE_ID.test(d.id)).map(d => ({ id: d.id, ...d.data() })).filter(t => t.studentName)
     .sort((a, b) => ms(b.lastMessageAt) - ms(a.lastMessageAt));
+  // 메시지 확인을 기다리는 사이 더 새 스냅숏이 왔으면 이 (옛) 결과는 버린다
+  const my = ++seq;
   await checkMsgs(all);
+  if (my !== seq) return;
   threads = all.filter(t => t.unreadByAdmin || hasMsg.get(t.id)?.v);
   fillFilters();
   // 보고 있는 대화에 새 질문이 오면 바로 읽음으로
