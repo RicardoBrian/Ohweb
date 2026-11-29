@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kaká</title>
+<link rel="icon" href="/kaka/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/kaka/kaka.css?v=1128">
+<style>
+  .k-header { position: sticky; top: 0; z-index: 10; }
+  .back { font: 500 15px/20px var(--font-sans); color: var(--ink-2); text-decoration: none; white-space: nowrap; }
+  .back:hover { color: var(--ink); }
+  .wrap { max-width: 640px; margin: 0 auto; padding: var(--space-5) var(--space-5) var(--space-8, 64px); }
+  .wrap h1 { margin: 4px 0 2px; }
+  .sub { margin: 0 0 var(--space-5); font: 400 14px/20px var(--font-sans); color: var(--ink-3); }
+  .empty { color: var(--ink-3); font: 400 15px/24px var(--font-sans); white-space: pre-line; }
+  .err { color: var(--danger); font: 400 14px/20px var(--font-sans); margin: var(--space-2) 0 0; }
+  .ok { color: var(--accent-ink); font: 400 14px/20px var(--font-sans); margin: var(--space-2) 0 0; }
+  /* 목록: 줄마다 평가 하나 */
+  .list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+  .list a { display: flex; gap: var(--space-4); align-items: center; padding: 14px var(--space-2); border-bottom: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+  .list a:hover { background: var(--surface-2); }
+  .list .grow { flex: 1; min-width: 0; }
+  .list b { display: block; font: 600 16px/24px var(--font-sans); }
+  .list small { display: block; font: 400 13px/18px var(--font-sans); color: var(--ink-2); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .sc { font: 600 20px/28px var(--font-sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .sc small, .big small { font-size: 14px; font-weight: 500; color: var(--ink-3); }
+  /* 자세히 */
+  .big { font: 600 48px/56px var(--font-sans); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; margin: var(--space-3) 0 var(--space-2); }
+  .big .none { font-size: 20px; color: var(--ink-3); }
+  .hint { font: 400 13px/18px var(--font-sans); color: var(--ink-3); margin: var(--space-2) 0 0; }
+  .sec { margin-top: var(--space-6); }
+  .sec h2 { font: 600 16px/24px var(--font-sans); margin: 0 0 var(--space-2); }
+  .row { display: flex; gap: var(--space-3); align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line); font: 400 15px/22px var(--font-sans); }
+  .row:last-child { border-bottom: 0; }
+  .row .grow { flex: 1; min-width: 0; }
+  .row .n { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .row .n small { color: var(--ink-3); font-weight: 400; }
+  .row .code { min-width: 34px; font-weight: 600; color: var(--danger); font-size: 13px; }
+  .reason { display: block; margin-top: 2px; font-size: 14px; color: var(--danger); white-space: pre-wrap; word-break: break-word; }
+  .memo, .quote { font: 400 15px/23px var(--font-sans); white-space: pre-wrap; word-break: break-word; margin: 0; }
+  .quote { padding: 10px 12px; border-radius: var(--radius-md); background: var(--surface-2); margin-top: var(--space-2); }
+  .file { margin-top: var(--space-3); }
+  .file .name { font: 500 13px/18px var(--font-sans); color: var(--ink-2); word-break: break-all; margin-bottom: 4px; }
+  .file img { display: block; max-width: 100%; border-radius: var(--radius-md); border: 1px solid var(--line); cursor: zoom-in; }
+  .file pre { white-space: pre-wrap; word-break: break-word; font: 400 14px/21px var(--font-sans); background: var(--surface-2); border-radius: var(--radius-md); padding: 10px 12px; max-height: 360px; overflow: auto; margin: 0 0 var(--space-2); }
+  .disp textarea { margin-top: var(--space-2); }
+  .disp .foot { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
+  .disp .foot .grow { flex: 1; }
+  .cnt { font: 400 13px/18px var(--font-sans); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  @media (max-width: 600px) { .wrap { padding: var(--space-4) var(--space-4) 48px; } .k-header { gap: var(--space-3); padding: 0 var(--space-4); } }
+</style>
+</head>
+<body>
+<div class="sk-head" aria-hidden="true"><span class="sk" style="width:92px;height:22px"></span><span class="sk" style="width:120px;height:16px"></span></div>
+<main class="wrap" aria-busy="true"><span class="sk" style="width:200px;height:28px;margin-top:10px"></span><span class="sk sk-line" style="width:60%;margin-top:28px"></span><span class="sk sk-line" style="width:50%"></span></main>
+<script type="module">
+// 내 점수(옛 score.html, PLATFORM-DESIGN §8.19). 데이터 그대로: score_results(studentId == 본인, published == true만 — 규칙)
+// {title, subject, term, score, maxScore, status(normal|missing|absent|credited), items[{label, score, max, reason}], deductions[{code, label}],
+//  memo(학생에게 보이는 메모), files[{id, name}](선생님 드라이브 — Apps Script score-drive.gs가 본인 확인 뒤 보내 줌), fromExam,
+//  dispute{text, at, checked}(학생이 쓰는 칸은 이것 하나), publishedAt, updatedAt}
+import { LOGO_SVG } from '/kaka/logo.js?v=1128';
+import { session, getLang, esc, stuNo } from '/k/stu.js?v=1128';
+import { authReady } from '/session.js';
+import { db, auth } from '/firebase-config.js';
+import { SCORE_GAS_URL } from '/score-config.js';
+import { openViewer, fileKind, objectUrl } from '/score-viewer.js';
+import { collection, query, where, getDocs, doc, getDoc, updateDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
+const LANGS = {
+  ko: { title: '시험 점수 확인', loading: '불러오는 중…', empty: '아직 공개된 점수가 없어요.\n선생님이 점수를 공개하면 여기에 보여요.',
+        error: '불러오지 못했어요', max: '만점', score: '점수', noScore: '점수 없음', ded: '감점 사유', noDed: '감점 사유가 없어요.',
+        memo: '선생님 메모', status: { normal: '', missing: '미제출', absent: '결시', credited: '인정점' },
+        dispute: '이의신청', disputeHelp: '점수나 감점 사유가 이상하면 선생님께 알려 주세요. 처리는 선생님이 직접 안내해 줍니다.',
+        disputePh: '어떤 부분이 이상한지 적어 주세요 (500자까지)', send: '보내기', resend: '다시 보내기', sent: '보냈어요. 선생님이 확인할 거예요.',
+        mine: '내가 보낸 이의신청', received: '접수됨', checked: '선생님 확인함', tooLong: '500자까지 쓸 수 있어요.', emptyText: '내용을 적어 주세요.',
+        updated: '점수 공개 이후에 수정됨', items: '항목별 점수', files: '내 제출물', examLink: '시험 화면에서 문항 보기', view: '크게 보기', run: '실행해 보기', viewer: { close: '닫기', start: '시작', stop: '멈춤', loadingPlayer: '스크래치 실행기를 불러오는 중…', cantPlay: '이 프로젝트를 실행하지 못했어요.', cantPreview: '이 형식은 미리 볼 수 없어요.' }, fileErr: '파일을 불러오지 못했어요' },
+  zh: { title: '成绩查询', loading: '加载中…', empty: '还没有公开的实践评价。\n老师公开分数后会显示在这里。',
+        error: '加载失败', max: '满分', score: '分数', noScore: '无分数', ded: '扣分原因', noDed: '没有扣分原因。',
+        memo: '老师备注', status: { normal: '', missing: '未提交', absent: '缺考', credited: '认定分' },
+        dispute: '提出异议', disputeHelp: '如果分数或扣分原因有问题，请告诉老师。老师会当面处理。',
+        disputePh: '请写下哪里有问题（最多500字）', send: '发送', resend: '重新发送', sent: '已发送，老师会确认。',
+        mine: '我提出的异议', received: '已接收', checked: '老师已确认', tooLong: '最多500字。', emptyText: '请填写内容。',
+        updated: '公开后已修改', items: '各项得分', files: '我的提交', examLink: '在考试页面查看题目', view: '查看', run: '运行', viewer: { close: '关闭', start: '开始', stop: '停止', loadingPlayer: '正在加载 Scratch 播放器…', cantPlay: '无法运行此作品。', cantPreview: '此格式无法预览。' }, fileErr: '无法加载文件' },
+  ru: { title: 'Мои оценки', loading: 'Загрузка…', empty: 'Пока нет опубликованных оценок.\nОни появятся, когда учитель их откроет.',
+        error: 'Не удалось загрузить', max: 'макс.', score: 'Баллы', noScore: 'Нет баллов', ded: 'Причины снижения', noDed: 'Снижений нет.',
+        memo: 'Заметка учителя', status: { normal: '', missing: 'Не сдано', absent: 'Отсутствовал', credited: 'Зачтено' },
+        dispute: 'Апелляция', disputeHelp: 'Если с баллами что-то не так, сообщите учителю. Учитель разберётся лично.',
+        disputePh: 'Опишите, что не так (до 500 символов)', send: 'Отправить', resend: 'Отправить снова', sent: 'Отправлено. Учитель проверит.',
+        mine: 'Моя апелляция', received: 'Получено', checked: 'Учитель проверил', tooLong: 'Не более 500 символов.', emptyText: 'Напишите текст.',
+        updated: 'Изменено после публикации', items: 'Баллы по критериям', files: 'Мои работы', examLink: 'Открыть вопросы теста', view: 'Открыть', run: 'Запустить', viewer: { close: 'Закрыть', start: 'Старт', stop: 'Стоп', loadingPlayer: 'Загрузка проигрывателя Scratch…', cantPlay: 'Не удалось запустить проект.', cantPreview: 'Этот формат нельзя открыть.' }, fileErr: 'Не удалось загрузить файл' },
+  en: { title: 'My scores', loading: 'Loading…', empty: 'No published results yet.\nThey will appear here when your teacher publishes them.',
+        error: 'Could not load', max: 'out of', score: 'Score', noScore: 'No score', ded: 'Deduction reasons', noDed: 'No deductions.',
+        memo: "Teacher's note", status: { normal: '', missing: 'Not submitted', absent: 'Absent', credited: 'Credited' },
+        dispute: 'Request a review', disputeHelp: 'If your score or deductions look wrong, let your teacher know. Your teacher will follow up in person.',
+        disputePh: 'Describe what looks wrong (up to 500 characters)', send: 'Send', resend: 'Send again', sent: 'Sent. Your teacher will check it.',
+        mine: 'My request', received: 'Received', checked: 'Checked by teacher', tooLong: 'Up to 500 characters.', emptyText: 'Please write something.',
+        updated: 'Edited after publishing', items: 'Score by criterion', files: 'My submission', examLink: 'See questions in the exam page', view: 'View', run: 'Run it', viewer: { close: 'Close', start: 'Start', stop: 'Stop', loadingPlayer: 'Loading the Scratch player…', cantPlay: 'Could not run this project.', cantPreview: 'This file type cannot be previewed.' }, fileErr: 'Could not load the file' },
+};
+const BACK = { ko: '수업으로', zh: '返回课堂', ru: 'К урокам', en: 'Back to lessons' };
+const ALL = { ko: '목록으로', zh: '返回列表', ru: 'К списку', en: 'All scores' };
+const lang = getLang(LANGS), L = LANGS[lang];
+const $ = s => document.querySelector(s);
+document.title = `${L.title} · kaká`;
+document.documentElement.lang = lang;
+const digits = v => String(v || '').replace(/[^0-9]/g, '') || String(v || '').trim();
+const who = `${session.schoolName || ''} ${digits(session.grade)}-${digits(session.class)}-${String(session.number || '').trim()} ${session.name || ''}`.trim();
+const millis = ts => ts?.toMillis ? ts.toMillis() : (ts?.seconds ? ts.seconds * 1000 : 0);
+const fmt = ts => { const ms = millis(ts); return ms ? new Date(ms).toLocaleString({ ko: 'ko-KR', zh: 'zh-CN', ru: 'ru-RU', en: 'en-US' }[lang], { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''; };
+const SAFE_ID = /^[A-Za-z0-9_-]{1,200}$/;
+const NUMS = '①②③④⑤⑥⑦⑧⑨⑩';
+let items = [];
+
+document.body.innerHTML = `<header class="k-header"><a class="k-logo" href="/k/" aria-label="kaká">${LOGO_SVG}</a>
+  <a class="back" id="back" href="/k/">← ${esc(BACK[lang])}</a>
+  <div class="k-header__end"><a class="k-avatar" href="/k/me.html" style="width:auto;min-width:32px;padding:0 10px;border-radius:999px;text-decoration:none">${esc(stuNo(session))}</a></div></header>
+  <main class="wrap" id="main"><p class="empty">${esc(L.loading)}</p></main>`;
+
+const scoreOf = (r, cls) => r.score == null ? `<span class="${cls}"><span class="none">${esc(L.noScore)}</span></span>` : `<span class="${cls}">${esc(r.score)}<small> / ${esc(r.maxScore)}</small></span>`;
+const chips = r => {
+  const out = [], st = L.status[r.status];
+  if (st) out.push(`<span class="k-chip">${esc(st)}</span>`);
+  if (r.dispute) out.push(`<span class="k-chip ${r.dispute.checked ? 'k-chip--done' : 'k-chip--warn'}">${esc(L.dispute)} · ${esc(r.dispute.checked ? L.checked : L.received)}</span>`);
+  return out.length ? `<div class="chips">${out.join('')}</div>` : '';
+};
+const meta = r => `${esc(r.subject || '')}${r.term ? ` · ${esc(r.term)}` : ''}`;
+
+function list() {
+  $('#back').href = '/k/'; $('#back').textContent = '← ' + BACK[lang];
+  $('#main').innerHTML = `<h1 class="t-display">${esc(L.title)}</h1><p class="sub">${esc(who)}</p>
+    ${items.length ? `<ul class="list">${items.map(r => `<li><a href="#r=${encodeURIComponent(r.id)}" data-id="${esc(r.id)}"><span class="grow"><b>${esc(r.title)}</b><small>${meta(r)}</small>${chips(r)}</span>${scoreOf(r, 'sc')}</a></li>`).join('')}</ul>`
+      : `<p class="empty">${esc(L.empty)}</p>`}`;
+}
+
+function detail(r) {
+  $('#back').href = '#'; $('#back').textContent = '← ' + ALL[lang];
+  const ded = r.deductions || [], d = r.dispute, missing = r.status === 'missing';
+  // 미제출이고 항목 점수가 하나도 없으면(기본 점수만) 항목·"감점 없음"은 빼고 총점만(옛 화면과 같음)
+  const showItems = (r.items || []).length && !(missing && r.items.every(it => it.score == null));
+  const edited = millis(r.updatedAt) && millis(r.publishedAt) && millis(r.updatedAt) > millis(r.publishedAt) + 1000;
+  $('#main').innerHTML = `<h1 class="t-display">${esc(r.title)}</h1><p class="sub" style="margin:0">${meta(r)}</p>
+    ${scoreOf(r, 'big')}${chips(r)}
+    ${edited ? `<p class="hint">${esc(L.updated)} · ${esc(fmt(r.updatedAt))}</p>` : ''}
+    ${r.fromExam ? `<p><a class="k-btn k-btn--sm" href="/exam.html">${esc(L.examLink)}</a></p>` : ''}
+    ${showItems ? `<section class="sec"><h2>${esc(L.items)}</h2>${r.items.map((it, i) => `<div class="row"><span class="grow">${NUMS[i] || (i + 1) + '.'} ${esc(it.label)}${it.reason ? `<span class="reason">${esc(it.reason)}</span>` : ''}</span>
+      <span class="n">${it.score == null ? '-' : esc(it.score)}<small> / ${esc(it.max)}</small></span></div>`).join('')}</section>` : ''}
+    ${ded.length || (!(r.items || []).length && !missing) ? `<section class="sec"><h2>${esc(L.ded)}</h2>
+      ${ded.length ? ded.map(x => `<div class="row"><span class="code">${esc(x.code)}</span><span class="grow">${esc(x.label)}</span></div>`).join('') : `<p class="empty">${esc(L.noDed)}</p>`}</section>` : ''}
+    ${(r.files || []).length ? `<section class="sec"><h2>${esc(L.files)}</h2>${r.files.map((f, i) => `<div class="file" data-fi="${i}"><div class="name">${esc(f.name)}</div><div class="body"><p class="hint">${esc(L.loading)}</p></div></div>`).join('')}</section>` : ''}
+    ${r.memo ? `<section class="sec"><h2>${esc(L.memo)}</h2><p class="memo">${esc(r.memo)}</p></section>` : ''}
+    <section class="sec disp"><h2>${esc(L.dispute)}</h2>
+      ${d ? `<p class="hint">${esc(L.mine)} · ${esc(fmt(d.at))} · ${esc(d.checked ? L.checked : L.received)}</p><p class="quote">${esc(d.text)}</p>` : `<p class="hint" style="margin:0">${esc(L.disputeHelp)}</p>`}
+      <textarea class="k-textarea" id="dt" maxlength="500" rows="3" placeholder="${esc(L.disputePh)}"></textarea>
+      <div class="foot"><span class="cnt" id="dc">0/500</span><span class="grow"></span><button class="k-btn k-btn--primary" id="ds">${esc(d ? L.resend : L.send)}</button></div>
+      <p id="dm"></p></section>`;
+  files(r);
+  const ta = $('#dt');
+  ta.oninput = () => { $('#dc').textContent = `${ta.value.length}/500`; };
+  $('#ds').onclick = async () => {
+    const text = ta.value.trim(), m = $('#dm');
+    if (!text) { m.className = 'err'; m.textContent = L.emptyText; return; }
+    if (text.length > 500) { m.className = 'err'; m.textContent = L.tooLong; return; }
+    $('#ds').disabled = true;
+    try {
+      await updateDoc(doc(db, 'score_results', r.id), { dispute: { text, at: serverTimestamp(), checked: false } });
+      Object.assign(r, (await getDoc(doc(db, 'score_results', r.id))).data());
+      detail(r);
+      $('#dm').className = 'ok'; $('#dm').textContent = L.sent;
+    } catch (e) { console.error(e); m.className = 'err'; m.textContent = `${L.error}: ${e.code || e.message}`; $('#ds').disabled = false; }
+  };
+}
+
+// 제출물 — 선생님 드라이브 파일을 Apps Script가 본인 확인 뒤 보내 준다. 내려받지 않고 그 자리에서(그림 크게·글 본문·스크래치 실행)
+async function files(r) {
+  for (const [i, f] of (r.files || []).entries()) {
+    const box = () => document.querySelector(`.file[data-fi="${i}"] .body`);
+    try {
+      if (!SCORE_GAS_URL) throw new Error('not configured');
+      const idToken = await auth.currentUser.getIdToken();
+      const res = await fetch(SCORE_GAS_URL, { method: 'POST', body: JSON.stringify({ action: 'file', idToken, rid: r.id, fileId: f.id }) });
+      const d = JSON.parse(await res.text());
+      if (d.error) throw new Error(d.error);
+      const el = box(); if (!el) return;
+      const kind = fileKind(d), open = () => openViewer(d, L.viewer);
+      if (kind === 'image') { el.innerHTML = `<img src="${objectUrl(d)}" alt="" title="${esc(L.view)}">`; el.querySelector('img').onclick = open; }
+      else if (kind === 'text') { el.innerHTML = `<pre>${esc(d.text.length > 400 ? d.text.slice(0, 400) + '…' : d.text)}</pre><button class="k-btn k-btn--sm">${esc(L.view)}</button>`; el.querySelector('button').onclick = open; }
+      else if (kind === 'scratch') { el.innerHTML = `<button class="k-btn k-btn--primary k-btn--sm">▶ ${esc(L.run)}</button>`; el.querySelector('button').onclick = open; }
+      else el.innerHTML = `<p class="hint">${esc(L.viewer.cantPreview)}</p>`;
+    } catch (e) { console.error(e); const el = box(); if (el) el.innerHTML = `<p class="err">${esc(L.fileErr)}</p>`; }
+  }
+}
+
+function route() {
+  const m = location.hash.match(/^#r=(.+)$/), id = m ? decodeURIComponent(m[1]) : '';
+  const r = id && SAFE_ID.test(id) && items.find(x => x.id === id);
+  if (r) { detail(r); scrollTo(0, 0); } else list();
+}
+window.addEventListener('hashchange', route);
+try {
+  await authReady();
+  const snap = await getDocs(query(collection(db, 'score_results'), where('studentId', '==', session.id), where('published', '==', true)));
+  items = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => millis(b.publishedAt) - millis(a.publishedAt));
+  route();
+} catch (e) { console.error(e); $('#main').innerHTML = `<h1 class="t-display">${esc(L.title)}</h1><p class="err">${esc(L.error)}: ${esc(e.code || e.message)}</p>`; }
+</script>
+</body>
+</html>
