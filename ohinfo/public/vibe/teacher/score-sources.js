@@ -9,7 +9,7 @@
 import { db } from './firebase-config.js';
 import { collection, getDocs, getDoc, doc, query, where } from '/vibe/shared/fake-firebase/firebase-firestore.js';
 import { openViewer } from './score-viewer.js';
-import { scratchStats, readAiaUse } from './score-auto.js?v=20261129c';
+import { scratchStats, readAiaUse } from './score-auto.js?v=20261129d';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const SAFE = /^[A-Za-z0-9_-]{1,128}$/;
