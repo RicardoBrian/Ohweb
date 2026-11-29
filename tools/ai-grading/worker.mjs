@@ -21,6 +21,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { getDoc, queryEq, commitUpdates, commitRaw, toValue, DOCS_ROOT } from '../exam-grading/firestore.mjs';
 import { processScoreQueued } from './score-job.mjs';
+import { processSetukQueued } from './setuk-job.mjs';
 
 const cmd = () => process.env.AI_GRADER_CMD || 'claude';
 const MODEL = process.env.AI_GRADER_MODEL || '';
@@ -208,7 +209,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const once = process.argv.includes('--once');
   log(`AI 채점 워커 시작 (${cmd()}${MODEL ? ' ' + MODEL : ''}, ${once ? '한 번' : POLL_MS + 'ms 마다'})`);
   for (;;) {
-    try { await heartbeat(); await processQueued(); await processScoreQueued(); }
+    try { await heartbeat(); await processQueued(); await processScoreQueued(); await processSetukQueued(); }
     catch (e) { log('오류', e.message); }
     if (once) break;
     await new Promise(r => setTimeout(r, POLL_MS));

@@ -88,7 +88,8 @@ async function newPage() {
     const m = u.match(/^https:\/\/www\.gstatic\.com\/firebasejs\/10\.12\.2\/([A-Za-z0-9_-]+\.js)$/);
     if (m) return route.fulfill({ status: 200, contentType: 'text/javascript', body: readFileSync(path.join(FB, m[1])) });
     if (/^https:\/\/script\.google\.com\/macros\//.test(u)) return fakeGas(JSON.parse(route.request().postData() || '{}')).then(out => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(out) }));
-    if (/^https:\/\/kakainfo\.com\/kaka\/forms-core\.js/.test(u)) return route.fulfill({ status: 200, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body: readFileSync(path.join(STU_ROOT, 'kaka/forms-core.js')) });
+    const k = u.match(/^https:\/\/kakainfo\.com\/(kaka\/[^?#]+)/); // kaká 공통(css·icons·forms-core)은 학생 사이트 파일로
+    if (k) { try { return route.fulfill({ status: 200, contentType: k[1].endsWith('.css') ? 'text/css' : k[1].endsWith('.svg') ? 'image/svg+xml' : 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body: readFileSync(path.join(STU_ROOT, k[1])) }); } catch { return route.fulfill({ status: 404, body: '' }); } }
     if (u.startsWith('http://localhost:') || u.startsWith('http://127.0.0.1')) return route.continue();
     return route.abort(); // 글꼴 등 외부 요청은 막는다
   });
@@ -497,6 +498,43 @@ try {
   await T.waitForFunction(() => !document.getElementById('modal').classList.contains('open'), null, { timeout: 10000 });
   const aiJ = (await read(async db => (await getDoc(doc(db, 'score_assessments', 'AIA'))).data())).aiJob;
   ok(aiJ.status === 'queued' && aiJ.crit.join() === '0' && aiJ.sids.includes('StuA') && aiJ.redo === false, '교사: [AI 제안] 요청 → aiJob(요소·이 반 학생)');
+
+  // ── 세특(k/setuk.html): 초안 보기·검사·저장·확정·AI 요청 ──
+  const same = '변수의 쓰임을 상자에 비유하여 친구에게 설명함.';
+  await env.withSecurityRulesDisabled(async c => {
+    const db = c.firestore();
+    await setDoc(doc(db, 'setuk/2099-2_정보_StuA'), { term: '2099-2', subject: '정보', studentId: 'StuA', classKey: 'S중__g1__c2', draft: same + ' 반복문으로 도형을 그림.', bytes: 90, grade: 'A', model: 'stub', draftAt: new Date(),
+      sentences: [{ text: same, ev: ['E1'] }], evidence: [{ id: 'E1', src: '평가: 자료 평가', text: '설명 9/10 — 상자 비유' }] });
+    await setDoc(doc(db, 'setuk/2099-2_정보_StuB'), { term: '2099-2', subject: '정보', studentId: 'StuB', classKey: 'S중__g1__c2', draft: same, bytes: 60, model: 'stub', draftAt: new Date(), sentences: [], evidence: [] });
+  });
+  const K = await newPage();
+  await K.goto('http://localhost:8098/k/setuk.html?term=2099-2&subject=' + encodeURIComponent('정보') + '&class=' + encodeURIComponent('S중__g1__c2'));
+  await K.waitForSelector('#list tr[data-sid="StuA"]');
+  ok((await K.locator('#list tr[data-sid]').count()) === 2 && /초안/.test(await K.innerText('#list tr[data-sid="StuA"]')), '세특: 반 학생 목록·상태');
+  ok(/1/.test(await K.innerText('#list tr[data-sid="StuA"] td:last-child')), '세특: 목록에 겹침 검사 수');
+  await K.click('#list tr[data-sid="StuA"]');
+  await K.waitForSelector('#txt');
+  ok((await K.inputValue('#txt')).startsWith(same) && /E1/.test(await K.innerText('.st-src')) && /성취도 A/.test(await K.innerText('.st-ed h2')), '세특: 초안·근거·성취도');
+  ok(/겹침/.test(await K.innerText('#warn')) && /박학생/.test(await K.innerText('#warn')), '세특: 다른 학생과 겹치는 문장');
+  await K.fill('#txt', '학원에서 배운 반복문을 응용하여 별 그리기 프로그램을 완성함.');
+  ok(/금지어/.test(await K.innerText('#warn')) && /\d+<\/b> \/ 1500바이트|1500바이트/.test(await K.innerText('#meter')) && /저장 안 함/.test(await K.innerText('#meter')), '세특: 금지어·바이트 실시간');
+  await K.click('#save');
+  await K.waitForFunction(() => !/저장 안 함/.test(document.querySelector('#meter')?.textContent || ''));
+  let sk = await read(async db => (await getDoc(doc(db, 'setuk/2099-2_정보_StuA'))).data());
+  ok(sk.final.startsWith('학원에서') && sk.draft.startsWith(same) && sk.bytes > 0, '세특: 저장 → final(초안은 그대로)');
+  await K.click('#fin');
+  await K.waitForFunction(() => /확정 풀기/.test(document.querySelector('#fin')?.textContent || ''));
+  sk = await read(async db => (await getDoc(doc(db, 'setuk/2099-2_정보_StuA'))).data());
+  ok(sk.status === 'final' && /확정/.test(await K.innerText('#list tr[data-sid="StuA"]')), '세특: 확정');
+  await K.click('#ai');
+  await K.waitForSelector('.k-dialog');
+  ok(/확정 1명은 건너뜁니다/.test(await K.innerText('.k-dialog')) && /이름·학번은 보내지 않습니다/.test(await K.innerText('.k-dialog')), '세특: AI 요청 창(확정 제외 안내)');
+  await K.click('.k-dialog .k-btn--primary');
+  await K.waitForFunction(() => !document.querySelector('.k-dialog'));
+  await new Promise(r => setTimeout(r, 500));
+  const sj = await read(async db => (await getDoc(doc(db, 'setuk_jobs/2099-2_정보_S중__g1__c2'))).data());
+  ok(sj?.aiJob?.status === 'queued' && sj.aiJob.sids.join() === 'StuA,StuB' && sj.aiJob.redo === false && sj.banned.length > 5, '세특: [AI 초안 쓰기] → setuk_jobs 요청');
+  await shot(K, 'setuk');
 
   ok(errors.length === 0, '페이지 오류 없음' + (errors.length ? ' — ' + errors.join(' | ') : ''));
 } catch (e) {

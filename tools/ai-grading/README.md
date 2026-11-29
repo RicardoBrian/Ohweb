@@ -38,3 +38,17 @@
 - 건너뛰는 것: 미제출 등 상태가 있는 학생, 그 요소에 점수가 있거나 제안이 이미 있는 학생("다시" 체크 시 다시).
 - 글이 없거나 의미 없는 답뿐이면 AI 없이 가장 낮은 수준(model `rule`). 글만으로 못 보는 요소(앱 동작 등)는 `flag`(확인 필요) — 화면에서 주황 점선, [빈 칸에 제안 넣기]에서 빠짐.
 - 환경변수: `AI_SCORE_BATCH`(한 번에 보낼 학생 수, 4), `AI_GRADER_PARALLEL` 같이 씀.
+
+## 세특 초안 — `setuk-job.mjs`
+kaká [도구] → **세특**(`k/setuk.html`) → 학기·과목·반 → **[AI 초안 쓰기]**. 그 학기·과목·반의 평가(`score_assessments` term·subject·classKeys)에서 학생마다 근거를 모아 세특 초안을 쓴다(PLATFORM-DESIGN §5.5).
+
+| 어디 | 무엇 |
+|---|---|
+| `setuk_jobs/{학기_과목_반}.aiJob` | 요청·진행 `{status: queued→running→done/error, sids, redo, progress, message}`, 금지어 `banned` |
+| `setuk/{학기_과목_학생}` | 초안 `{evidence:[{id:'E1', src, text}], sentences:[{text, ev:['E1']}], draft, bytes, grade, model, draftAt}` — 선생님 글 `final`·`status` 는 안 건드림 |
+
+- 근거: 평가 결과(요소 점수·사유·메모·감점), 선생님 비고(`score_notes`), 시험 서술형·긴 답, 출처 설문 글, AI 실험실 기록 요약, 앱 작품 통계. 성취도는 점수가 들어간 평가로만.
+- 보내는 것: 과목, 금지어, 학생별 근거(A1, A2…). **이름·학번은 안 보냄**. 문장마다 근거 번호를 달게 하고, 없는 번호는 지운다.
+- 건너뛰는 것: `status:'final'`(확정)은 절대, 초안이 이미 있으면 "다시 쓰기" 일 때만. 근거가 없으면 AI 없이 빈 초안(model `rule`).
+- 환경변수: `AI_SETUK_BATCH`(한 번에 보낼 학생 수, 2).
+- 검사(화면): NEIS 바이트(한글 3·ASCII 1·줄바꿈 2, 1500), 금지어, 같은 반 다른 학생과 겹치는 문장 — `ohweb/public/setuk-core.js`.

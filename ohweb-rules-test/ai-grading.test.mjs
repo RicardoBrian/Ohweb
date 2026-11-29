@@ -107,6 +107,35 @@ ok((await read('score_results/SA1_T4')).items[1].score === 5, '점수는 그대�
 const sp = readFileSync(logFile, 'utf8').split('=====').filter(x => /## 평가: 내 앱/.test(x)).join('');
 ok(sp && !/김학생|박학생|최학생|T1|T2/.test(sp) && /level 0: 5점 — 불편을 줄인다/.test(sp) && /결과보고서/.test(sp) && !/a\.png/.test(sp), '평가 프롬프트: 이름·학번·파일 없이 수준 설명과 글 답');
 
+// 세특 초안: setuk_jobs 요청 → 근거 모아 AI 초안 → setuk (확정은 안 건드림, 근거 없는 학생은 빈 초안)
+const SK = await import('../tools/ai-grading/setuk-job.mjs');
+await env.withSecurityRulesDisabled(async c => {
+  const db = c.firestore();
+  await setDoc(doc(db, 'score_assessments/SK1'), { title: '변수 수행평가', subject: '정보', term: '2026-2', classKeys: ['K1'], maxScore: 10, criteria: [{ label: '설명', max: 10 }] });
+  await setDoc(doc(db, 'score_assessments/SK2'), { title: '아직 안 한 평가', subject: '정보', term: '2026-2', classKeys: ['K1'], maxScore: 10 });
+  await setDoc(doc(db, 'score_assessments/SK3'), { title: '다른 과목', subject: '윤리', term: '2026-2', classKeys: ['K1'], maxScore: 10 });
+  await setDoc(doc(db, 'score_results/SK1_U1'), { assessmentId: 'SK1', studentId: 'U1', studentName: '김학생', status: 'normal', score: 9, items: [{ label: '설명', score: 9, max: 10, reason: '변수를 상자에 비유함' }], memo: '친구에게 설명해 줌' });
+  await setDoc(doc(db, 'score_results/SK3_U1'), { assessmentId: 'SK3', studentId: 'U1', status: 'normal', score: 1, items: [{ label: '윤리', score: 1, max: 10, reason: '윤리 근거' }] });
+  await setDoc(doc(db, 'score_notes/SK1'), { notes: { U1: '질문을 자주 함' } });
+  await setDoc(doc(db, 'setuk/2026-2_정보_U3'), { term: '2026-2', subject: '정보', studentId: 'U3', classKey: 'K1', final: '선생님 확정 글', status: 'final' });
+  await setDoc(doc(db, 'setuk_jobs/2026-2_정보_K1'), { term: '2026-2', subject: '정보', classKey: 'K1', banned: ['학원'], aiJob: { status: 'queued', sids: ['U1', 'U2', 'U3'], redo: false } });
+});
+const kj = await SK.processSetukQueued();
+const kd = await read('setuk_jobs/2026-2_정보_K1');
+ok(kj.length === 1 && kd.aiJob.status === 'done' && kd.aiJob.progress.total === 2, `세특 작업: 확정 학생 빼고 2명 (${kd.aiJob.message})`);
+const u1 = await read('setuk/2026-2_정보_U1');
+ok(u1.draft.includes('상자에 비유') && u1.model === 'stub-model' && u1.draftAt && u1.final === undefined && u1.bytes > 0, '근거로 초안(draft) — 선생님 글(final)은 안 씀');
+ok(u1.sentences[0].ev.every(x => u1.evidence.some(e => e.id === x)) && !u1.sentences[0].ev.includes('E99'), '문장마다 근거 번호(없는 번호는 뺌)');
+ok(u1.grade === 'A' && u1.evidence.length === 2 && !u1.evidence.some(e => /윤리/.test(e.text)), `성취도는 채점한 평가로만(${u1.grade}), 다른 과목 근거는 안 씀`);
+const u2 = await read('setuk/2026-2_정보_U2');
+ok(u2.draft === '' && u2.model === 'rule', '근거 없으면 AI 없이 빈 초안');
+ok((await read('setuk/2026-2_정보_U3')).final === '선생님 확정 글', '확정은 그대로');
+const kp = readFileSync(logFile, 'utf8').split('=====').filter(x => /## 과목: 정보/.test(x)).join('');
+ok(kp && !/김학생|U1|U2/.test(kp) && /금지어\(쓰지 않는다\): 학원/.test(kp) && /질문을 자주 함/.test(kp), '세특 프롬프트: 이름·학번 없이 근거·금지어');
+await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'setuk_jobs/2026-2_정보_K1'), { term: '2026-2', subject: '정보', classKey: 'K1', aiJob: { status: 'queued', sids: ['U1'], redo: false } }));
+await SK.processSetukQueued();
+ok((await read('setuk_jobs/2026-2_정보_K1')).aiJob.progress.total === 0, '초안 있으면 다시 쓰기 아니면 건너뜀');
+
 await W.heartbeat();
 const hb = await read('appSettings/aiGradingWorker');
 ok(hb.lastSeen && hb.host, '연결 표시(appSettings/aiGradingWorker.lastSeen)');
