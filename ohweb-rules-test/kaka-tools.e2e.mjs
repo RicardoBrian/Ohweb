@@ -212,6 +212,24 @@ try {
   await sp.goto('http://localhost:8099/k/board.html?lesson=L1&block=bd1');
   await sp.waitForSelector('.kb-tile', { timeout: 20000 });
   ok('넓게 보기(영어): 블록 제목·옛 글 영어', (await sp.textContent('h1')) === 'My idea' && /Old post/.test(await sp.textContent('#board')) && /Add/.test(await sp.textContent('[data-add=""]')), await sp.textContent('#board'));
+  // 칸 색·칼럼형(사용자 2026-11-30: 해상도에 맞게 칸 수, 칸마다 색, 칼럼 구분)
+  await env.withSecurityRulesDisabled(async c => { const db = c.firestore();
+    const base = { classTitle: '1-2 정보', boardKey: '1-2 정보__S중__g1__c2', grade: '1', group: '2', num: '1', msgKo: '설명 글', imgs: [], likes: 0, commentCount: 0, pinned: false, deleted: false, createdAt: new Date(), updatedAt: new Date() };
+    for (let i = 0; i < 9; i++) await setDoc(doc(db, 'posts/PC' + i), { ...base, name: '학생' + i, studentId: 'S' + i, subKo: '결과물 ' + i, subEn: 'Work ' + i, column: i % 3 === 0 ? '아이디어' : i % 3 === 1 ? '질문' : '느낀 점' });
+  });
+  await sp.setViewportSize({ width: 1600, height: 1000 });
+  await sp.reload(); await sp.waitForSelector('.kb-tile', { timeout: 20000 });
+  ok('넓게 보기: 큰 화면에선 칸이 늘어남(1600px → 5칸 이상)', await sp.evaluate(() => document.querySelectorAll('.kb-wall__col').length >= 5), await sp.evaluate(() => document.querySelectorAll('.kb-wall__col').length));
+  ok('칸 색: 학생마다 다른 옅은 색', await sp.evaluate(() => new Set([...document.querySelectorAll('.kb-tile')].map(t => t.style.getPropertyValue('--t'))).size >= 4));
+  if (SHOT) await sp.screenshot({ path: SHOT + '/board-wide.png' });
+  await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'classes/K2'), { boardLayout: 'columns', columns: ['아이디어', '질문', '느낀 점'] }, { merge: true }); });
+  await sp.reload(); await sp.waitForSelector('.kb-shelf__col', { timeout: 20000 });
+  ok('칼럼형: 칼럼이 화면 폭을 나눠 채우고, 칼럼마다 색이 다름', await sp.evaluate(() => { const box = document.querySelector('.kb-shelf'), cs = [...box.querySelectorAll('.kb-shelf__col')];
+    const sum = cs.reduce((a, c) => a + c.getBoundingClientRect().width, 0); return cs.length >= 3 && sum > box.clientWidth * 0.85 && box.scrollWidth <= box.clientWidth + 1 && new Set(cs.map(c => c.style.getPropertyValue('--ct'))).size === cs.length; }));
+  if (SHOT) await sp.screenshot({ path: SHOT + '/board-columns.png' });
+  await env.withSecurityRulesDisabled(async c => { const db = c.firestore(); await setDoc(doc(db, 'classes/K2'), { boardLayout: 'free' }, { merge: true });
+    for (let i = 0; i < 9; i++) await setDoc(doc(db, 'posts/PC' + i), { deleted: true }, { merge: true }); });
+  await sp.setViewportSize({ width: 1280, height: 800 });
   await sp.evaluate(() => localStorage.setItem('ohinfo_lang', 'ko'));
   // 옛 ohdlet 화면에서도 같은 게시판·글
   await sp.goto('http://localhost:8099/ohdlet.html?board=1-2+%EC%A0%95%EB%B3%B4&school=S%EC%A4%91&grade=1&group=2');

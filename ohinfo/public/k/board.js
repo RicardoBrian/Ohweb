@@ -22,6 +22,10 @@ const nv = v => String(v || '').replace(/학년|년급|학|반|班|кл\./g, '')
 export const boardKeyOf = c => { const g = c.grade || '', grp = c.group || ''; return `${c.name || ''}__${c.schoolName || ''}${g ? '__g' + g : ''}${grp ? '__c' + grp : ''}`; };
 const boardKeyBase = c => `${c.name || ''}__${c.schoolName || ''}`;
 const TILE_W = 220, GAP = 16;
+// 칸 색: 학생마다(칼럼형은 칼럼마다) 옅은 색을 하나씩 — 테두리 없이 바탕 색으로만 나눈다. 파란색은 안 쓴다(§7.2).
+const TINTS = ['#2f6a4f', '#b08a2e', '#b0553a', '#7a5a8a', '#6b7d34', '#a8566e', '#8a6a4a', '#3f7a6c'];
+const hashOf = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+const tintOf = key => TINTS[hashOf(key) % TINTS.length];
 
 export const BOARD_CSS = `
 .kb { display: grid; gap: var(--space-4); }
@@ -33,8 +37,9 @@ export const BOARD_CSS = `
 /* 벽: 타일 하나 = 학생 결과물 하나. 테두리·그림자 없이 옅은 바탕만 */
 .kb-wall { display: grid; gap: ${GAP}px; align-items: start; }
 .kb-wall__col { display: grid; gap: ${GAP}px; align-content: start; min-width: 0; }
-.kb-tile { background: var(--surface); border-radius: var(--radius-md); overflow: hidden; min-width: 0; }
-.kb-tile.is-mine { outline: 2px solid var(--accent-soft); }
+.kb-tile { --t: var(--ink-3); background: color-mix(in srgb, var(--t) 12%, var(--surface)); box-shadow: inset 0 4px 0 var(--t); border-radius: var(--radius-md); overflow: hidden; min-width: 0; }
+.kb-tile.is-mine { outline: 2px solid var(--t); outline-offset: 1px; }
+.kb-tile .kb-tile__img { margin-top: 4px; }
 .kb-tile__open { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; color: inherit; font: inherit; cursor: pointer; }
 .kb-tile__open:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .kb-tile__img { position: relative; display: block; background: var(--surface-2); }
@@ -51,10 +56,13 @@ export const BOARD_CSS = `
 .kb-cnt[aria-pressed="true"] { color: var(--danger); }
 .kb-cnt[aria-pressed="true"] svg { fill: currentColor; }
 .kb-none { margin: 0; }
-/* 칼럼형: 칼럼이 옆으로 늘어선다(넘치면 옆으로 넘김) */
-.kb-shelf { display: grid; grid-auto-flow: column; grid-auto-columns: 260px; gap: var(--space-5); overflow-x: auto; padding-bottom: var(--space-2); align-items: start; }
-.kb-shelf__col { display: grid; gap: ${GAP}px; align-content: start; }
-.kb-shelf__head { display: flex; align-items: center; gap: var(--space-2); font: 600 15px/22px var(--font-sans); margin: 0; }
+/* 칼럼형: 칼럼이 옆으로 늘어선다. 화면이 넓으면 칼럼이 폭을 나눠 채우고, 좁으면 옆으로 넘긴다.
+   칼럼마다 색 하나 — 칼럼 바탕은 아주 옅게, 그 칼럼 글은 같은 색으로 조금 진하게 */
+.kb-shelf { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(240px, 1fr); gap: var(--space-3); overflow-x: auto; padding-bottom: var(--space-2); align-items: start; }
+.kb-shelf__col { --ct: var(--ink-3); display: grid; gap: ${GAP - 4}px; align-content: start; padding: var(--space-3); border-radius: var(--radius-md); background: color-mix(in srgb, var(--ct) 9%, transparent); min-height: 120px; }
+.kb-shelf__col .kb-tile { background: color-mix(in srgb, var(--ct) 7%, var(--surface)); box-shadow: inset 0 4px 0 var(--ct); }
+.kb-shelf__col .kb-tile.is-mine { outline-color: var(--ct); }
+.kb-shelf__head { display: flex; align-items: center; gap: var(--space-2); font: 600 15px/22px var(--font-sans); margin: 0; padding: 0 0 6px 2px; color: color-mix(in srgb, var(--ct) 75%, var(--ink)); border-bottom: 2px solid var(--ct); }
 .kb-shelf__head .n { font-weight: 400; color: var(--ink-3); }
 .kb-shelf__head .k-ibtn { width: 28px; height: 28px; margin-left: auto; }
 /* 창: 크게 보기·올리기 */
@@ -147,7 +155,7 @@ export function mountBoard(el, { board, me, lang = 'ko' }) {
   function tileHtml(p) {
     if (!SAFE_ID.test(p.id)) return '';
     const sub = subOf(p), msg = msgOf(p), pics = picsOf(p), mine = myId && String(p.studentId) === myId;
-    return `<article class="kb-tile${mine ? ' is-mine' : ''}" data-post="${esc(p.id)}">
+    return `<article class="kb-tile${mine ? ' is-mine' : ''}" data-post="${esc(p.id)}" style="--t:${tintOf(p.studentId || p.id)}">
       <button type="button" class="kb-tile__open" data-open="${esc(p.id)}" aria-label="${esc(sub || msg.slice(0, 40) || p.name || '')}">
         ${pics.length ? `<span class="kb-tile__img"><img src="${esc(pics[0])}" alt="" loading="lazy">${pics.length > 1 ? `<span class="kb-tile__more">+${pics.length - 1}</span>` : ''}</span>` : ''}
         ${sub || msg ? `<span class="kb-tile__text">${sub ? `<span class="kb-tile__sub">${esc(sub)}</span>` : ''}${msg ? `<span class="kb-tile__msg">${esc(msg)}</span>` : ''}</span>` : ''}
@@ -164,8 +172,8 @@ export function mountBoard(el, { board, me, lang = 'ko' }) {
     if (cls.boardLayout === 'columns') {
       const cols = [...(cls.columns || [])]; if (posts.some(p => !cols.includes(p.column))) cols.push(null);
       box.className = 'kb-shelf';
-      box.innerHTML = cols.map(c => { const ps = sorted(posts.filter(p => c === null ? !(cls.columns || []).includes(p.column) : p.column === c)), name = c === null ? t.etc : colName(c);
-        return `<section class="kb-shelf__col"><h3 class="kb-shelf__head">${esc(name)} <span class="n">${ps.length}</span>${c !== null ? `<button type="button" class="k-ibtn" data-add="${esc(c)}" aria-label="${esc(t.addTo(name))}" data-tip="${esc(t.addTo(name))}">${icon('plus', 16)}</button>` : ''}</h3>${ps.map(tileHtml).join('')}</section>`; }).join('');
+      box.innerHTML = cols.map((c, ci) => { const ps = sorted(posts.filter(p => c === null ? !(cls.columns || []).includes(p.column) : p.column === c)), name = c === null ? t.etc : colName(c);
+        return `<section class="kb-shelf__col" style="--ct:${c === null ? 'var(--ink-3)' : TINTS[ci % TINTS.length]}"><h3 class="kb-shelf__head">${esc(name)} <span class="n">${ps.length}</span>${c !== null ? `<button type="button" class="k-ibtn" data-add="${esc(c)}" aria-label="${esc(t.addTo(name))}" data-tip="${esc(t.addTo(name))}">${icon('plus', 16)}</button>` : ''}</h3>${ps.map(tileHtml).join('')}</section>`; }).join('');
       return;
     }
     const n = Math.max(1, Math.floor((box.clientWidth + GAP) / (TILE_W + GAP))); ncols = n;
