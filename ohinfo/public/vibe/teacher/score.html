@@ -4,11 +4,12 @@
   <script src="/vibe/shared/demo.js"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>시험 점수 확인 — kakainfo 관리자</title>
+  <title>시험 점수 확인 · kaká</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
   <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="https://kakainfo.com/kaka/kaka.css?v=1128">
   <script src="admin-auth.js"></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -193,8 +194,9 @@
     body.ui-sky.dark table.sc td.no, body.ui-sky.dark table.sc td.name, body.ui-sky.dark table.sc th.no, body.ui-sky.dark table.sc th.name { background: var(--bg-elevated); }
     body.ui-sky table.sc tr:not(.dirty):hover td.no, body.ui-sky table.sc tr:not(.dirty):hover td.name { background: var(--bg-elevated, #fff); }
   </style>
+  <link rel="stylesheet" href="score-kaka.css">
 </head>
-<body class="ui-sky">
+<body class="ui-sky kaka">
 
 <svg width="0" height="0" style="position:absolute;">
   <defs>
@@ -218,14 +220,11 @@
   </defs>
 </svg>
 
-<nav class="nav">
-  <a href="admin.html" class="nav-brand"><img src="logo.png" alt="kakainfo"><span class="nav-brand-title">시험 점수 확인</span></a>
-  <div style="flex:1"></div>
-  <button class="waffle-btn" title="메뉴" onclick="openAppModal()">
-    <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor"><rect width="5" height="5" rx="1.2"/><rect x="6.5" width="5" height="5" rx="1.2"/><rect x="13" width="5" height="5" rx="1.2"/><rect y="6.5" width="5" height="5" rx="1.2"/><rect x="6.5" y="6.5" width="5" height="5" rx="1.2"/><rect x="13" y="6.5" width="5" height="5" rx="1.2"/><rect y="13" width="5" height="5" rx="1.2"/><rect x="6.5" y="13" width="5" height="5" rx="1.2"/><rect x="13" y="13" width="5" height="5" rx="1.2"/></svg>
-  </button>
-  <div class="dark-toggle" onclick="toggleDark()" title="다크모드 전환"></div>
-</nav>
+<!-- kaká 머리글(k/k.js header('tools') 와 같은 모양). 옛 .nav·와플 메뉴·왼쪽 메뉴(admin-nav.js)는 이제 없다 -->
+<header class="k-header"><a class="k-logo" href="k/index.html" aria-label="kaká 오늘" id="kLogo">kaká</a>
+  <nav class="k-nav"><a href="k/index.html">오늘</a><a href="k/qna.html">질문</a><a href="k/tools.html" aria-current="page">도구</a><a href="k/manage.html">관리</a></nav>
+  <div class="k-header__end"><a class="k-btn k-btn--ghost k-btn--sm" href="admin.html">지금 관리자 화면</a><span class="k-avatar" aria-label="견본 선생님">오</span></div></header>
+<script type="module">import('https://kakainfo.com/kaka/logo.js?v=1128').then(m => { document.getElementById('kLogo').innerHTML = m.LOGO_SVG; }).catch(() => {});</script>
 
 <div class="app-modal" id="appModal" onclick="if(event.target===this)closeAppModal()">
   <div class="app-modal-card">
@@ -1309,6 +1308,5 @@ function openAppModal() { document.getElementById('appModal').classList.add('ope
 function closeAppModal() { document.getElementById('appModal').classList.remove('open'); }
 (function () { if (localStorage.getItem('dark') === '1') document.body.classList.add('dark'); })();
 </script>
-<script src="admin-nav.js"></script>
 </body>
 </html>
