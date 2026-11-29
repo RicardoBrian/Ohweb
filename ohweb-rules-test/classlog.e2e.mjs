@@ -257,6 +257,54 @@ await p.click('#lmSave');
 await p.waitForSelector('#todayList .lesson .badge.ok');
 ok('일지 저장 후 "작성" 표시', true);
 
+// 4b) 미리 쓴 일지의 칸이 시간표 변경으로 없어지면 → 같은 반·과목의 다음 수업으로 옮김(지난 일지는 그대로)
+{
+  const uid = await p.evaluate(async () => (await import('./firebase-config.js')).auth.currentUser?.uid);
+  const ls = await p.evaluate(async () => {
+    const out = [];
+    for (const w of [1, 2]) out.push(...(await (await fetch(`/api/comci?code=43917&teacher=10&week=${w}`)).json()).lessons);
+    return out.map((x) => ({ date: x.date, period: x.period, grade: x.grade, cls: x.class, subject: x.subjectName }));
+  });
+  const busy = new Set(ls.map((x) => `${x.date}_${x.period}`));
+  const fri = '2026-10-30';
+  const gap = [1, 2, 3, 4, 5, 6].find((pp) => !busy.has(`${fri}_${pp}`));
+  const key = (x) => `${x.date}_${String(x.period).padStart(2, '0')}`;
+  const later = ls.filter((x) => key(x) > key({ date: fri, period: gap })).sort((a, b) => key(a).localeCompare(key(b)));
+  const pick = later[0];
+  const next = later.find((x) => x.grade === pick.grade && x.cls === pick.cls && x.subject === pick.subject);
+  const old = `${fri}_${gap}_${pick.grade}-${pick.cls}`;
+  const past = `2026-10-27_${[1, 2, 3, 4, 5, 6].find((pp) => !busy.has(`2026-10-27_${pp}`))}_${pick.grade}-${pick.cls}`;
+  const want = `${next.date}_${next.period}_${next.grade}-${next.cls}`;
+  await env.withSecurityRulesDisabled(async (c) => {
+    const col = c.firestore().collection(`classlog_users/${uid}/logs`);
+    const base = { grade: pick.grade, cls: pick.cls, subject: pick.subject, status: 'done', content: '미리 쓴 일지', unit: '3단원', homework: '', note: '' };
+    await col.doc(old).set({ ...base, date: fri, period: gap });
+    const [pd, pp] = past.split('_');
+    await col.doc(past).set({ ...base, date: pd, period: Number(pp), content: '지난 일지' });
+  });
+  await p.reload();
+  await p.waitForSelector('#app:not(.hidden)');
+  let st = null;
+  for (let i = 0; i < 60; i++) {
+    await env.withSecurityRulesDisabled(async (c) => {
+      const col = c.firestore().collection(`classlog_users/${uid}/logs`);
+      const [a, b, d] = await Promise.all([col.doc(old).get(), col.doc(want).get(), col.doc(past).get()]);
+      st = { oldGone: !a.exists, moved: b.data(), pastKept: d.exists };
+    });
+    if (st.oldGone && st.moved) break;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  ok('시간표에서 없어진 미리 쓴 일지 → 같은 반·과목 다음 수업으로 옮김(내용·movedFrom 유지)',
+    st.oldGone && st.moved?.content === '미리 쓴 일지' && st.moved?.movedFrom === old && st.moved?.date === next.date && st.moved?.period === next.period, JSON.stringify({ old, want, st }));
+  ok('지난 날짜 일지는 옮기지 않음', st.pastKept);
+  await env.withSecurityRulesDisabled(async (c) => {
+    const col = c.firestore().collection(`classlog_users/${uid}/logs`);
+    await Promise.all([col.doc(want).delete(), col.doc(past).delete()]);
+  });
+  await p.reload();
+  await p.waitForSelector('#app:not(.hidden)');
+}
+
 // 5) 진도 계획: 여러 줄 붙여넣기 → 저장
 await p.click('.tab[data-go="progress"]'); // 진도 탭 → 위의 [진도 현황 | 진도 계획]에서 한 번에
 await p.click('#sec-progress [data-pp="plan"]');
@@ -432,7 +480,7 @@ ok('목록 바깥을 누르면 닫힘', await p.$eval('#lmUnitMenu', (e) => e.cl
 await p.click('#lmContentBtn');
 await p.waitForSelector('#lmContentMenu .combo-opt');
 await p.click('#lmContentMenu .combo-opt');
-ok('이전 수업 내용을 눌러 가져옴', (await p.inputValue('#lmContent')).includes('일차방정식 풀이 연습'));
+{ const v = await p.inputValue('#lmContent'); const o = await p.locator('#lmContentMenu .combo-opt').allTextContents(); ok('이전 수업 내용을 눌러 가져옴', v.includes('일차방정식 풀이 연습'), JSON.stringify({ v, o })); }
 await p.fill('#lmContent', '');
 await p.click('#lmCancel');
 await p.waitForSelector('#logModal.show', { state: 'detached' });
