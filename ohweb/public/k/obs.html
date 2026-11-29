@@ -66,7 +66,7 @@
 // 저장은 이 기기(localStorage obs_queue)에 먼저 두고 올린다 — 교실 와이파이가 약해도 잃지 않게. 다 올라가면 줄에서 지운다.
 // 데이터: observations/{id}, 설정 observation_settings/main {tags, periods:[{id,name,start,end,classKeys}]} — 모두 선생님만.
 import { header, requireAdmin, esc, toast, $, db, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where, serverTimestamp,
-  loadCourses, loadLessons, orderLessons, lastOpenFor, newId } from './k.js?v=1128';
+  loadCourses, loadLessons, orderLessons, lastOpenFor, newId } from './k.js?v=1150';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import { classKey, classLabel, nv } from '../score-core.js';
 import { DEFAULT_TAGS, termOf, dayOf, dayLabel, periodNow, seatLayout, obsText } from './obs-core.js?v=1';
@@ -158,7 +158,7 @@ function paint() {
   const list = allObs(), today = dayOf(), studs = S.classes[S.key]?.students || [];
   const q = queue().length;
   $('#q').innerHTML = q ? `<span class="k-chip k-chip--warn">보낼 기록 ${q}</span>` : S.offline ? '<span class="k-chip k-chip--warn">연결 안 됨</span>' : '';
-  $('#sub').textContent = S.lesson ? `${S.lesson.no}차시 ${S.lesson.name}` : '';
+  $('#sub').textContent = S.lesson ? `${S.lesson.no} ${S.lesson.name}` : '';
   const none = S.period ? studs.filter(s => !list.some(o => o.studentId === s.id && inPeriod(o))) : [];
   $('#band').innerHTML = S.period ? `<div class="ob-band" id="period"><b>${esc(S.period.name)} 관찰 기간</b> · ${esc(dayLabel(S.period.end))}까지 · ${none.length ? `아직 기록 없는 학생 ${none.length}명` : '모두 기록함'}</div>` : '';
   // 자리판
@@ -203,7 +203,7 @@ function paintPanel() {
   if (PHONE) el.hidden = !S.sel && !S.list;
   if (S.sel) {
     const s = stu(S.sel), mineObs = list.filter(o => o.studentId === S.sel);
-    const auto = [S.lesson && `${S.lesson.no}차시 ${S.lesson.name}`, ...(S.lesson?.standards || []).map(x => `[${x}]`)].filter(Boolean).join(' · ');
+    const auto = [S.lesson && `${S.lesson.no} ${S.lesson.name}`, ...(S.lesson?.standards || []).map(x => `[${x}]`)].filter(Boolean).join(' · ');
     el.innerHTML = `<h2>${esc(s?.number)}번 ${esc(s?.name)} ${S.period && !mineObs.some(inPeriod) ? '<span class="k-chip k-chip--warn">기간 기록 없음</span>' : ''}
         <button class="k-ibtn" data-act="close" data-tip="닫기" aria-label="닫기" style="margin-left:auto">${icon('x', 18)}</button></h2>
       <div class="ob-tags" id="tags">${tagBtns([])}</div>

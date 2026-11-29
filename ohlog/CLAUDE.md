@@ -28,3 +28,7 @@
 - 선생님이 그날 연 화면과 일지 저장 수를 `classlog_users/{uid}/plans/_usage` 한 문서에 `{ days: { 'YYYY-MM-DD': { today: true, week: true, save: 3 } } }` 로 남긴다(`app.js` `track`). 같은 날 같은 화면은 한 번만 쓴다. 관리자 본인은 남기지 않는다.
 - `plans` 에 두는 건 Firestore 규칙을 바꾸지 않기 위해서다. `planDocs()` 는 `items` 배열이 있는 문서만 계획으로 보므로 `_prefs`·`_usage` 는 계획 목록에 안 나온다.
 - 관리자 '승인 관리' → '사용 기록' 카드: 날짜별로 쓴 선생님·화면·저장 수, 최근 30일 화면별 사용 교사 수. 2026-11-24 부터 기록.
+
+## 수업일지(ohlog) — kaká 와 잇기(관리자 계정만)
+- 관리자(`ADMIN_EMAIL`) 계정이면 kaká 과목(`courses`·`course_lessons`, 규칙 `isAdmin()`)을 실시간으로 읽어 진도 계획 앞에 붙인다(`app.js` `watchKaka`·`kakaPlan`·`planOf`). 다른 선생님은 읽지 않는다. 자세한 것: `PLATFORM-DESIGN.md` §8.25.
+- 미리 쓴 일지의 칸이 시간표 변경으로 없어지면 같은 반·과목의 다음 빈 수업으로 옮긴다(`relocateLogs`, 트랜잭션 — 폰·PC 동시에 열려 있어도 한 번만). 지난 날짜·저장본·대체 시간표 주는 안 옮긴다.

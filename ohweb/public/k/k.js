@@ -94,12 +94,32 @@ export async function loadLessons(courseId) {
   const snap = await getDocs(query(collection(db, 'course_lessons'), where('courseId', '==', courseId)));
   return snap.docs.map(d => ({ id: d.id, ...d.data() }));
 }
-// 단원 순서 → 단원 안 순서로 줄 세우고 과목 전체 차시 번호(no)를 붙인다. 단원이 지워진 차시는 맨 뒤.
+// 단원 순서 → 단원 안 순서로 줄 세우고 차시 번호(no)를 '단원-차시'(예: 2-1)로 붙인다(§8.25). 단원이 지워진 차시는 맨 뒤, 번호는 '-N'.
+// 수업일지(ohlog/public/app.js kakaPlan)·학생 서버(ohinfo/functions/api/lesson.js)도 같은 방식으로 센다.
 export function orderLessons(course, lessons) {
   const uIdx = Object.fromEntries((course.units || []).map((u, i) => [u.id, i]));
   const list = [...lessons].sort((a, b) => ((uIdx[a.unitId] ?? 1e9) - (uIdx[b.unitId] ?? 1e9)) || (a.order - b.order));
-  list.forEach((l, i) => { l.no = i + 1; });
+  const seen = {};
+  list.forEach(l => { const u = uIdx[l.unitId]; seen[u] = (seen[u] || 0) + 1; l.no = `${u == null ? '' : u + 1}-${seen[u]}`; });
   return list;
+}
+// 차시 이름 앞에 손으로 붙인 번호(1. / 3) / 2차시 / ① / (4))를 떼어 낸 이름. 날짜(11/4)는 뜻이 있어 그대로 둔다.
+export const stripLessonNo = name => String(name || '').replace(/^\s*(?:\d+\s*차시\s*[:.)\-]?|\(\d+\)|\d+\s*[.)](?!\d)|[①-⑳⓪])\s*/, '').trim() || String(name || '');
+// 수업일지(classnote.gwansan.com, ohlog) — 같은 Google 계정이라 같은 uid 로 내 일지를 읽는다(§8.25). 일지 앱을 안 쓰면 null.
+export async function loadClassLogs() {
+  try {
+    const uid = auth.currentUser?.uid; if (!uid) return null;
+    const p = await getDoc(doc(db, 'classlog_users', uid));
+    if (!p.exists()) return null;
+    const logs = (await getDocs(collection(db, 'classlog_users', uid, 'logs'))).docs.map(d => ({ id: d.id, ...d.data() }));
+    return { school: p.data().schoolName || '', logs };
+  } catch { return null; }
+}
+// 그 과목 반의 가장 최근(오늘까지) 일지. 학교·학년·반이 같은 것만.
+export function lastLogFor(cl, course, cls, today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })) {
+  if (!cl || (cl.school && course.schoolName !== cl.school)) return null;
+  return cl.logs.filter(l => String(l.grade) === nv(course.grade) && String(l.cls) === nv(cls) && l.date <= today && l.status !== 'cancel' && (l.unit || l.content))
+    .sort((a, b) => (b.date + String(b.period).padStart(2, '0')).localeCompare(a.date + String(a.period).padStart(2, '0')))[0] || null;
 }
 // 반마다 다음에 공개할 차시 = 순서대로 봤을 때 그 반에 아직 안 연 첫 차시
 export function nextFor(ordered, cls) {

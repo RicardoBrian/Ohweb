@@ -108,7 +108,7 @@ try {
     await dlg({ name, standards: name === '반복' ? '9정04-02' : '' });
     await page.waitForSelector(`text=${name}`);
   }
-  ok('차시 두 개, 번호 1·2', (await page.locator('.k-lesson__no').allTextContents()).join() === '1차시,2차시');
+  ok('차시 두 개, 번호 1·2', (await page.locator('.k-lesson__no').allTextContents()).join() === '1-1,1-2');
 
   await page.click('[data-cls="1"] >> nth=0');
   await page.waitForSelector('[data-cls="1"][aria-pressed="true"]');
@@ -127,6 +127,25 @@ try {
   ls = await lessonsInDb();
   ok('차시 고치기: 이름·성취기준·번역', (l => l.standards.length === 2 && l.i18n.ru === '[ru] 반복문')(ls.find(l => l.order === 1)), JSON.stringify(ls.map(l => [l.name, l.order, l.standards, l.i18n])));
 
+  // 이름 앞에 손으로 적은 번호 → [번호 떼기](번호는 단원-차시로 저절로)
+  await page.click('[data-ladd]');
+  await dlg({ name: '3. 조건 고르기', standards: '' });
+  await page.waitForSelector('#strip-no');
+  await page.click('#strip-no');
+  await dlg({});
+  await page.waitForFunction(() => !document.querySelector('#strip-box') && [...document.querySelectorAll('.k-lesson__title')].some(e => e.textContent === '조건 고르기'));
+  ls = await lessonsInDb();
+  ok('이름 앞 번호 떼기: "3. 조건 고르기" → "조건 고르기", 번호는 1-1·1-2·1-3', ls.some(l => l.name === '조건 고르기') && (await page.locator('.k-lesson__no').allTextContents()).join() === '1-1,1-2,1-3', JSON.stringify(ls.map(l => l.name)));
+
+  // 수업일지(같은 계정)에 1학년 1반 일지가 있으면 오늘 화면에 반마다 마지막 일지
+  const myUid = await page.evaluate(async () => (await import('/firebase-config.js')).auth.currentUser?.uid);
+  await env.withSecurityRulesDisabled(async c => {
+    const db = c.firestore();
+    await setDoc(doc(db, 'classlog_users/' + myUid), { email: ADMIN_EMAIL, status: 'approved', schoolName: 'S중', teacherId: 1 });
+    await setDoc(doc(db, `classlog_users/${myUid}/logs/2020-03-02_1_1-1`), { date: '2020-03-02', period: 1, grade: 1, cls: 1, subject: '정보', status: 'normal', unit: '1-1 반복문', content: '' });
+    await setDoc(doc(db, `classlog_users/${myUid}/logs/2099-03-02_1_1-1`), { date: '2099-03-02', period: 1, grade: 1, cls: 1, subject: '정보', status: 'normal', unit: '미래 일지', content: '' });
+  });
+
   await page.click('[data-tab="students"]');
   await page.waitForSelector('.k-table');
   const rows = await page.locator('.k-table tbody tr').allTextContents();
@@ -134,9 +153,14 @@ try {
   if (SHOT) await page.screenshot({ path: SHOT + '/k-course-students.png' });
 
   await page.click('.k-nav a:first-child');
-  await page.waitForSelector('text=다음: 1차시 반복문');
-  ok('오늘: 1반 다음 = 1차시(순서 바꾼 뒤 안 연 첫 차시)', true);
+  await page.waitForSelector('text=다음: 1-1 반복문');
+  ok('오늘: 1반 다음 = 1-1(순서 바꾼 뒤 안 연 첫 차시)', true);
+  await page.waitForSelector('[data-log]');
+  const logLines = await page.locator('[data-log]').allTextContents();
+  ok('오늘: 수업일지의 그 반 마지막 일지(오늘까지)가 반 줄에 보임', logLines.length === 1 && logLines[0] === '일지 3/2 · 1-1 반복문', JSON.stringify(logLines));
   if (SHOT) await page.screenshot({ path: SHOT + '/k-today.png' });
+  await page.click('[data-cls="1"]');
+  await page.waitForSelector('text=다음: 1-3 조건 고르기');
   await page.click('[data-cls="1"]');
   await page.waitForSelector('text=모든 차시를 공개했습니다');
   ls = await lessonsInDb();

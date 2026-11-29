@@ -282,14 +282,14 @@ export class Columns {
 // 반마다 고르는 도구: 목록 불러오기 → [{ v: 블록에 저장할 값, label, cls: 그 반 것이면 반 }]
 const PICK = {
   board: { field: 'boards', what: '게시판', load: async (c, nv) => {
-    const { db, collection, getDocs } = await import('./k.js?v=1128');
+    const { db, collection, getDocs } = await import('./k.js?v=1150');
     return (await getDocs(collection(db, 'classes'))).docs.map(d => d.data())
       .filter(x => x.status === 'ON' && (x.schoolName || '관산중학교') === (c.schoolName || '관산중학교') && (!x.grade || nv(x.grade) === nv(c.grade)))
       .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko'))
       .map(x => ({ v: { name: x.name || '', school: x.schoolName || '', grade: x.grade || '', group: x.group || '' }, cls: x.group || '', label: (x.name || '') + (x.group ? '' : x.grade ? ' · 학년 전체' : ' · 학교 전체') }));
   } },
   ailab: { field: 'labs', what: 'AI 실험실 수업', load: async (c, nv) => {
-    const { db, collection, getDocs, query, where } = await import('./k.js?v=1128');
+    const { db, collection, getDocs, query, where } = await import('./k.js?v=1150');
     return (await getDocs(query(collection(db, 'ai_assignments'), where('status', '==', 'ON')))).docs.map(d => ({ id: d.id, ...d.data() }))
       .filter(a => (!a.schoolName || a.schoolName === c.schoolName) && (!a.grade || nv(a.grade) === nv(c.grade)))
       .sort((a, b) => (a.title || a.id).localeCompare(b.title || b.id, 'ko'))
