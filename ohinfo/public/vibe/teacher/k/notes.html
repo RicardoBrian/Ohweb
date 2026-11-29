@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <script src="/vibe/shared/demo.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>설명글 · kaká</title>
+<link rel="icon" href="https://kakainfo.com/kaka/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://kakainfo.com/kaka/kaka.css?v=1129">
+<link rel="stylesheet" href="k.css?v=1128">
+<style>
+  .lead { margin: 0; color: var(--ink-2); font: 400 15px/22px var(--font-sans); }
+  .acts-top { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: 0 0 var(--space-5); }
+  .mig { margin: 0 0 var(--space-5); max-width: 640px; font: 400 14px/22px var(--font-sans); color: var(--ink-2); }
+  .grp { margin: 0 0 var(--space-5); max-width: 640px; }
+  .grp > h2 { font: 600 16px/24px var(--font-sans); margin: 0 0 var(--space-1); }
+  .notes { list-style: none; margin: 0; padding: 0; }
+  .notes > li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-2); padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
+  .notes a.t { font: 600 15px/22px var(--font-sans); color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+  .notes a.t:hover { text-decoration: underline; }
+  .notes .m { flex-basis: 100%; font: 400 13px/18px var(--font-sans); color: var(--ink-3); overflow-wrap: anywhere; }
+  .notes .acts { display: flex; gap: 2px; }
+  .none { color: var(--ink-3); font: 400 14px/22px var(--font-sans); }
+  .picks { display: grid; gap: 6px; max-height: 50vh; overflow: auto; }
+  .picks label { display: flex; gap: 8px; align-items: baseline; font: 400 14px/20px var(--font-sans); }
+  .picks small { color: var(--ink-3); }
+</style>
+</head>
+<body>
+<div class="sk-head" aria-hidden="true"><span class="sk" style="width:92px;height:22px"></span><span class="sk" style="width:96px;height:16px"></span></div>
+<script type="module">
+// 설명글 목록(PLATFORM-DESIGN §3.1, §8.20) — 연수·공지·안내. 문서는 docs(kind: 'note'), 편집은 lesson.html?note=, 공개 화면은 kakainfo.com/n/{주소}.
+// 노션(note.kakainfo.com)에 남은 연수·안내 페이지는 [노션에서 옮기기]로 가져오고, 옛 주소는 설명글로 넘긴다(appSettings/ohnotion_site.kaka = 'note').
+import { $, esc, header, toast, dialog, requireAdmin, skel, translateName, db, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where, serverTimestamp } from './k.js?v=1128';
+import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
+import { fsEncode } from 'https://kakainfo.com/kaka/render.js?v=1139';
+import { readNotion, withIds, translateBlocks } from './notion-batch.js?v=1129';
+import { noteSlug, noteUrl, noteChip, noteLabel } from './notes-core.js?v=1129';
+
+await requireAdmin();
+document.body.innerHTML = header('tools') + `<main class="k-page"><div class="k-page__head"><span class="k-page__eyebrow"><a href="tools.html" style="color:inherit">도구</a></span><h1 class="t-display">설명글</h1>
+  <p class="lead">연수·공지·안내처럼 과목 밖에 두는 글입니다. 로그인 없이 주소로 열리고, 비밀번호를 걸 수 있습니다.</p></div>
+  <div class="acts-top"><button class="k-btn k-btn--primary" id="new">${icon('plus')}새 설명글</button></div><p class="mig" id="mig" hidden></p><div id="body">${skel(4)}</div></main>`;
+
+let notes = [], pending = [];
+const fmt = t => t?.toDate ? t.toDate().toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' }) : '';
+
+async function load() {
+  const [ns, pages, site] = await Promise.all([
+    getDocs(query(collection(db, 'docs'), where('kind', '==', 'note'))),
+    getDocs(collection(db, 'notion_pages')).catch(() => null),
+    getDoc(doc(db, 'appSettings', 'ohnotion_site')).catch(() => null),
+  ]);
+  notes = ns.docs.map(d => ({ id: d.id, ...d.data() }));
+  const moved = site?.exists() ? site.data().kaka || {} : {};
+  const have = new Set(notes.map(n => n.notionSlug).filter(Boolean));
+  // 아직 kaká로 안 옮긴 노션 페이지 = 수업 차시로도 설명글로도 안 간 것
+  pending = (pages?.docs || []).map(d => ({ slug: d.id, ...d.data() })).filter(p => (p.pageId || p.url) && !moved[p.slug] && !have.has(p.slug))
+    .sort((a, b) => (a.category || '').localeCompare(b.category || '', 'ko') || (a.title || a.slug).localeCompare(b.title || b.slug, 'ko'));
+  paint();
+}
+
+function paint() {
+  $('#mig').hidden = !pending.length;
+  $('#mig').innerHTML = pending.length ? `노션(note.kakainfo.com)에 아직 남은 페이지가 ${pending.length}개 있습니다. <button class="k-btn k-btn--sm" id="migrate">${icon('import')}노션에서 옮기기</button>` : '';
+  if (!notes.length) { $('#body').innerHTML = '<p class="none">아직 설명글이 없습니다.</p>'; return; }
+  const groups = {};
+  for (const n of notes) (groups[n.category || ''] ||= []).push(n);
+  const cats = Object.keys(groups).sort((a, b) => (!a) - (!b) || a.localeCompare(b, 'ko'));
+  $('#body').innerHTML = cats.map(c => `<section class="grp"><h2>${esc(c || '분류 없음')}</h2><ul class="notes">${groups[c]
+    .sort((a, b) => (a.title || '').localeCompare(b.title || '', 'ko'))
+    .map(n => `<li data-id="${esc(n.id)}"><a class="t" href="lesson.html?note=${encodeURIComponent(n.id)}">${noteLabel(n)}</a>${noteChip(n)}
+      <span class="acts"><button class="k-ibtn" data-copy aria-label="주소 복사" data-tip="주소 복사">${icon('copy')}</button><a class="k-ibtn" href="${esc(noteUrl(n))}" target="_blank" rel="noopener" aria-label="공개 화면 열기" data-tip="공개 화면 열기">${icon('eye')}</a><button class="k-ibtn" data-del aria-label="지우기" data-tip="지우기">${icon('trash')}</button></span>
+      <span class="m">kakainfo.com/n/${esc(n.slug)}${n.updatedAt ? ' · ' + fmt(n.updatedAt) + ' 고침' : ''}${n.notionSlug ? ' · 노션에서 옮김' : ''}</span></li>`).join('')}</ul></section>`).join('');
+}
+
+async function create() {
+  const r = await dialog({ title: '새 설명글', ok: '만들기', fields: [{ key: 'title', label: '제목' }, { key: 'slug', label: '주소', hint: 'kakainfo.com/n/ 뒤에 붙습니다. 띄어쓰기와 / ? # 는 쓸 수 없습니다. 예: 메신저-사용법' }],
+    extra: `<label class="k-field"><span class="k-label">분류</span><input class="k-input" name="category" list="cats" placeholder="연수, 공지, 안내" autocomplete="off"><datalist id="cats">${[...new Set(notes.map(n => n.category).filter(Boolean))].map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>` });
+  if (!r) return;
+  const title = String(r.title || '').trim(), slug = noteSlug(r.slug || title);
+  if (!title) return toast('제목을 쓰세요.');
+  if (!slug) return toast('주소를 쓰세요. 띄어쓰기와 / ? # 는 쓸 수 없습니다.');
+  if (notes.some(n => n.slug === slug || n.notionSlug === slug)) return toast(`주소 ${slug} 는 다른 설명글이 쓰고 있습니다.`);
+  const id = 'note-' + Math.random().toString(36).slice(2, 10);
+  await setDoc(doc(db, 'docs', id), { kind: 'note', title, slug, category: String(r.category || '').trim(), status: 'draft', locked: false, i18n: await translateName(title), blocks: [], tr: {}, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+  location.href = `lesson.html?note=${id}`;
+}
+
+// 노션 페이지 하나 → 설명글. 문서 ID = 노션 페이지 ID 로 정해서 다시 돌려도 같은 문서(이미 있으면 목록에서 빠져 있다).
+async function migrateOne(p, step) {
+  const d = await readNotion(p.pageId || p.url, step);
+  const blocks = withIds(d.blocks || []);
+  step('세 언어로 번역하는 중');
+  const { tr, failed } = await translateBlocks(blocks);
+  const title = p.title || d.title || p.slug;
+  let slug = noteSlug(p.slug) || 'note';
+  while (notes.some(n => n.slug === slug)) slug += '-2';
+  const id = 'nn-' + String(p.pageId || p.slug).replace(/[^A-Za-z0-9]/g, '').slice(0, 40);
+  let locked = !!p.locked;
+  if (locked) {
+    const sec = await getDoc(doc(db, 'notion_secrets', p.slug)).catch(() => null);
+    if (sec?.exists() && sec.data().password) await setDoc(doc(db, 'note_secrets', id), { password: sec.data().password, updatedAt: serverTimestamp() });
+  }
+  const n = { kind: 'note', title, slug, notionSlug: p.slug, category: p.category || '', status: 'public', locked, i18n: await translateName(title),
+    blocks: fsEncode(blocks), tr, notion: { slug: p.slug, pageId: p.pageId || '' }, createdAt: serverTimestamp(), updatedAt: serverTimestamp() };
+  await setDoc(doc(db, 'docs', id), n);
+  // note.kakainfo.com/{주소} → kakainfo.com/n/{주소} (ohnotion [[slug]].js)
+  await setDoc(doc(db, 'appSettings', 'ohnotion_site'), { kaka: { [p.slug]: 'note' } }, { merge: true });
+  notes.push({ id, ...n });
+  return { failed, skipped: d.skipped || {} };
+}
+
+async function migrate() {
+  const r = await dialog({ title: '노션에서 옮기기', ok: '옮기기',
+    body: '고른 노션 페이지를 설명글로 가져와 바로 공개합니다(지금 노션도 누구나 열 수 있음). 비밀번호는 그대로 옮기고, 노션 옛 주소는 새 설명글로 넘어갑니다. 노션 페이지는 지우지 않습니다.',
+    extra: `<div class="picks">${pending.map(p => `<label><input type="checkbox" name="p:${esc(p.slug)}" checked><span>${esc(p.title || p.slug)} <small>${esc(p.category || '분류 없음')}${p.locked ? ' · 비밀번호' : ''}</small></span></label>`).join('')}</div>` });
+  if (!r) return;
+  const picked = pending.filter(p => r['p:' + p.slug]);
+  if (!picked.length) return;
+  $('#migrate').disabled = true;
+  const errors = [];
+  for (const [i, p] of picked.entries()) {
+    const step = t => { $('#mig').textContent = `${i + 1}/${picked.length} ${p.title || p.slug} — ${t}`; };
+    try { await migrateOne(p, step); } catch (e) { errors.push(`${p.title || p.slug}: ${e.message}`); }
+  }
+  await load();
+  toast(errors.length ? `옮기지 못한 페이지 ${errors.length}개 — ${errors.join(' / ')}` : `${picked.length}개를 설명글로 옮겼습니다.`);
+  window.kNotesMigrated = { done: picked.length - errors.length, errors };
+}
+
+document.addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'new') return create();
+  if (b.id === 'migrate') return migrate();
+  const n = notes.find(x => x.id === b.closest('[data-id]')?.dataset.id);
+  if (!n) return;
+  if (b.hasAttribute('data-copy')) { await navigator.clipboard.writeText(noteUrl(n)).catch(() => {}); return toast('주소를 복사했습니다: ' + noteUrl(n)); }
+  if (b.hasAttribute('data-del')) {
+    const ok = await dialog({ title: '설명글 지우기', ok: '지우기', danger: true, body: `「${esc(n.title)}」을 지웁니다. 되돌릴 수 없습니다.${n.notionSlug ? ' 노션 옛 주소는 다시 노션 페이지로 열립니다.' : ''}` });
+    if (!ok) return;
+    await deleteDoc(doc(db, 'docs', n.id));
+    if (n.locked) await deleteDoc(doc(db, 'note_secrets', n.id)).catch(() => {});
+    if (n.notionSlug) { // 옛 주소 돌리기를 끈다(목록 통째로 바꿔 씀 — merge 는 지운 키를 남기고, 필드 경로는 한글·특수 글자에 약하다)
+      const s = await getDoc(doc(db, 'appSettings', 'ohnotion_site'));
+      const kaka = { ...(s.data()?.kaka || {}) };
+      if (kaka[n.notionSlug] === 'note') { delete kaka[n.notionSlug]; await updateDoc(doc(db, 'appSettings', 'ohnotion_site'), { kaka }); }
+    }
+    toast('지웠습니다.'); load();
+  }
+});
+load();
+</script>
+</body>
+</html>

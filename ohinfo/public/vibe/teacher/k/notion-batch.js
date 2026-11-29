@@ -15,7 +15,7 @@ const bid = () => Math.random().toString(36).slice(2, 12);
 
 export const pendingNotion = lessons => lessons.filter(l => l.notion?.pageId && !l.docId);
 
-async function readNotion(page, step) {
+export async function readNotion(page, step) {
   const idToken = await auth.currentUser.getIdToken();
   let d, partial;
   for (let k = 0; k < 60; k++) { // 큰 페이지는 나눠 읽는다(요청 하나에 노션 호출 한도). 한꺼번에 옮길 때는 편집기(15번)보다 넉넉히
@@ -28,7 +28,7 @@ async function readNotion(page, step) {
 }
 
 // Editor.js가 저장할 때처럼 블록마다 ID(번역·진행 표시가 이 ID로 붙는다). 접기·2단 안쪽도.
-function withIds(blocks) {
+export function withIds(blocks) {
   return blocks.map(b => {
     const d = b.data || {};
     const data = b.type === 'toggle' ? { ...d, blocks: withIds(d.blocks || []) } : b.type === 'columns' ? { ...d, cols: (d.cols || []).map(withIds) } : d;
@@ -37,7 +37,7 @@ function withIds(blocks) {
 }
 
 // 세 언어 번역 초안: 블록 글을 100개씩 나눠 보낸다(구글 번역 한 번에 128개까지)
-async function translateBlocks(blocks) {
+export async function translateBlocks(blocks) {
   const todo = blocks.filter(needsTr), tr = {}, failed = [];
   const texts = todo.flatMap(textsOf);
   await Promise.all(TR.map(async ([lang, code]) => {
