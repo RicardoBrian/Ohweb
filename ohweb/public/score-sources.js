@@ -9,6 +9,7 @@
 import { db } from './firebase-config.js';
 import { collection, getDocs, getDoc, doc, query, where } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { openViewer } from './score-viewer.js';
+import { scratchStats } from './score-auto.js?v=20261129b';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const SAFE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -61,6 +62,11 @@ function injectStyle() {
   .ss-body .fc-file--img { display: inline-flex; flex-direction: column; gap: 4px; font-size: 0.8rem; text-decoration: none; color: inherit; }
   .ss-body .fc-file--img img { max-width: 360px; max-height: 280px; border-radius: 8px; border: 1px solid var(--border, #e5e5ea); cursor: zoom-in; }
   .ss-body .fc-none { color: var(--sub, #888); }
+  .ss-card.side { display: grid; grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: auto minmax(0, 1fr); }
+  .ss-card.side .ss-head { grid-column: 1 / -1; }
+  .ss-main { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .ss-side { border-left: 1px solid var(--border, #e5e5ea); overflow: auto; min-height: 0; padding: 12px 14px 16px; background: var(--bg-elevated, #fff); }
+  @media (max-width: 900px) { .ss-card.side { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr) 40%; } .ss-side { border-left: 0; border-top: 1px solid var(--border, #e5e5ea); } }
   .ss-btn { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 0.86rem; font-weight: 700; padding: 6px 14px; border-radius: 50px; border: 1px solid var(--border, #ddd); background: var(--surface, #f5f5f7); color: var(--text, #1d1d1f); text-decoration: none; }`;
   document.head.appendChild(st);
 }
@@ -72,6 +78,44 @@ const cache = new Map(); // 평가 하나를 보는 동안 학생을 넘겨도 �
 const once = (k, f) => { if (!cache.has(k)) cache.set(k, f().catch(e => { cache.delete(k); throw e; })); return cache.get(k); };
 const msOf = ts => ts?.toMillis ? ts.toMillis() : (ts?.seconds ? ts.seconds * 1000 : (typeof ts === 'string' ? Date.parse(ts) : Number(ts) || 0));
 const whenOf = ts => { const m = msOf(ts); return m ? new Date(m).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''; };
+
+// AI 실험실: 이 학생이 든 모둠과 그 모둠의 지금 프로젝트(배정마다 모둠·프로젝트 목록을 한 번만 읽는다)
+async function ailabOf(s, sid, memo) {
+  let pair = null;
+  for (const asId of (s.asIds || []).filter(x => SAFE.test(x))) {
+    const pairs = await memo('pairs:' + asId, () => getDocs(query(collection(db, 'ai_pairs'), where('asId', '==', asId))).then(q => q.docs.map(d => ({ id: d.id, ...d.data() }))));
+    pair = pairs.find(p => (p.members || []).includes(sid));
+    if (pair) break;
+  }
+  if (!pair) return { pair: null, project: null, evals: [], last: null };
+  const projs = await memo('projs:' + pair.asId, () => getDocs(query(collection(db, 'ai_projects'), where('asId', '==', pair.asId))).then(q => q.docs.map(d => ({ id: d.id, ...d.data() }))));
+  const mine = projs.filter(p => p.pairId === pair.id).sort((a, b) => (b.round || 1) - (a.round || 1));
+  const project = mine.find(x => x.id === pair.currentProjectId) || mine[0] || null;
+  const evals = project ? Object.keys(project.evals || {}).filter(k => /^r\d+$/.test(k)).map(k => project.evals[k]).sort((a, b) => a.n - b.n) : [];
+  return { pair, project, evals, last: evals[evals.length - 1] || null };
+}
+
+// 자동 확인용 데이터(학생 하나): { app: work.stats, scratch: scratchStats(), ai: {project, last} }. 화면은 score-auto.js 가 만든다.
+// 평가 하나를 보는 동안 모둠·프로젝트 목록은 한 번만 읽는다(clearAutoCache 로 비움).
+const acache = new Map();
+const aonce = (k, f) => { if (!acache.has(k)) acache.set(k, f().catch(e => { acache.delete(k); throw e; })); return acache.get(k); };
+export const clearAutoCache = () => acache.clear();
+export async function autoData(assess, sid) {
+  const out = {};
+  for (const s of sourcesOf(assess)) {
+    if (s.type === 'work' && !out.app && !out.scratch && SAFE.test(s.lessonId || '') && SAFE.test(s.blockId || '')) {
+      const w = await getDoc(doc(db, 'work', `${sid}_${s.lessonId}_${s.blockId}`));
+      const d = w.exists() ? w.data() : null;
+      if (d?.stats) out.app = d.stats;
+      else if (d?.projectId && SAFE.test(d.projectId)) {
+        const pj = await getDoc(doc(db, 'scratch_projects', d.projectId));
+        if (pj.exists() && pj.data().json) { try { out.scratch = scratchStats(pj.data().json); } catch { /* 깨진 작품은 자동 확인 없음 */ } }
+      }
+    }
+    if (s.type === 'ailab' && !out.ai) { const r = await ailabOf(s, sid, aonce); out.ai = { project: r.project, last: r.last }; }
+  }
+  return out;
+}
 
 // ── 출처별 그리기: body 에 그린다. 반환값 없음 ──
 const RENDER = {
@@ -108,23 +152,11 @@ const RENDER = {
   },
 
   async ailab(body, s, st) {
-    const asIds = (s.asIds || []).filter(x => SAFE.test(x));
-    // 이 학생이 들어 있는 모둠(배정마다 모둠 목록을 한 번만 읽는다)
-    let pair = null;
-    for (const asId of asIds) {
-      const pairs = await once('pairs:' + asId, () => getDocs(query(collection(db, 'ai_pairs'), where('asId', '==', asId))).then(q => q.docs.map(d => ({ id: d.id, ...d.data() }))));
-      pair = pairs.find(p => (p.members || []).includes(st.id));
-      if (pair) break;
-    }
+    const { pair, project: p, evals, last } = await ailabOf(s, st.id, once);
     if (!body.isConnected) return;
     if (!pair) { body.innerHTML = '<p class="ss-msg">AI 실험실 모둠에 이 학생이 없습니다.</p>'; return; }
-    const projs = await once('projs:' + pair.asId, () => getDocs(query(collection(db, 'ai_projects'), where('asId', '==', pair.asId))).then(q => q.docs.map(d => ({ id: d.id, ...d.data() }))));
-    const mine = projs.filter(p => p.pairId === pair.id).sort((a, b) => (b.round || 1) - (a.round || 1));
-    const p = mine.find(x => x.id === pair.currentProjectId) || mine[0];
     const sum = pair.summary || {};
     const names = (pair.members || []).map(id => esc((pair.memberNames || {})[id] || id) + (id === pair.leaderId ? '★' : '')).join(' · ');
-    const evals = p ? Object.keys(p.evals || {}).filter(k => /^r\d+$/.test(k)).map(k => p.evals[k]).sort((a, b) => a.n - b.n) : [];
-    const last = evals[evals.length - 1];
     const train = p?.counts?.train || {}, test = p?.counts?.test || {};
     const labels = (p?.labels || []).map(l => `<tr><td>${esc((l.emoji || '') + ' ' + (l.name || ''))}</td><td>${train[l.id] || 0}</td><td>${test[l.id] || 0}</td></tr>`).join('');
     const myStar = last?.stars?.[st.id];
@@ -154,16 +186,17 @@ const RENDER = {
 };
 
 // 제출물 보기 창. students = 지금 표의 학생 순서([{id, number, name}]), index = 누른 학생.
-export function openSources(assess, students, index, startTab = 0) {
+// side(aside, 학생) 를 주면 오른쪽에 채점 칸을 그린다(학생을 넘기면 다시 그림).
+export function openSources(assess, students, index, startTab = 0, side = null) {
   injectStyle();
   const list = sourcesOf(assess);
   let i = index, tab = Math.min(startTab, Math.max(0, list.length - 1));
   const back = document.createElement('div');
   back.className = 'ss-back';
-  back.innerHTML = `<div class="ss-card" role="dialog" aria-label="제출물">
+  back.innerHTML = `<div class="ss-card${side ? ' side' : ''}" role="dialog" aria-label="제출물">
     <div class="ss-head"><button class="ss-nav" data-go="-1" title="앞 학생 (←)" aria-label="앞 학생">‹</button><button class="ss-nav" data-go="1" title="다음 학생 (→)" aria-label="다음 학생">›</button>
       <span class="ss-who"></span><span class="ss-sub">${esc(assess.title || '')}</span><button class="ss-x" title="닫기 (Esc)" aria-label="닫기">×</button></div>
-    <div class="ss-tabs" role="tablist"></div><div class="ss-body"></div></div>`;
+    <div class="ss-main"><div class="ss-tabs" role="tablist"></div><div class="ss-body"></div></div>${side ? '<aside class="ss-side" aria-label="채점"></aside>' : ''}</div>`;
   document.body.appendChild(back);
   const $b = sel => back.querySelector(sel);
   const paint = async () => {
@@ -173,6 +206,7 @@ export function openSources(assess, students, index, startTab = 0) {
     $b('.ss-tabs').innerHTML = list.map((s, k) => `<button class="ss-tab" role="tab" data-tab="${k}" aria-selected="${k === tab}"><span class="t">${esc(TYPE_KO[s.type])}</span>${esc(s.label || '')}</button>`).join('');
     const old = $b('.ss-body'), body = old.cloneNode(false); // 다른 학생·탭으로 가면 이전 iframe·늦게 온 응답을 버린다
     body.className = 'ss-body'; old.replaceWith(body);
+    if (side) side($b('.ss-side'), st);
     if (!list.length) { body.innerHTML = '<p class="ss-msg">이 평가에 연결된 제출물 출처가 없습니다.</p>'; return; }
     body.innerHTML = '<p class="ss-msg">불러오는 중…</p>';
     try { await RENDER[list[tab].type](body, list[tab], st); }

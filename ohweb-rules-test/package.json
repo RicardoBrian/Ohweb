@@ -9,7 +9,7 @@
     "test:runner": "node python-runner.test.mjs",
     "test:exam": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node exam.e2e.mjs && PHASE=2 node exam.e2e.mjs\"",
     "test:classlog": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node classlog.e2e.mjs\"",
-    "test:score": "node --test score-core.test.mjs && node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node score.e2e.mjs\"",
+    "test:score": "node --test score-core.test.mjs score-auto.test.mjs && node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node score.e2e.mjs\"",
     "test:form": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node form.e2e.mjs\"",
     "test:kaka": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node kaka-course.e2e.mjs\"",
     "test:kaka-doc": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node kaka-doc.e2e.mjs\"",
