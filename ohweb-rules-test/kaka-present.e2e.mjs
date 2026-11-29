@@ -29,6 +29,9 @@ await env.withSecurityRulesDisabled(async c => {
   await setDoc(doc(db, 'docs/D1'), { kind: 'lesson', courseId: 'C1', lessonId: 'L1', blocks: [
     { id: 'h1', type: 'header', data: { text: '순서도란', level: 1 } }, { id: 'p1', type: 'paragraph', data: { text: '일의 순서를 그림으로 나타낸 것입니다.' } },
     { id: 'h2', type: 'header', data: { text: '기호', level: 1 } }, { id: 'p2', type: 'paragraph', data: { text: '시작과 끝은 둥근 상자입니다.' } }, { id: 'p3', type: 'paragraph', data: { text: '판단은 마름모입니다.' } },
+    { id: 'qz', type: 'tool', data: { tool: 'quiz', title: '확인', questions: [{ id: 'q1', type: 'mc', q: '판단 기호는?', options: ['네모', '마름모'], answer: 1 }, { id: 'q2', type: 'sa', q: '시작 기호 모양', answer: '둥근 상자|타원' }] } },
+    { id: 'ex', type: 'tool', data: { tool: 'exam', title: '단원 평가' } },
+    { id: 'py', type: 'tool', data: { tool: 'python', title: '코드로 해 보기', starter: 'print(1)' } },
   ], tr: { en: { p1: { src: 'x', data: { text: 'A flowchart shows steps.' } } } } });
 });
 const signUp = async (email, password) => {
@@ -134,6 +137,28 @@ try {
   await tp.keyboard.press('l');
   await sp.waitForSelector('.kdeck.is-locked', { timeout: 15000 });
   ok('다시 고정하면 지금 장(2)으로 바로', (await sp.textContent('.kdeck__count')) === '2 / 3');
+  // 고정 중 학생이 문제를 풀고 도구를 연다 · 선생님 발표에 반 응답(§8.23)
+  ok('선생님: 문제 없는 장엔 반 응답 단추 숨김', !(await tp.isVisible('[data-a="ans"]')));
+  await tp.keyboard.press('ArrowRight');
+  await until(async () => (await sp.textContent('.kdeck__count')) === '3 / 3');
+  const on = '.kdeck .kslide.is-on';
+  ok('학생 고정 화면: 확인 문제를 풀 수 있고 도구에 [열기](시험·파이썬은 그 화면으로)', await sp.isEnabled(`${on} .kd-q[data-q="q1"] input[value="1"]`) && await sp.isVisible(`${on} .kd-q[data-q="q1"] [data-check]`)
+    && (await sp.getAttribute(`${on} .kd-tool[data-block="ex"] a.k-btn`, 'href')) === '/exam.html' && /\/k\/py\.html\?lesson=L1&block=py/.test(await sp.getAttribute(`${on} .kd-tool[data-block="py"] a.k-btn`, 'href'))
+    && !(await sp.$(`${on} a[data-inline]`)));
+  await sp.check(`${on} .kd-q[data-q="q1"] input[value="1"]`); await sp.click(`${on} .kd-q[data-q="q1"] [data-check]`);
+  ok('고정 화면에서 [확인] → 맞음·저장(이 발표의 차시로)', !!await until(async () => /맞/.test(await sp.textContent(`${on} .kd-q[data-q="q1"] .kd-q__res`))));
+  await sp.fill(`${on} .kd-q[data-q="q2"] .kd-q__in`, '타원'); await sp.press(`${on} .kd-q[data-q="q2"] .kd-q__in`, 'f'); await sp.press(`${on} .kd-q[data-q="q2"] .kd-q__in`, 'Backspace');
+  ok('답 칸에서 F 를 쳐도 전체 화면·장 넘김 없음', (await sp.inputValue(`${on} .kd-q[data-q="q2"] .kd-q__in`)) === '타원' && !(await sp.evaluate(() => !!document.fullscreenElement)));
+  await sp.press(`${on} .kd-q[data-q="q2"] .kd-q__in`, 'Enter');
+  await until(async () => /맞/.test(await sp.textContent(`${on} .kd-q[data-q="q2"] .kd-q__res`)));
+  ok('선생님: 문제 있는 장 → 반 응답 단추에 1명', !!await until(async () => await tp.isVisible('[data-a="ans"]') && (await tp.textContent('[data-a="ans"] .kans-n')) === '1'));
+  await tp.keyboard.press('r');
+  ok('R = 반 응답: 2반, 객관식 막대(정답 마름모 1), 단답 묶음(타원 1)', !!await until(async () => { const t = await tp.textContent('.kans').catch(() => ''); return await tp.isVisible('.kans') && t.includes('2반') && /✓ 마름모\s*1/.test(t.replace(/\s+/g, ' ')) && /✓ 타원\s*1/.test(t.replace(/\s+/g, ' ')) && !t.includes('김학생'); }));
+  await tp.click('.kans [data-kans-names]');
+  ok('[이름] → 학생 번호·이름', !!await until(async () => (await tp.textContent('.kans')).includes('3 김학생')));
+  if (process.env.SHOT_DIR) { await tp.screenshot({ path: process.env.SHOT_DIR + '/present-answers.png' }); await sp.screenshot({ path: process.env.SHOT_DIR + '/student-locked-quiz.png' }); }
+  await tp.keyboard.press('r');
+  ok('R 다시 = 닫기', !(await tp.isVisible('.kans')));
   await tp.keyboard.press('Escape');
   ok('선생님이 발표를 끝내면 고정도 풀리고 필기도 지움', !!await until(async () => (await fol())?.on === false && !(await sp.$('.kdeck')) && (await ink())?.lessonId === ''));
   ok('화면 오류 없음', errors.length === 0, errors.join(' / '));

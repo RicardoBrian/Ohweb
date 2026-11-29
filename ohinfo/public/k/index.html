@@ -76,7 +76,7 @@ import { session, api, getLang, setLang, esc, nameIn, stuNo, logout } from '/k/s
 import { LOGO_SVG } from '/kaka/logo.js?v=1128';
 import { icon } from '/kaka/icons.js?v=1137';
 import { mountBoard, BOARD_CSS } from '/k/board.js?v=1128';
-import { LANGS, fsDecode, localized, renderBlocks, splitSlides, clean, DOC_CSS } from '/kaka/render.js?v=1139';
+import { LANGS, fsDecode, localized, renderBlocks, splitSlides, clean, DOC_CSS } from '/kaka/render.js?v=1140';
 import { openDeck, DECK_CSS } from '/kaka/deck.js?v=1134';
 import { studentLive, LIVE_CSS } from '/kaka/live.js?v=1134';
 
@@ -145,17 +145,23 @@ async function showLesson(id) {
     <article class="kd" lang="${lang}">${body || `<div class="k-callout"><span>${esc(t().empty)}</span></div>`}</article>
     ${prev || next ? `<nav class="pn">${prev ? `<a class="k-btn k-btn--lg" href="#lesson=${prev.id}">${esc(t().prev)}</a>` : ''}${next ? `<a class="k-btn k-btn--lg" href="#lesson=${next.id}">${esc(t().next)}</a>` : ''}</nav>` : ''}</main></div>`);
   paintQuiz(id); paintProgress(id); paintHelp(id);
+  boards.forEach(f => f()); boards = [];
+  fillTools(document, id, false);
+}
+
+// 도구 블록 칸 채우기 — 차시 화면과 학생 고정 발표(inDeck: 펼치기 없이 그 도구 화면으로 간다. 시험·게시판·AI 실험실도 [열기])
+function fillTools(root, id, inDeck) {
   // 도구 블록: [열기] → 그 도구 화면(게시판은 우리 반 게시판 주소를 블록이 갖고 온다)
   // 게시판 블록: 카드 바로 아래에 우리 반 게시판을 그린다(실시간). 넓게 보기는 k/board.html
-  boards.forEach(f => f()); boards = [];
-  document.querySelectorAll('.kd-tool__slot[data-tool="board"][data-board]').forEach(s => {
+  root.querySelectorAll('.kd-tool__slot[data-tool="board"][data-board]').forEach(s => {
+    if (inDeck) { s.innerHTML = `<a class="k-btn k-btn--primary" href="/k/board.html?lesson=${encodeURIComponent(id)}&block=${encodeURIComponent(s.dataset.block)}">${esc(t().open)}</a>`; return; }
     const card = s.closest('.kd-tool'), box = document.createElement('div');
     box.className = 'kd-board'; card.after(box);
     s.innerHTML = `<a class="k-ibtn" href="/k/board.html?lesson=${encodeURIComponent(id)}&block=${encodeURIComponent(s.dataset.block)}" aria-label="${esc(t().wide)}" data-tip="${esc(t().wide)}">${icon('expand')}</a>`;
     try { boards.push(mountBoard(box, { board: JSON.parse(s.dataset.board), me: session, lang })); } catch (e) { console.warn('board', e); }
   });
   // AI 실험실: 카드에 우리 모둠 · 지금 단계, [열기]는 차시로 돌아올 수 있게 from= 을 붙인다
-  document.querySelectorAll('.kd-tool__slot[data-tool="ailab"]').forEach(s => {
+  root.querySelectorAll('.kd-tool__slot[data-tool="ailab"]').forEach(s => {
     s.dataset.href = `${s.dataset.href}&from=${encodeURIComponent(id)}`;
     const L = docCache[id]?.labs?.[s.dataset.block], card = s.closest('.kd-tool');
     if (!L || !card) return;
@@ -163,8 +169,8 @@ async function showLesson(id) {
     s.insertAdjacentHTML('beforebegin', `<p class="kd-lab">${L.group ? `<b>${esc(t().labGroup)}</b> · ${esc(L.names.join(' · '))} · ${esc(t().labStep(L.step, stepName))}<span class="kd-lab__bar" aria-hidden="true"><span style="width:${L.step * 20}%"></span></span>` : esc(t().labNone)}</p>`);
   });
   // MakeCode 는 아직 자리만 — 공식 사이트를 학생 언어로 새 탭에(저장·제출 연결은 나중, PLATFORM-DESIGN §8.7)
-  document.querySelectorAll('.kd-tool__slot[data-tool="makecode"]').forEach(s => { s.innerHTML = `<a class="k-btn k-btn--primary" href="https://makecode.microbit.org/?lang=${{ ko: 'ko', zh: 'zh-CN', ru: 'ru', en: 'en' }[lang] || 'ko'}" target="_blank" rel="noopener">${esc(t().open)} ↗</a>`; });
-  document.querySelectorAll('.kd-tool__slot:not([data-tool="board"]):not([data-tool="makecode"])').forEach(s => { s.innerHTML = `<a class="k-btn k-btn--primary"${INLINE.has(s.dataset.tool) ? ' data-inline=""' : ''} href="${esc(s.dataset.href || `/k/${{ scratch: 'scratch', colab: 'colab', appinventor: 'aia' }[s.dataset.tool] || 'py'}.html?lesson=${encodeURIComponent(id)}&block=${encodeURIComponent(s.dataset.block)}`)}">${esc(t().open)}</a>`; });
+  root.querySelectorAll('.kd-tool__slot[data-tool="makecode"]').forEach(s => { s.innerHTML = `<a class="k-btn k-btn--primary" href="https://makecode.microbit.org/?lang=${{ ko: 'ko', zh: 'zh-CN', ru: 'ru', en: 'en' }[lang] || 'ko'}" target="_blank" rel="noopener">${esc(t().open)} ↗</a>`; });
+  root.querySelectorAll('.kd-tool__slot:not([data-tool="board"]):not([data-tool="makecode"])').forEach(s => { s.innerHTML = `<a class="k-btn k-btn--primary"${!inDeck && INLINE.has(s.dataset.tool) ? ' data-inline=""' : ''} href="${esc(s.dataset.href || `/k/${{ scratch: 'scratch', colab: 'colab', appinventor: 'aia' }[s.dataset.tool] || 'py'}.html?lesson=${encodeURIComponent(id)}&block=${encodeURIComponent(s.dataset.block)}`)}">${esc(t().open)}</a>`; });
 }
 
 // ── 도움 요청: [도움 요청] → 선생님 현황판에 손 표시. 요청 중에는 15초마다 상태를 보고, 선생님이 해결하면 알려 준다 ──
@@ -264,10 +270,10 @@ function paintProgress(id) {
     if (l.progress !== ls) { for (const c of today?.courses || []) for (const x of c.lessons) if (x.id === id) x.progress = ls; const a = document.querySelector(`.side a[href="#lesson=${id}"] .no`); if (a) a.innerHTML = ls === 'done' ? `<span class="k-done" role="img" aria-label="${esc(t().done)}"></span>` : l.no; }
   }
 }
-function paintQuiz(id) {
+function paintQuiz(id, root = document) {
   const st = docCache[id]?.quiz || {};
-  mountCode().catch(e => console.warn('코드 편집기', e));
-  document.querySelectorAll('.kd-quiz').forEach(ol => {
+  mountCode(root).catch(e => console.warn('코드 편집기', e));
+  root.querySelectorAll('.kd-quiz').forEach(ol => {
     const bid = ol.dataset.block;
     ol.querySelectorAll('.kd-q').forEach(li => {
       li.querySelector('[data-check]').textContent = t().check;
@@ -283,7 +289,7 @@ function paintQuiz(id) {
 }
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-check]'); if (!b) return;
-  const li = b.closest('.kd-q'), ol = b.closest('.kd-quiz'), lessonId = location.hash.match(/lesson=([^&]+)/)?.[1];
+  const li = b.closest('.kd-q'), ol = b.closest('.kd-quiz'), lessonId = b.closest('[data-lesson]')?.dataset.lesson || location.hash.match(/lesson=([^&]+)/)?.[1];
   const value = li.dataset.type === 'mc' ? li.querySelector('input:checked')?.value : li.dataset.type === 'code' ? codeOf(li) : li.querySelector('.kd-q__in').value;
   const res = li.querySelector('.kd-q__res');
   if (value == null || !String(value).trim()) { res.className = 'kd-q__res is-wrong'; res.textContent = t().pick; return; }
@@ -326,8 +332,12 @@ function startLive() {
     db, courseIds: today.courses.map(c => c.id),
     open: async (id, slide) => {
       const d = await loadDoc(id); if (!d) return null;
-      const slides = splitSlides(localized(d.doc, lang)).map(s => renderBlocks(s, { mode: 'slide' }));
-      return openDeck({ slides, lang, start: slide, locked: true, closable: false, title: nm(d.lesson), eyebrow: nm(d.course), address: 'kakainfo.com' });
+      // 고정 중에도 학생이 쓰게: 확인 문제(코드 포함) 풀기·도구 [열기](그 도구 화면으로 — 돌아오면 다시 선생님 장을 따라감)
+      const slides = splitSlides(localized(d.doc, lang)).map(s => renderBlocks(s, { mode: 'slide', act: true }));
+      const D = openDeck({ slides, lang, start: slide, locked: true, closable: false, title: nm(d.lesson), eyebrow: nm(d.course), address: 'kakainfo.com' });
+      D.el.dataset.lesson = encodeURIComponent(id);
+      fillTools(D.el, id, true); paintQuiz(id, D.el);
+      return D;
     },
     close: id => { if (location.hash !== '#lesson=' + id) location.hash = '#lesson=' + id; },
   }));
