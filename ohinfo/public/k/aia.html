@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>앱 인벤터 · kaká</title>
+<script>if (/[?&]embed=1(&|$)/.test(location.search)) document.documentElement.classList.add('k-embed');</script>
+<style>/* 노트 안에 펼쳐 열 때(?embed=1): 로고·차시로 돌아가기는 숨김(노트가 바로 위에 있다) */
+  .k-embed .k-header > .k-logo, .k-embed .k-header .back, .k-embed .k-header .sep { display: none !important; }
+  .k-embed .k-header { position: static; } .k-embed .k-header__end > .k-avatar { display: none; }
+  .k-embed .k-header:not(:has(.k-header__end > :not(.k-avatar))) { display: none; }</style>
+
 <link rel="icon" href="/kaka/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/kaka/kaka.css?v=1128">
 <style>

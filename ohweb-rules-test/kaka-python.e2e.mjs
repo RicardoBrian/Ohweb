@@ -130,7 +130,7 @@ try {
   const hrefs = await page.$$eval('.kd-tool__slot a', as => as.map(a => a.getAttribute('href')));
   const pyLinks = hrefs.filter(h => h.startsWith('/k/py.html'));
   ok('차시 화면: 도구마다 [열기] — 파이썬은 py.html, 스크래치는 scratch.html', pyLinks.length === 1 && pyLinks[0].includes('block=py1') && hrefs.every(h => h.startsWith('/k/py.html') || h.startsWith('/k/scratch.html')), JSON.stringify(hrefs));
-  await page.click('.kd-tool__slot a[href^="/k/py.html"]');
+  await page.goto(new URL(await page.getAttribute('.kd-tool__slot a[href^="/k/py.html"]', 'href'), page.url()).href); // [열기]는 노트 안에 펼침 — 도구 화면은 주소로 직접
   await page.waitForFunction(() => window.kCm);
   ok('IDE: 처음 코드가 들어 있다', (await page.evaluate(() => kCm.getValue())).includes("print('안녕', name)"));
   ok('IDE: 활동 제목·설명', (await page.textContent('.task h1')) === '인사하기' && (await page.textContent('.task')).includes('이름을 넣어'));
