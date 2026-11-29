@@ -472,6 +472,32 @@ try {
   ok(ckR?.items?.[0]?.score === 6 && ckR.score === 6, '교사: 체크로 고른 수준 저장');
   await T.click('.ss-x');
 
+  // AI 제안(설문 글): score_ai 의 제안을 점선으로, 확인 필요는 주황·[빈 칸에 제안 넣기]에서 빠짐, [AI 제안] 요청은 aiJob
+  await env.withSecurityRulesDisabled(async c => {
+    const db = c.firestore();
+    await setDoc(doc(db, 'score_assessments/AIA'), { title: 'AI 평가', subject: '정보', term: '2099-2', maxScore: 5, baseScore: 1, classKeys: ['S중__g1__c2'], publishedClasses: [],
+      criteria: [{ label: '실생활 문제', max: 5, levels: [{ score: 5, desc: '불편을 줄인다' }, { score: 3, desc: '작동만' }, { score: 1, desc: '못 만듦' }] }],
+      sources: [{ type: 'form', formId: 'FRM1', label: '보고서' }] });
+    await setDoc(doc(db, 'score_ai/AIA'), { sugs: { StuA: { 0: { level: 0, reason: '2번 답에 누가 어떤 불편인지 있다.', flag: false } }, StuB: { 0: { level: 1, reason: '짧다.', flag: true, flagReason: '앱 동작은 글로 못 봄' } } } });
+  });
+  await T.goto('about:blank'); await T.goto('http://localhost:8098/score.html#a=AIA');
+  await T.waitForSelector('#dTable tr:has-text("김학생") .lv.sug[data-k="0"]', { timeout: 10000 });
+  ok(/AI 제안/.test(await T.getAttribute('#dTable tr:has-text("김학생") .lv.sug', 'title')) && await T.locator('#dTable tr:has-text("박학생") .lv.sug.flag[data-k="1"]').count() === 1, '교사: AI 제안은 점선, 확인 필요는 주황');
+  await T.click('#btnAutoFill');
+  await T.waitForSelector('#dTable tr:has-text("김학생") .lv.on[data-k="0"]');
+  ok(await T.locator('#dTable tr:has-text("박학생") .lv.on').count() === 0, '교사: [빈 칸에 제안 넣기] — 확인 필요 AI 제안은 빼고 넣음');
+  await T.click('#btnRevert');
+  await T.click('#dTable tr:has-text("박학생") .name-btn');
+  await T.waitForSelector('.ss-side .gp-ai');
+  ok(/앱 동작은 글로 못 봄/.test(await T.innerText('.ss-side .gp-ai')), '교사: 채점 칸에 AI 근거·확인 필요 이유');
+  await T.click('.ss-x');
+  await T.click('#btnAi');
+  await T.waitForSelector('#aiOk');
+  await T.click('#aiOk');
+  await T.waitForFunction(() => !document.getElementById('modal').classList.contains('open'), null, { timeout: 10000 });
+  const aiJ = (await read(async db => (await getDoc(doc(db, 'score_assessments', 'AIA'))).data())).aiJob;
+  ok(aiJ.status === 'queued' && aiJ.crit.join() === '0' && aiJ.sids.includes('StuA') && aiJ.redo === false, '교사: [AI 제안] 요청 → aiJob(요소·이 반 학생)');
+
   ok(errors.length === 0, '페이지 오류 없음' + (errors.length ? ' — ' + errors.join(' | ') : ''));
 } catch (e) {
   fails++; console.log('❌ 중단: ' + e.message);
