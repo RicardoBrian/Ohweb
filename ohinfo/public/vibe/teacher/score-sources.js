@@ -9,7 +9,7 @@
 import { db } from './firebase-config.js';
 import { collection, getDocs, getDoc, doc, query, where } from '/vibe/shared/fake-firebase/firebase-firestore.js';
 import { openViewer } from './score-viewer.js';
-import { scratchStats } from './score-auto.js?v=20261129b';
+import { scratchStats, readAiaUse } from './score-auto.js?v=20261129c';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const SAFE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -95,6 +95,16 @@ async function ailabOf(s, sid, memo) {
   return { pair, project, evals, last: evals[evals.length - 1] || null };
 }
 
+// scratch_assets 의 파일 하나(600KB 조각 {이름}_1, _2… 을 이어 붙임) → 바이트. 앱 인벤터 .aia 도 여기({MD5}.aia). k/scratch-fs.js 와 같은 방식.
+const b64ToBytes = b64 => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
+async function loadAsset(name) {
+  const h = (await getDoc(doc(db, 'scratch_assets', name))).data(); if (!h) return null;
+  const segs = [b64ToBytes(h.d || '')];
+  for (let i = 1; i < (h.parts || 1); i++) segs.push(b64ToBytes((await getDoc(doc(db, 'scratch_assets', `${name}_${i}`))).data()?.d || ''));
+  const all = new Uint8Array(segs.reduce((n, x) => n + x.length, 0)); let o = 0; for (const x of segs) { all.set(x, o); o += x.length; }
+  return all;
+}
+
 // 자동 확인용 데이터(학생 하나): { app: work.stats, scratch: scratchStats(), ai: {project, last} }. 화면은 score-auto.js 가 만든다.
 // 평가 하나를 보는 동안 모둠·프로젝트 목록은 한 번만 읽는다(clearAutoCache 로 비움).
 const acache = new Map();
@@ -106,7 +116,13 @@ export async function autoData(assess, sid) {
     if (s.type === 'work' && !out.app && !out.scratch && SAFE.test(s.lessonId || '') && SAFE.test(s.blockId || '')) {
       const w = await getDoc(doc(db, 'work', `${sid}_${s.lessonId}_${s.blockId}`));
       const d = w.exists() ? w.data() : null;
-      if (d?.stats) out.app = d.stats;
+      if (d?.stats) {
+        out.app = d.stats;
+        // 센서를 놓은 앱만 .aia 를 열어 블록에서 쓰는 센서를 센다(못 읽으면 놓은 수로만)
+        if ((d.stats.sensors || []).length && /^[0-9a-f]{32}\.aia$/.test(d.file || '')) {
+          try { const b = await loadAsset(d.file); if (b) out.app = { ...d.stats, usedSensors: (await readAiaUse(b)).used }; } catch (e) { console.warn('aia', e); }
+        }
+      }
       else if (d?.projectId && SAFE.test(d.projectId)) {
         const pj = await getDoc(doc(db, 'scratch_projects', d.projectId));
         if (pj.exists() && pj.data().json) { try { out.scratch = scratchStats(pj.data().json); } catch { /* 깨진 작품은 자동 확인 없음 */ } }
