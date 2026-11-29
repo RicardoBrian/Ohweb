@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>타이머 · kaká</title>
+<link rel="icon" href="https://kakainfo.com/kaka/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://kakainfo.com/kaka/kaka.css?v=1128">
+<link rel="stylesheet" href="k.css?v=1128">
+<style>
+  .setup { max-width: 560px; display: grid; gap: var(--space-6); }
+  .tr { display: grid; gap: 2px; margin-top: var(--space-2); font: 400 14px/20px var(--font-sans); color: var(--ink-2); }
+  .tr:empty { display: none; }
+  .presets { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .presets .k-btn { min-width: 72px; }
+  .custom { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font: 400 15px/22px var(--font-sans); color: var(--ink-2); }
+  .custom .k-input { width: 72px; text-align: right; }
+  .recent { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  /* 실행 화면: 화면 전체 */
+  .run { position: fixed; inset: 0; z-index: 30; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; background: var(--bg); color: var(--ink); cursor: pointer; user-select: none; padding: 4vh 4vw 12vh; box-sizing: border-box; text-align: center; }
+  .run.is-on { display: flex; }
+  .run__ko { font: 600 clamp(28px, 5vw, 72px)/1.2 var(--font-sans); margin: 0; }
+  .run__tr { display: grid; gap: .4vh; font: 400 clamp(18px, 2.6vw, 40px)/1.3 var(--font-sans); color: var(--ink-2); }
+  .run__num { font: 600 clamp(96px, 26vw, 420px)/1 var(--font-sans); font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: var(--accent); }
+  .run[data-st="warn"] .run__num { color: var(--warn); }
+  .run[data-st="danger"] .run__num, .run[data-st="done"] .run__num { color: var(--danger); }
+  .run__num.is-final { animation: kpulse 1s ease-in-out infinite; }
+  @keyframes kpulse { 50% { opacity: .55; } }
+  @media (prefers-reduced-motion: reduce) { .run__num.is-final { animation: none; } }
+  .run__label { font: 500 clamp(16px, 2vw, 28px)/1.3 var(--font-sans); color: var(--ink-2); }
+  .run__bar { position: absolute; left: 0; right: 0; bottom: 0; height: 10px; background: var(--surface-2); }
+  .run__bar span { display: block; height: 100%; background: var(--accent); transition: width .9s linear; }
+  .run[data-st="warn"] .run__bar span { background: var(--warn); }
+  .run[data-st="danger"] .run__bar span, .run[data-st="done"] .run__bar span { background: var(--danger); }
+  .run__ctl { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); display: flex; gap: var(--space-2); align-items: center; padding: 8px; border-radius: var(--radius-lg); background: var(--surface); opacity: 0; transition: opacity .2s; cursor: default; }
+  .run.ui .run__ctl { opacity: 1; }
+  .run__ctl .k-ibtn[data-tip]::after { top: auto; bottom: calc(100% + 6px); }
+</style>
+</head>
+<body>
+<div class="sk-head" aria-hidden="true"><span class="sk" style="width:92px;height:22px"></span><span class="sk" style="width:96px;height:16px"></span></div>
+<script type="module">
+// 수업 타이머(옛 timer.html). DB 없음 — 최근 쓴 타이머만 이 브라우저(localStorage timerRecent, 옛 화면과 같은 칸).
+// 제목을 쓰면 시작할 때 중국어·러시아어·영어로 번역해 큰 숫자 위에 함께 띄운다.
+import { $, esc, header, requireAdmin, translateName } from './k.js?v=1128';
+import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1134';
+
+await requireAdmin();
+const svg = d => `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const I = {
+  back: svg('<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>'),
+  pause: svg('<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>'),
+  play: svg('<polygon points="6 3 20 12 6 21 6 3"/>'),
+  again: svg('<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>'),
+  bell: svg('<path d="M10.27 21a2 2 0 0 0 3.46 0"/><path d="M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33"/>'),
+  bellOff: svg('<path d="M10.27 21a2 2 0 0 0 3.46 0"/><path d="M17 17H4a1 1 0 0 1-.74-1.67C4.59 13.96 6 12.5 6 8a6 6 0 0 1 .26-1.74"/><path d="M8.67 3.34A6 6 0 0 1 18 8c0 1.64.19 2.95.5 4"/><path d="m2 2 20 20"/>'),
+};
+const RECENT = 'timerRecent';
+const recent = () => { try { return JSON.parse(localStorage.getItem(RECENT) || '[]'); } catch { return []; } };
+const len = s => `${Math.floor(s / 60)}분${s % 60 ? ` ${s % 60}초` : ''}`;
+const mmss = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+
+document.body.innerHTML = header('tools') + `<main class="k-page"><div class="k-page__head"><span class="k-page__eyebrow"><a href="tools.html">도구</a></span><h1 class="t-display">타이머</h1></div>
+  <div class="setup">
+    <label class="k-field"><span class="k-label">제목 (선택)</span><input class="k-input" id="title" maxlength="40" placeholder="예: 1번 문제 풀기" autocomplete="off">
+      <span class="k-hint">시작하면 중국어·러시아어·영어로 번역해 함께 띄웁니다.</span><div class="tr" id="tr"></div></label>
+    <div class="k-field" id="recentWrap" hidden><span class="k-label">최근 쓴 타이머</span><div class="recent" id="recent"></div></div>
+    <div class="k-field"><span class="k-label">시간 — 누르면 바로 시작</span><div class="presets">${[1, 3, 5, 10, 15, 20, 30].map(m => `<button class="k-btn" data-min="${m}">${m}분</button>`).join('')}</div></div>
+    <form class="custom" id="custom"><input class="k-input" id="cm" type="number" min="0" max="99" inputmode="numeric" aria-label="분"> 분
+      <input class="k-input" id="cs" type="number" min="0" max="59" inputmode="numeric" aria-label="초"> 초 <button class="k-btn k-btn--primary">시작</button></form>
+  </div></main>
+<section class="run" id="run" data-st="ok" aria-live="off"><div id="runTitle"></div><div class="run__num" id="num">00:00</div><div class="run__label" id="label"></div>
+  <div class="run__bar"><span id="bar"></span></div>
+  <div class="run__ctl" id="ctl"><button class="k-ibtn" id="back" data-tip="돌아가기" aria-label="돌아가기">${I.back}</button>
+    <button class="k-btn k-btn--sm" data-adj="-60">−1분</button><button class="k-btn k-btn--sm" data-adj="30">+30초</button><button class="k-btn k-btn--sm" data-adj="60">+1분</button>
+    <button class="k-ibtn k-ibtn--primary" id="pause"></button><button class="k-ibtn" id="sound"></button>
+    <button class="k-ibtn" id="fs" data-tip="전체 화면 (F)" aria-label="전체 화면">${icon('expand')}</button></div></section>`;
+
+let tr = { zh: '', ru: '', en: '' }, trFor = '';
+let total = 0, left = 0, running = false, tickT = null, uiT = null, soundOn = true, audio = null;
+const paintTr = () => { $('#tr').innerHTML = ['zh', 'ru', 'en'].filter(k => tr[k]).map(k => `<span lang="${k}">${esc(tr[k])}</span>`).join(''); };
+function paintRecent() {
+  const r = recent();
+  $('#recentWrap').hidden = !r.length;
+  $('#recent').innerHTML = r.map((x, i) => `<button class="k-btn k-btn--sm" data-recent="${i}">${esc(x.title)} · ${esc(len(x.secs))}</button>`).join('');
+}
+function saveRecent(title) {
+  if (!title) return;
+  const list = recent().filter(r => !(r.title === title && r.secs === total));
+  list.unshift({ title, secs: total, ...tr });
+  try { localStorage.setItem(RECENT, JSON.stringify(list.slice(0, 6))); } catch {}
+  paintRecent();
+}
+$('#title').addEventListener('input', () => { tr = { zh: '', ru: '', en: '' }; trFor = ''; paintTr(); });
+
+function beep() {
+  if (!soundOn) return;
+  try {
+    audio ||= new (window.AudioContext || window.webkitAudioContext)();
+    [523, 659, 784, 1047].forEach((f, i) => {
+      const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * 0.2;
+      o.connect(g); g.connect(audio.destination); o.frequency.value = f; o.type = 'sine';
+      g.gain.setValueAtTime(0.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.55); o.start(t); o.stop(t + 0.55);
+    });
+  } catch {}
+}
+function paintRun() {
+  const done = left === 0 && total > 0, pct = total ? left / total : 0;
+  const st = done ? 'done' : pct <= 0.2 ? 'danger' : pct <= 0.5 ? 'warn' : 'ok';
+  $('#run').dataset.st = st;
+  $('#num').textContent = mmss(left);
+  $('#num').classList.toggle('is-final', running && left > 0 && left <= 10);
+  $('#bar').style.width = (done ? 0 : pct * 100) + '%';
+  // 색만으로 구분하지 않게 문구도
+  $('#label').textContent = done ? '끝!' : !running ? '멈춤' : st === 'danger' ? '곧 끝나요' : st === 'warn' ? '절반 지났어요' : '';
+  const p = $('#pause'), tip = done ? '다시 시작' : running ? '멈춤 (Space)' : '계속 (Space)';
+  p.innerHTML = done ? I.again : running ? I.pause : I.play; p.dataset.tip = tip; p.setAttribute('aria-label', tip);
+  const s = $('#sound'); s.innerHTML = soundOn ? I.bell : I.bellOff; s.dataset.tip = soundOn ? '끝나면 소리 냄' : '소리 끔'; s.setAttribute('aria-label', s.dataset.tip);
+  if (!running) showUi();
+}
+function showUi() {
+  $('#run').classList.add('ui'); clearTimeout(uiT);
+  if (running && left > 0) uiT = setTimeout(() => $('#run').classList.remove('ui'), 2500);
+}
+function go() { clearInterval(tickT); running = true; tickT = setInterval(tick, 1000); }
+function tick() {
+  if (!running) return;
+  if (--left <= 0) { left = 0; running = false; clearInterval(tickT); paintRun(); beep(); return; }
+  paintRun();
+}
+async function start(secs) {
+  if (secs <= 0) return;
+  total = left = secs;
+  const title = $('#title').value.trim();
+  $('#runTitle').innerHTML = title ? `<p class="run__ko">${esc(title)}</p><div class="run__tr" id="runTr"></div>` : '';
+  const paintRunTr = () => { const el = $('#runTr'); if (el) el.innerHTML = ['en', 'zh', 'ru'].filter(k => tr[k]).map(k => `<span lang="${k}">${esc(tr[k])}</span>`).join(''); };
+  paintRunTr();
+  document.activeElement?.blur(); // 누른 시간 버튼에 초점이 남으면 Space 가 그 버튼을 다시 누른다
+  $('#run').classList.add('is-on'); go(); paintRun(); showUi();
+  saveRecent(title);
+  // 제목은 있는데 번역이 없으면 시작과 함께 번역
+  if (title && trFor !== title && !tr.zh && !tr.ru && !tr.en) {
+    trFor = title; tr = await translateName(title);
+    if ($('#title').value.trim() === title) { paintTr(); paintRunTr(); saveRecent(title); }
+  }
+}
+function togglePause() {
+  if (!$('#run').classList.contains('is-on')) return;
+  if (left === 0) { left = total; go(); }
+  else if (running) { running = false; clearInterval(tickT); }
+  else go();
+  paintRun(); showUi();
+}
+function adjust(d) {
+  if (left === 0) { if (d < 0) return; total = left = d; go(); }
+  else { left = Math.max(0, left + d); if (left > total) total = left; if (!left) { running = false; clearInterval(tickT); beep(); } }
+  paintRun(); showUi();
+}
+const fs = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
+
+document.querySelector('.presets').addEventListener('click', e => { const b = e.target.closest('[data-min]'); if (b) start(+b.dataset.min * 60); });
+$('#custom').addEventListener('submit', e => { e.preventDefault(); start((parseInt($('#cm').value) || 0) * 60 + (parseInt($('#cs').value) || 0)); });
+$('#recent').addEventListener('click', e => {
+  const b = e.target.closest('[data-recent]'); if (!b) return;
+  const r = recent()[+b.dataset.recent]; if (!r) return;
+  $('#title').value = r.title; tr = { zh: r.zh || '', ru: r.ru || '', en: r.en || '' }; trFor = r.title; paintTr(); start(r.secs);
+});
+$('#run').addEventListener('mousemove', showUi);
+$('#run').addEventListener('touchstart', showUi, { passive: true });
+$('#run').addEventListener('click', e => { if (!e.target.closest('.run__ctl')) togglePause(); });
+$('#ctl').addEventListener('click', e => {
+  const a = e.target.closest('[data-adj]'); if (a) return adjust(+a.dataset.adj);
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'back') { clearInterval(tickT); running = false; $('#run').classList.remove('is-on'); if (document.fullscreenElement) document.exitFullscreen(); }
+  else if (b.id === 'pause') togglePause();
+  else if (b.id === 'sound') { soundOn = !soundOn; paintRun(); }
+  else if (b.id === 'fs') fs();
+});
+document.addEventListener('keydown', e => {
+  if (!$('#run').classList.contains('is-on')) return;
+  showUi();
+  if (e.code === 'Space' && !e.target.closest('button')) { e.preventDefault(); togglePause(); }
+  else if (e.code === 'KeyF') fs();
+  else if (e.code === 'Escape' && !document.fullscreenElement) $('#back').click();
+});
+paintRecent();
+</script>
+</body>
+</html>

@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>공지 메모 · kaká</title>
+<link rel="icon" href="https://kakainfo.com/kaka/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://kakainfo.com/kaka/kaka.css?v=1128">
+<link rel="stylesheet" href="k.css?v=1128">
+<style>
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-5); max-width: 1280px; }
+  .cols .k-textarea { min-height: 220px; font-size: 16px; line-height: 1.6; }
+  .size { display: flex; align-items: center; gap: var(--space-2); font: 400 13px/18px var(--font-sans); color: var(--ink-3); }
+  .size input { width: 120px; }
+  .bar { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: 0 0 var(--space-5); }
+  .bar .k-hint { margin-left: var(--space-2); }
+  .imgs { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-5); }
+  .imgs figure { position: relative; margin: 0; }
+  .imgs img { display: block; height: 96px; border-radius: var(--radius-md); }
+  .imgs .k-ibtn { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; background: var(--surface); }
+  /* 보기: 화면 전체, 위 한국어, 아래 다른 언어 나란히 */
+  .view { position: fixed; inset: 0; z-index: 30; display: none; flex-direction: column; background: var(--bg); color: var(--ink); }
+  .view.is-on { display: flex; }
+  .v-top, .v-cell { overflow: auto; padding: 3vh 3vw; box-sizing: border-box; }
+  .v-top { flex: none; }
+  .v-bottom { flex: 1; min-height: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-top: 1px solid var(--line); }
+  .v-cell + .v-cell { border-left: 1px solid var(--line); }
+  .v-tag { font: 500 13px/18px var(--font-sans); color: var(--ink-3); margin: 0 0 1vh; }
+  .v-text { white-space: pre-wrap; word-break: break-word; line-height: 1.45; font-family: var(--font-sans); }
+  .v-imgs { display: flex; flex-wrap: wrap; gap: 1.5vw; margin-bottom: 2vh; }
+  .v-imgs img { max-height: 30vh; max-width: 100%; border-radius: var(--radius-md); }
+  .v-handle { flex: none; height: 10px; margin: -5px 0; position: relative; z-index: 2; cursor: row-resize; }
+  .v-handle:hover, .v-handle.is-drag { background: var(--accent-soft); }
+  .v-ctl { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 31; display: flex; gap: var(--space-2); align-items: center; padding: 8px; border-radius: var(--radius-lg); background: var(--surface); box-shadow: 0 0 0 1px var(--line); opacity: 0; transition: opacity .2s; }
+  .view.ui .v-ctl { opacity: 1; }
+  .v-ctl .k-ibtn[data-tip]::after { top: auto; bottom: calc(100% + 6px); }
+</style>
+</head>
+<body>
+<div class="sk-head" aria-hidden="true"><span class="sk" style="width:92px;height:22px"></span><span class="sk" style="width:96px;height:16px"></span></div>
+<script type="module">
+// 공지 메모(옛 notice.html): 칠판(TV)에 띄우는 여러 언어 안내. DB 없음(새로고침하면 사라지는 메모 — 옛 화면과 같음).
+// 한국어를 쓰고 [번역] → 중국어·러시아어(영어는 고르면). 번역 칸은 고칠 수 있다. [띄우기] → 위 한국어·그림, 아래 다른 언어 나란히.
+import { $, esc, header, requireAdmin, toast } from './k.js?v=1128';
+import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1134';
+
+await requireAdmin();
+const L = [['ko', '한국어'], ['zh', '中文', 'zh-cn'], ['ru', 'Русский', 'ru'], ['en', 'English', 'en']];
+const size = { ko: 48, zh: 34, ru: 34, en: 34 };
+let images = [], topH = null, withEn = false;
+
+document.body.innerHTML = header('tools') + `<main class="k-page"><div class="k-page__head"><span class="k-page__eyebrow"><a href="tools.html">도구</a></span><h1 class="t-display">공지 메모</h1></div>
+  <div class="bar"><button class="k-btn k-btn--primary" id="show">띄우기</button><button class="k-btn" id="tr">번역</button>
+    <label class="size"><input type="checkbox" id="en"> 영어도</label>
+    <button class="k-ibtn" id="pick" data-tip="그림 넣기" aria-label="그림 넣기">${icon('image')}</button><input type="file" id="file" accept="image/*" multiple hidden>
+    <span class="k-hint" id="msg" aria-live="polite"></span></div>
+  <div class="cols" id="cols"></div><div class="imgs" id="imgs"></div></main>
+<section class="view" id="view"></section>`;
+
+function paintCols() {
+  const keep = Object.fromEntries(L.map(([k]) => [k, $('#t-' + k)?.value ?? '']));
+  $('#cols').innerHTML = L.filter(([k]) => k !== 'en' || withEn).map(([k, n]) => `<div class="k-field"><span class="k-label">${n}${k === 'ko' ? '' : ' — 번역을 고쳐도 됩니다'}</span>
+    <textarea class="k-textarea" id="t-${k}" lang="${k}" ${k === 'ko' ? 'placeholder="학생들에게 전할 내용"' : ''}>${esc(keep[k])}</textarea>
+    <label class="size">글자 크기 <input type="range" min="16" max="96" value="${size[k]}" data-size="${k}"> <span>${size[k]}</span></label></div>`).join('');
+}
+paintCols();
+const paintImgs = () => { $('#imgs').innerHTML = images.map((u, i) => `<figure><img src="${u}" alt=""><button class="k-ibtn" data-del="${i}" data-tip="빼기" aria-label="그림 빼기">${icon('x', 16)}</button></figure>`).join(''); };
+const val = k => ($('#t-' + k)?.value || '').trim();
+
+$('#en').addEventListener('change', e => { withEn = e.target.checked; paintCols(); });
+$('#cols').addEventListener('input', e => {
+  const r = e.target.closest('[data-size]'); if (r) { size[r.dataset.size] = +r.value; r.nextElementSibling.textContent = r.value; }
+});
+$('#pick').addEventListener('click', () => $('#file').click());
+$('#file').addEventListener('change', e => {
+  [...e.target.files].forEach(f => { const r = new FileReader(); r.onload = () => { images.push(r.result); paintImgs(); }; r.readAsDataURL(f); });
+  e.target.value = '';
+});
+$('#imgs').addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (b) { images.splice(+b.dataset.del, 1); paintImgs(); } });
+
+$('#tr').addEventListener('click', async () => {
+  const ko = val('ko'); if (!ko) return toast('한국어를 먼저 쓰세요.');
+  const b = $('#tr'); b.disabled = true; $('#msg').textContent = '번역 중…';
+  const todo = L.filter(([k]) => k !== 'ko' && (k !== 'en' || withEn));
+  const got = await Promise.allSettled(todo.map(async ([k, , code]) => {
+    const res = await fetch('/api/translate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texts: [ko], targetLang: code, sourceLang: 'ko' }) });
+    const d = await res.json(); if (!d.translations?.[0]?.text) throw new Error(d.error || res.status);
+    $('#t-' + k).value = d.translations[0].text;
+  }));
+  $('#msg').textContent = got.some(g => g.status === 'rejected') ? '번역하지 못한 언어가 있습니다. 다시 눌러 보세요.' : '번역했습니다.';
+  b.disabled = false;
+});
+
+// ── 띄우기 ──
+let uiT = null;
+const showUi = () => { $('#view').classList.add('ui'); clearTimeout(uiT); uiT = setTimeout(() => $('#view').classList.remove('ui'), 3000); };
+function paintView() {
+  const others = L.filter(([k]) => k !== 'ko' && val(k));
+  const h = topH ?? Math.round(innerHeight * (others.length ? 0.45 : 1));
+  $('#view').innerHTML = `<div class="v-top" id="vtop" style="height:${others.length ? h + 'px' : '100%'}">${images.length ? `<div class="v-imgs">${images.map(u => `<img src="${u}" alt="">`).join('')}</div>` : ''}
+      <p class="v-tag">한국어</p><div class="v-text" lang="ko" style="font-size:${size.ko}px">${esc(val('ko'))}</div></div>
+    ${others.length ? `<div class="v-handle" id="vh" role="separator" aria-label="위아래 크기 바꾸기"></div><div class="v-bottom">${others.map(([k, n]) => `<div class="v-cell"><p class="v-tag">${n}</p><div class="v-text" lang="${k}" style="font-size:${size[k]}px">${esc(val(k))}</div></div>`).join('')}</div>` : ''}
+    <div class="v-ctl"><button class="k-ibtn" data-act="edit" data-tip="고치기 (Esc)" aria-label="고치기">${icon('pencil')}</button>
+      <button class="k-btn k-btn--sm" data-act="smaller" aria-label="글자 작게">가−</button><button class="k-btn k-btn--sm" data-act="bigger" aria-label="글자 크게">가+</button>
+      <button class="k-ibtn" data-act="fs" data-tip="전체 화면 (F)" aria-label="전체 화면">${icon('expand')}</button></div>`;
+  const vh = $('#vh'); if (!vh) return;
+  vh.addEventListener('pointerdown', e => {
+    e.preventDefault(); vh.classList.add('is-drag'); vh.setPointerCapture(e.pointerId);
+    const y0 = e.clientY, h0 = $('#vtop').offsetHeight;
+    const move = ev => { topH = Math.max(80, Math.min(innerHeight - 120, h0 + ev.clientY - y0)); $('#vtop').style.height = topH + 'px'; };
+    vh.addEventListener('pointermove', move);
+    vh.addEventListener('pointerup', () => { vh.classList.remove('is-drag'); vh.removeEventListener('pointermove', move); }, { once: true });
+  });
+}
+const fs = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
+const close = () => { $('#view').classList.remove('is-on'); if (document.fullscreenElement) document.exitFullscreen(); };
+const resize = d => { for (const k in size) size[k] = Math.max(16, Math.min(160, size[k] + d)); paintCols(); paintView(); showUi(); };
+$('#show').addEventListener('click', () => { if (!val('ko')) return toast('한국어를 먼저 쓰세요.'); paintView(); $('#view').classList.add('is-on'); showUi(); });
+$('#view').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  ({ edit: close, smaller: () => resize(-4), bigger: () => resize(4), fs })[b.dataset.act]();
+});
+$('#view').addEventListener('mousemove', showUi);
+$('#view').addEventListener('touchstart', showUi, { passive: true });
+document.addEventListener('keydown', e => {
+  if (!$('#view').classList.contains('is-on')) return;
+  showUi();
+  if (e.code === 'Escape' && !document.fullscreenElement) close();
+  else if (e.code === 'KeyF') fs();
+});
+</script>
+</body>
+</html>
