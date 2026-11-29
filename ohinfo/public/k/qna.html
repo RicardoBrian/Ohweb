@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kaká</title>
+<link rel="icon" href="/kaka/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/kaka/kaka.css?v=1128">
+<style>
+  html, body { height: 100%; }
+  body { display: flex; flex-direction: column; }
+  .k-header { position: sticky; top: 0; z-index: 10; flex: none; }
+  .back { font: 500 15px/20px var(--font-sans); color: var(--ink-2); text-decoration: none; white-space: nowrap; }
+  .back:hover { color: var(--ink); }
+  .wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; max-width: 640px; margin: 0 auto; padding: var(--space-5) var(--space-5) 0; box-sizing: border-box; }
+  .wrap h1 { margin: 4px 0 2px; }
+  .sub { margin: 0 0 var(--space-4); font: 400 14px/20px var(--font-sans); color: var(--ink-3); }
+  .log { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-2) 0 var(--space-4); }
+  .empty { margin: auto 0; color: var(--ink-3); font: 400 15px/24px var(--font-sans); white-space: pre-line; }
+  .m { max-width: 80%; display: grid; gap: 4px; justify-items: start; }
+  .m--me { align-self: flex-end; justify-items: end; }
+  .m__who { font: 500 12px/16px var(--font-sans); color: var(--ink-3); }
+  .m__text { padding: 8px 12px; border-radius: var(--radius-md); background: var(--surface-2); font: 400 15px/23px var(--font-sans); white-space: pre-wrap; word-break: break-word; }
+  .m--me .m__text { background: var(--accent-soft); color: var(--accent-ink); }
+  .m__time { font: 400 12px/16px var(--font-sans); color: var(--ink-3); }
+  .att { display: flex; flex-wrap: wrap; gap: 6px; }
+  .att img { display: block; max-width: 220px; max-height: 220px; border-radius: var(--radius-md); cursor: zoom-in; background: var(--surface-2); }
+  .att a { font: 400 14px/20px var(--font-sans); word-break: break-all; color: var(--accent-ink); }
+  .compose { flex: none; padding: var(--space-3) 0 var(--space-4); border-top: 1px solid var(--line); }
+  .compose__row { display: flex; gap: var(--space-2); align-items: flex-end; }
+  .compose textarea { flex: 1; min-width: 0; resize: none; min-height: 44px; max-height: 140px; box-sizing: border-box; }
+  .compose .k-ibtn[data-tip]::after { top: auto; bottom: calc(100% + 6px); }
+  .files { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 var(--space-2); }
+  .files:empty { display: none; }
+  .files .k-chip button { border: 0; background: none; padding: 0 0 0 4px; cursor: pointer; color: inherit; font: inherit; }
+  .lock { margin: 0 0 var(--space-2); font: 400 14px/20px var(--font-sans); color: var(--ink-2); }
+  .err { margin: var(--space-2) 0 0; font: 400 14px/20px var(--font-sans); color: var(--danger); }
+  .big { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(10,12,11,.85); cursor: zoom-out; }
+  .big img { max-width: 94vw; max-height: 92vh; }
+  @media (max-width: 600px) { .wrap { padding: var(--space-4) var(--space-4) 0; } .k-header { gap: var(--space-3); padding: 0 var(--space-4); } .m { max-width: 90%; } }
+</style>
+</head>
+<body>
+<div class="sk-head" aria-hidden="true"><span class="sk" style="width:92px;height:22px"></span><span class="sk" style="width:120px;height:16px"></span></div>
+<main class="wrap" aria-busy="true"><span class="sk" style="width:200px;height:28px;margin-top:10px"></span><span class="sk sk-line" style="width:60%;margin-top:28px"></span><span class="sk sk-line" style="width:40%;align-self:flex-end"></span></main>
+<script type="module">
+// 선생님께 질문하기(옛 qna.html). 데이터 그대로: qna_threads/{학생 문서 ID} + messages(sender student|admin, text, attachments[{name,url}], createdAt, readAt).
+// 첨부는 옛 화면과 같은 Apps Script(구글 드라이브 올리기)·선생님 알림(텔레그램). 밤 10시~아침 7시(한국 시간)에는 보내지 못한다.
+import { LOGO_SVG } from '/kaka/logo.js?v=1128';
+import { icon } from '/kaka/icons.js?v=1134';
+import { session, getLang, esc, stuNo } from '/k/stu.js?v=1128';
+import { authReady } from '/session.js';
+import { safeHttpsUrl } from '/escape.js';
+
+const T = {
+  ko: { title: '선생님께 질문', back: '수업으로', sub: '선생님만 봅니다. 답이 오면 여기에 보입니다.', empty: '아직 대화가 없습니다.\n궁금한 것을 편하게 물어보세요.', ph: '질문 쓰기 (Enter 보내기, Shift+Enter 줄 바꿈)', send: '보내기', attach: '파일 붙이기', remove: '빼기', me: '나', teacher: '선생님', read: '읽음', locked: '밤 10시부터 아침 7시까지는 보낼 수 없습니다.', sending: '보내는 중…', fail: '보내지 못했습니다. 다시 해 보세요.', upFail: '파일을 올리지 못했습니다.', loadFail: '불러오지 못했습니다. 새로고침하세요.' },
+  zh: { title: '向老师提问', back: '返回课堂', sub: '只有老师能看到。老师回复后会显示在这里。', empty: '还没有对话。\n有什么问题尽管问吧。', ph: '输入问题（Enter 发送，Shift+Enter 换行）', send: '发送', attach: '添加文件', remove: '移除', me: '我', teacher: '老师', read: '已读', locked: '晚上10点到早上7点不能发送。', sending: '发送中…', fail: '发送失败，请再试一次。', upFail: '文件上传失败。', loadFail: '加载失败。请刷新页面。' },
+  ru: { title: 'Вопрос учителю', back: 'К урокам', sub: 'Видит только учитель. Ответ появится здесь.', empty: 'Сообщений пока нет.\nСпрашивайте смело.', ph: 'Ваш вопрос (Enter — отправить, Shift+Enter — новая строка)', send: 'Отправить', attach: 'Прикрепить файл', remove: 'Убрать', me: 'Я', teacher: 'Учитель', read: 'прочитано', locked: 'С 22:00 до 7:00 отправлять нельзя.', sending: 'Отправляем…', fail: 'Не удалось отправить. Попробуйте ещё раз.', upFail: 'Не удалось загрузить файл.', loadFail: 'Не удалось загрузить. Обновите страницу.' },
+  en: { title: 'Ask your teacher', back: 'Back to lessons', sub: 'Only your teacher sees this. Replies appear here.', empty: 'No messages yet.\nFeel free to ask anything.', ph: 'Write a question (Enter to send, Shift+Enter for a new line)', send: 'Send', attach: 'Attach a file', remove: 'Remove', me: 'Me', teacher: 'Teacher', read: 'Read', locked: 'You cannot send messages from 10 PM to 7 AM.', sending: 'Sending…', fail: 'Could not send. Please try again.', upFail: 'Could not upload the file.', loadFail: 'Could not load. Please refresh.' },
+};
+const lang = getLang(T), t = T[lang];
+const $ = s => document.querySelector(s);
+document.title = `${t.title} · kaká`;
+document.documentElement.lang = lang;
+const PAPERCLIP = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>';
+
+// 옛 화면과 같은 업로드·알림 창구(Apps Script)
+const UP_URL = 'https://script.google.com/macros/s/AKfycbzepbMXVCYAwoBcmFbmWQWRes1bSGfvhVHKGFNX6VHanVy-1mirxLkyHlROp0-agBX2/exec';
+const UP_SECRET = 'ohweb-upload-2026';
+const safeName = s => String(s || '').replace(/[\\/:*?"<>|]/g, '_').trim();
+const digits = v => String(v || '').replace(/[^0-9]/g, '') || String(v || '').trim();
+const b64 = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(f); });
+async function upload(file, i, stamp) {
+  const folder = `정보질문/${safeName(`${session.schoolName || ''}_${digits(session.grade)}${digits(session.class)}${digits(session.number)}_${session.name}`)}`;
+  const res = await fetch(UP_URL, { method: 'POST', body: JSON.stringify({ secret: UP_SECRET, folder, filename: safeName(`${stamp}_${i}_${file.name}`), mimeType: file.type || 'application/octet-stream', base64: await b64(file) }) });
+  const d = await res.json().catch(() => null);
+  if (!d?.url) throw new Error('upload');
+  return { name: file.name, url: d.url };
+}
+const notify = preview => fetch(UP_URL, { method: 'POST', body: JSON.stringify({ secret: UP_SECRET, action: 'notify', studentName: session.name, school: session.schoolName, grade: session.grade, class: session.class, number: session.number, preview }) }).catch(() => {});
+
+// 한국 시간 밤 10시~아침 7시 잠금
+const kstHour = () => new Date(Date.now() + 9 * 3600000).getUTCHours();
+const locked = () => { const h = kstHour(); return h >= 22 || h < 7; };
+
+document.body.innerHTML = `<header class="k-header"><a class="k-logo" href="/k/" aria-label="kaká">${LOGO_SVG}</a>
+  <a class="back" href="/k/">← ${esc(t.back)}</a>
+  <div class="k-header__end"><a class="k-avatar" href="/k/me.html" style="width:auto;min-width:32px;padding:0 10px;border-radius:999px;text-decoration:none">${esc(stuNo(session))}</a></div></header>
+<main class="wrap"><h1 class="t-title">${esc(t.title)}</h1><p class="sub">${esc(t.sub)}</p>
+  <div class="log" id="log" aria-live="polite"></div>
+  <form class="compose" id="form"><p class="lock" id="lock" hidden>${esc(t.locked)}</p><div class="files" id="files"></div>
+    <div class="compose__row"><button type="button" class="k-ibtn" id="pick" data-tip="${esc(t.attach)}" aria-label="${esc(t.attach)}">${PAPERCLIP}</button>
+      <textarea class="k-textarea" id="text" rows="1" maxlength="4000" placeholder="${esc(t.ph)}" aria-label="${esc(t.ph)}"></textarea>
+      <button class="k-ibtn k-ibtn--primary" id="send" data-tip="${esc(t.send)}" aria-label="${esc(t.send)}">${icon('send')}</button></div>
+    <input type="file" id="file" multiple hidden><p class="err" id="err" aria-live="polite" hidden></p></form></main>`;
+
+function paintLock() {
+  const l = locked();
+  $('#lock').hidden = !l;
+  ['#text', '#send', '#pick'].forEach(s => { $(s).disabled = l; });
+}
+paintLock(); setInterval(paintLock, 60000);
+
+const ms = ts => ts?.toMillis ? ts.toMillis() : 0;
+const when = ts => { const v = ms(ts); if (!v) return ''; const d = new Date(v), same = d.toDateString() === new Date().toDateString();
+  return d.toLocaleString(lang === 'zh' ? 'zh-CN' : lang, same ? { hour: '2-digit', minute: '2-digit' } : { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+const driveId = u => { const m = String(u || '').match(/\/d\/([^/]+)|[?&]id=([^&]+)/); const id = m ? (m[1] || m[2]) : ''; return /^[\w-]+$/.test(id) ? id : ''; };
+const isImg = n => /\.(jpe?g|png|gif|webp|bmp|heic|heif)$/i.test(String(n || ''));
+function att(f) {
+  const url = safeHttpsUrl(f?.url), id = driveId(url);
+  if (!url) return `<span>${esc(f?.name || '')}</span>`;
+  if (isImg(f.name) && id) return `<img src="https://drive.google.com/thumbnail?id=${id}&sz=w400" data-big="https://drive.google.com/thumbnail?id=${id}&sz=w1600" alt="${esc(f.name)}" referrerpolicy="no-referrer">`;
+  return `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(f.name || url)} ↗</a>`;
+}
+
+await authReady();
+const [{ db }, fs] = await Promise.all([import('/firebase-config.js'), import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js')]);
+const { doc, getDoc, setDoc, updateDoc, addDoc, collection, query, orderBy, onSnapshot, serverTimestamp } = fs;
+const threadRef = doc(db, 'qna_threads', session.id);
+const msgsRef = collection(db, 'qna_threads', session.id, 'messages');
+const who = () => ({ studentName: session.name, schoolName: session.schoolName || '', grade: session.grade || '', class: session.class || '', number: session.number || '' });
+
+onSnapshot(query(msgsRef, orderBy('createdAt', 'asc')), snap => {
+  const log = $('#log');
+  log.innerHTML = snap.empty ? `<p class="empty">${esc(t.empty)}</p>` : snap.docs.map(d => {
+    const m = d.data(), me = m.sender === 'student';
+    const files = Array.isArray(m.attachments) && m.attachments.length ? `<div class="att">${m.attachments.map(att).join('')}</div>` : '';
+    return `<div class="m ${me ? 'm--me' : ''}">${me ? '' : `<span class="m__who">${esc(t.teacher)}</span>`}${m.text ? `<div class="m__text">${esc(m.text)}</div>` : ''}${files}<span class="m__time">${esc(when(m.createdAt))}</span></div>`;
+  }).join('');
+  log.scrollTop = log.scrollHeight;
+  // 선생님 답을 읽음으로
+  if (snap.docs.some(d => d.data().sender === 'admin')) updateDoc(threadRef, { unreadByStudent: false }).catch(() => {});
+  snap.docs.forEach(d => { const m = d.data(); if (m.sender === 'admin' && !m.readAt) updateDoc(d.ref, { readAt: serverTimestamp() }).catch(() => {}); });
+}, () => { $('#log').innerHTML = `<p class="empty">${esc(t.loadFail)}</p>`; });
+
+// 처음 들어오면 대화방 문서를 만든다(옛 화면과 같은 필드)
+getDoc(threadRef).then(s => { if (!s.exists()) setDoc(threadRef, { ...who(), emailNotify: true, unreadByAdmin: false, unreadByStudent: false, lastMessageAt: serverTimestamp(), lastNotifiedAt: null }); }).catch(() => {});
+
+$('#log').addEventListener('click', e => {
+  const img = e.target.closest('img[data-big]'); if (!img) return;
+  const big = document.createElement('div'); big.className = 'big'; big.innerHTML = `<img src="${esc(img.dataset.big)}" alt="" referrerpolicy="no-referrer">`;
+  big.onclick = () => big.remove(); document.body.append(big);
+});
+addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelector('.big')?.remove(); });
+
+let files = [];
+const paintFiles = () => { $('#files').innerHTML = files.map((f, i) => `<span class="k-chip">${esc(f.name)}<button type="button" data-i="${i}" aria-label="${esc(t.remove)}">×</button></span>`).join(''); };
+$('#pick').addEventListener('click', () => $('#file').click());
+$('#file').addEventListener('change', e => { files.push(...e.target.files); e.target.value = ''; paintFiles(); });
+$('#files').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) { files.splice(+b.dataset.i, 1); paintFiles(); } });
+const text = $('#text');
+text.addEventListener('input', () => { text.style.height = 'auto'; text.style.height = Math.min(text.scrollHeight, 140) + 'px'; });
+text.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#form').requestSubmit(); } });
+
+$('#form').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (locked()) return paintLock();
+  const msg = text.value.trim(), send = files.slice();
+  if (!msg && !send.length) return;
+  const err = $('#err'); err.hidden = true;
+  $('#send').disabled = true; text.disabled = true;
+  try {
+    let attachments = [];
+    if (send.length) {
+      const stamp = Date.now();
+      try { attachments = await Promise.all(send.map((f, i) => upload(f, i, stamp))); } catch { throw new Error(t.upFail); }
+    }
+    await addDoc(msgsRef, { sender: 'student', text: msg, attachments, createdAt: serverTimestamp() });
+    const th = (await getDoc(threadRef)).data() || {};
+    const tell = th.emailNotify !== false;
+    await updateDoc(threadRef, { ...who(), lastMessageAt: serverTimestamp(), unreadByAdmin: true, ...(tell ? { lastNotifiedAt: serverTimestamp() } : {}) });
+    if (tell) notify(msg || `(첨부파일 ${attachments.length}개)`);
+    text.value = ''; text.style.height = 'auto'; files = []; paintFiles();
+  } catch (x) { err.textContent = x.message === t.upFail ? t.upFail : t.fail; err.hidden = false; }
+  $('#send').disabled = false; text.disabled = false; text.focus();
+});
+</script>
+</body>
+</html>

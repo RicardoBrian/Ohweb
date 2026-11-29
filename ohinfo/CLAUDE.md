@@ -19,7 +19,7 @@
 | `ohdlet.html` | 반 게시판(`posts`) — 2200줄, 구역 이름 `// ── 댓글 ──` 등으로 검색 |
 | `exam.html` | 시험 보기 — 1500줄, `// ── 제출 ──`, `// ── 문제 렌더링 ──` 등으로 검색. 서버는 `functions/api/exam.js` |
 | `k/me.html` | kaká 학생 **내 정보**(사진·비밀번호, 옛 마이페이지) — 옛 기능 옮기기는 `PLATFORM-DESIGN.md` §8.19 |
-| `qna.html` | 질문 게시판(`qna_threads`) |
+| `qna.html` | 옛 질문 화면 — 들어오면 `k/qna.html`(kaká 질문하기, `qna_threads`)로 보낸다 |
 | `formfill.html`, `formlab.html` | 설문 제출 |
 | `score.html` + `score-config.js` | 수행평가 점수·항목별 점수·내 제출물 확인·이의신청(`score_results`, 본인·공개된 것만). 제출물은 Apps Script `score-drive.gs` 가 본인 확인 뒤 보내 줌. 홈 타일은 `appSettings` 의 `score` |
 | `ailab.html`·`ailab.js`, `aiapp.html`, `aicode.*`, `ai-*.js` | AI 실습실. `ai-i18n.js`(135KB)는 번역 문장 모음 — 통째로 읽지 말 것 |

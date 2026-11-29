@@ -114,6 +114,15 @@ def build_student():
     src = ROOT / 'ohinfo/public'
     files += [p.name for p in src.glob('ai-*.js')]
     copy_tree(src, VIBE / 'student', include=files, keep=['firebase-config.js'])
+    # 실제 사이트는 옛 화면을 kaká(/k/)로 보내지만 견본에는 kaká가 없다 — 보내는 줄을 빼서 옛 화면 그대로 쓴다
+    for name in ('home.html', 'qna.html'):
+        f = VIBE / 'student' / name
+        h = f.read_text(encoding='utf-8')
+        h = re.sub(r"<script>[^<]*location\.replace\('/k/[^<]*</script>", '', h)
+        h = h.replace("onclick=\"location.href='/k/me.html'\"", 'onclick="openMyPage()"')
+        if "'/k/" in h:
+            sys.exit(f'build_student: {name} 에 kaká 주소가 남음 — 원본이 바뀌었으면 여기를 맞출 것')
+        f.write_text(h, encoding='utf-8')
     # 로그아웃하면 다음에 열 때 견본 학생으로 자동 로그인하지 않게 표시를 남긴다
     s = (VIBE / 'student/session.js').read_text(encoding='utf-8')
     if 'vibe_student_loggedout' not in s:

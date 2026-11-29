@@ -1,14 +1,18 @@
 // 옛 kakainfo 화면을 kaká로 옮긴 것(PLATFORM-DESIGN §8.19) e2e — 기능을 옮길 때마다 여기에 늘린다.
 // 1) 내 정보(k/me.html): 사진 바꾸기·지우기, 비밀번호 바꾸기, 체험 계정 막힘, 영어, kaká 메뉴·옛 마이페이지에서 들어가기
+// 2) 질문하기: 학생 k/qna.html(보내기·첨부·밤 잠금·선생님 답 읽음) · 선생님 admin k/qna.html(목록·새 질문·답장·알림 끄기·?student=) · 옛 qna.html·messages.html → 새 화면
 import { chromium } from 'playwright-core';
 import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, setDoc, getDoc } from 'firebase/firestore';
+import { doc, setDoc, getDoc, getDocs, collection, Timestamp } from 'firebase/firestore';
 import { onRequest as lessonApi } from '../ohinfo/functions/api/lesson.js';
 
 const ROOT = new URL('../ohinfo/public', import.meta.url).pathname;
+const ADMIN_ROOT = new URL('../ohweb/public', import.meta.url).pathname;
+const KAKA = new URL('../ohinfo/public/kaka', import.meta.url).pathname;
+const ADMIN_EMAIL = 'qjatjr7575@gmail.com';
 const FB = new URL('./.fbcdn', import.meta.url).pathname;
 const SHOT = process.env.SHOT_DIR;
 const rules = readFileSync(new URL('../ohweb-firestore.rules', import.meta.url), 'utf8');
@@ -27,6 +31,19 @@ const signUp = async (email, password) => fetch('http://127.0.0.1:9099/identityt
 const signIn = async (email, password) => (await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password, returnSecureToken: true }) })).ok;
 await signUp('stua@ohinfo.local', 'pass99');
 await signUp('trial-1@ohinfo.local', 'kakainfo');
+await signUp('stub@ohinfo.local', 'pass99');
+const adminUid = (await (await signUp(ADMIN_EMAIL, 'adminpw1')).json()).localId;
+await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/ohweb-93062/accounts:update', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer owner' }, body: JSON.stringify({ localId: adminUid, emailVerified: true }) });
+// 질문: 이학생(StuB)은 옛 화면에서 나눈 대화가 있다
+await env.withSecurityRulesDisabled(async c => {
+  const db = c.firestore(), at = m => Timestamp.fromMillis(Date.now() - m * 60000);
+  await setDoc(doc(db, 'students/StuB'), { name: '이학생', schoolName: 'S중', grade: '1', class: '3', number: 4, registered: true });
+  await setDoc(doc(db, 'qna_threads/StuB'), { studentName: '이학생', schoolName: 'S중', grade: '1', class: '3', number: 4, emailNotify: true, unreadByAdmin: false, unreadByStudent: false, lastMessageAt: at(60) });
+  await setDoc(doc(db, 'qna_threads/StuB/messages/m1'), { sender: 'student', text: '숙제가 어디 있나요?', attachments: [{ name: 'shot.png', url: 'https://drive.google.com/file/d/IMG123/view' }], createdAt: at(62) });
+  await setDoc(doc(db, 'qna_threads/StuB/messages/m2'), { sender: 'admin', text: '게시판에 있어요', attachments: [], createdAt: at(60), readAt: at(59) });
+  await setDoc(doc(db, 'qna_threads/bad"id'), { studentName: '나쁜 ID', lastMessageAt: at(1) });
+});
+const thread = async id => { let d; await env.withSecurityRulesDisabled(async c => { const db = c.firestore(); d = { ...(await getDoc(doc(db, 'qna_threads/' + id))).data(), msgs: (await getDocs(collection(db, `qna_threads/${id}/messages`))).docs.map(x => x.data()).sort((a, b) => a.createdAt?.toMillis() - b.createdAt?.toMillis()) }; }); return d; };
 const stuDoc = async id => { let d; await env.withSecurityRulesDisabled(async c => { d = (await getDoc(doc(c.firestore(), 'students/' + id))).data(); }); return d; };
 
 let fails = 0;
@@ -49,10 +66,24 @@ const srv = http.createServer((req, res) => {
   try { const body = readFileSync(path.join(ROOT, p)); res.writeHead(200, { 'content-type': type(p) }); res.end(body); }
   catch { res.writeHead(404); res.end(); }
 }).listen(8099);
+const adminConf = conf(ADMIN_EMAIL, 'adminpw1');
+const asrv = http.createServer((req, res) => {
+  let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  if (p.endsWith('/')) p += 'index.html';
+  if (p === '/firebase-config.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(adminConf); }
+  try { const body = readFileSync(path.join(ADMIN_ROOT, p)); res.writeHead(200, { 'content-type': type(p) }); res.end(body); }
+  catch { res.writeHead(404); res.end(); }
+}).listen(8098);
+// 시계: 질문은 한국 시간 밤 10시~아침 7시에 막힌다. 지금 시각보다 늦지 않은 낮/밤 시각을 고른다(로그인 토큰이 미래에 만든 것이 되지 않게)
+const kstH = () => new Date(Date.now() + 9 * 3600000).getUTCHours();
+const kstDay = () => { const d = new Date(Date.now() + 9 * 3600000); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - 9 * 3600000; };
+const DAY = () => { const h = kstH(); return h >= 7 && h < 22 ? Date.now() : h >= 22 ? kstDay() + 14 * 3600000 : kstDay() - 10 * 3600000; };
+const NIGHT = () => { const h = kstH(); return h >= 22 || h < 7 ? Date.now() : kstDay() + 6.5 * 3600000; };
+const gas = []; // Apps Script(첨부 올리기·선생님 알림)에 간 요청
 const apiEnv = { FIRESTORE_EMULATOR_HOST: '127.0.0.1:8181', FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099', FIREBASE_PROJECT_ID: 'ohweb-93062' };
 
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
-const newCtx = async (stu, lang) => {
+const newCtx = async (stu, lang, at) => {
   const ctx = await browser.newContext({ viewport: { width: 1100, height: 800 }, deviceScaleFactor: SHOT ? 2 : 1 });
   await ctx.route('**/*', async route => {
     const u = route.request().url();
@@ -62,9 +93,17 @@ const newCtx = async (stu, lang) => {
       const res = await lessonApi({ request: new Request(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: route.request().postData() }), env: apiEnv });
       return route.fulfill({ status: res.status, contentType: 'application/json', body: await res.text() });
     }
-    if (u.startsWith('http://localhost:8099') || u.startsWith('http://127.0.0.1')) return route.continue();
+    const k = u.match(/^https:\/\/kakainfo\.com\/kaka\/([a-z-]+\.(css|svg|js))(?:\?v=\w+)?$/);
+    if (k) return route.fulfill({ status: 200, contentType: type(k[1]), body: readFileSync(path.join(KAKA, k[1])) });
+    if (u.startsWith('https://script.google.com/')) {
+      const b = JSON.parse(route.request().postData()); gas.push(b);
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(b.action === 'notify' ? { ok: true } : { url: 'https://drive.google.com/file/d/UP' + gas.length + '/view' }) });
+    }
+    if (u.startsWith('https://drive.google.com/thumbnail')) return route.fulfill({ status: 200, contentType: 'image/png', body: png });
+    if (u.startsWith('http://localhost:8099') || u.startsWith('http://localhost:8098') || u.startsWith('http://127.0.0.1')) return route.continue();
     return route.abort();
   });
+  if (at) await ctx.clock.setFixedTime(at);
   await ctx.addInitScript(([s, l]) => {
     if (!localStorage.getItem('ohinfo_student')) localStorage.setItem('ohinfo_student', JSON.stringify({ ...s, _loginAt: Date.now(), _exp: Date.now() + 3600000 }));
     if (l) localStorage.setItem('ohinfo_lang', l);
@@ -147,8 +186,97 @@ try {
   await page.goto('http://localhost:8099/k/me.html'); await page.waitForSelector('#pwform');
   ok('체험 계정: 안내, 사진·비밀번호 칸 막힘', (await page.textContent('main')).includes('체험 계정은') && await page.isDisabled('#pick') && await page.isDisabled('#cur') && await page.isDisabled('#change'));
   await ctx.close();
+  ok('화면 오류 없음(내 정보)', !errors.length, errors.join(' | '));
+
+  // ── 질문하기 ──
+  // 학생(김학생, 비밀번호는 위에서 바꿈): 처음 들어오면 대화방이 생기고 빈 안내
+  who = ['stua@ohinfo.local', 'newpw77'];
+  ctx = await newCtx(A, null, DAY()); page = await ctx.newPage(); watch(page);
+  await page.goto('http://localhost:8099/k/qna.html');
+  await page.waitForSelector('.log .empty');
+  ok('학생 질문: 빈 대화 안내, 보내기 열림', (await page.textContent('.log')).includes('아직 대화가 없습니다') && !(await page.isDisabled('#text')) && await page.isHidden('#lock'));
+  let th; for (let i = 0; i < 20 && !(th = await thread('StuA')).studentName; i++) await new Promise(r => setTimeout(r, 200));
+  ok('처음 들어오면 대화방 문서(옛 필드 그대로)', th.studentName === '김학생' && th.emailNotify === true && th.unreadByAdmin === false);
+  await page.fill('#text', '반복문이 어려워요\n두 줄');
+  await page.press('#text', 'Enter');
+  await page.waitForFunction(() => document.querySelector('.m--me .m__text')?.textContent.includes('두 줄'));
+  await page.waitForFunction(() => !document.querySelector('#send').disabled);
+  th = await thread('StuA');
+  ok('Enter → 보냄: messages(sender student), 대화방 새 질문 표시', th.msgs.length === 1 && th.msgs[0].sender === 'student' && th.msgs[0].text === '반복문이 어려워요\n두 줄' && th.unreadByAdmin === true);
+  ok('선생님 알림(Apps Script notify)', gas.some(g => g.action === 'notify' && g.preview === '반복문이 어려워요\n두 줄' && g.studentName === '김학생'));
+  await page.setInputFiles('#file', [{ name: 'q.png', mimeType: 'image/png', buffer: png }, { name: 'code.py', mimeType: 'text/plain', buffer: Buffer.from('print(1)') }]);
+  ok('첨부 칩 2개', (await page.$$('#files .k-chip')).length === 2);
+  await page.click('#files button[data-i="1"]');
+  await page.setInputFiles('#file', { name: 'code.py', mimeType: 'text/plain', buffer: Buffer.from('print(1)') });
+  await page.click('#send');
+  await page.waitForFunction(() => document.querySelectorAll('.m--me').length === 2 && document.querySelector('.m--me:last-child .att a') && !document.querySelector('#send').disabled);
+  th = await thread('StuA');
+  const up = gas.filter(g => !g.action);
+  ok('첨부: 드라이브로 올려 주소 저장(옛 폴더 이름 그대로)', up.length === 2 && up[0].folder === '정보질문/S중_123_김학생' && th.msgs[1].attachments.map(a => a.name).join() === 'q.png,code.py' && th.msgs[1].text === '', JSON.stringify(up.map(u => u.folder)));
+  ok('첨부 그림은 미리 보기, 파일은 링크', await page.evaluate(() => !!document.querySelector('.m--me:last-child .att img[data-big]') && document.querySelector('.m--me:last-child .att a').textContent.includes('code.py')));
+  ok('보낸 뒤 칸·칩 비움', (await page.inputValue('#text')) === '' && !(await page.$$('#files .k-chip')).length);
+
+  // 선생님
+  const actx = await newCtx(A); const ap = await actx.newPage(); watch(ap);
+  await ap.goto('http://localhost:8098/k/qna.html');
+  await ap.waitForFunction(() => document.querySelectorAll('.threads button').length === 2);
+  ok('선생님: 최근 대화 먼저, 이상한 ID는 뺌', (await ap.$$eval('.th__name', e => e.map(x => x.textContent))).join() === '김학생새 질문,이학생');
+  ok('선생님: 새 질문 수·머리글 [질문]', (await ap.textContent('#sum')) === '대화 2개, 안 읽은 질문 1개' && (await ap.title()).startsWith('(1)') && await ap.evaluate(() => document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '질문'));
+  await ap.check('#unread');
+  ok('안 읽은 것만', (await ap.$$('.threads button')).length === 1);
+  await ap.uncheck('#unread');
+  await ap.click('.threads button[data-id="StuA"]');
+  await ap.waitForFunction(() => document.querySelectorAll('#log .m').length === 2);
+  await ap.waitForFunction(() => !document.querySelector('.threads .k-chip'));
+  ok('열면 읽음(새 질문 표시 사라짐), 주소에 ?student=', (await thread('StuA')).unreadByAdmin === false && ap.url().endsWith('?student=StuA'));
+  if (SHOT) await ap.screenshot({ path: path.join(SHOT, 'qna-teacher.png') });
+  await ap.fill('#text', '어디가 어려운지 코드를 보여 줄래요?');
+  await ap.press('#text', 'Enter');
+  await ap.waitForFunction(() => document.querySelectorAll('#log .m--me').length === 1);
+  th = await thread('StuA');
+  ok('선생님 답장: sender admin', th.msgs[2]?.sender === 'admin');
+  // 학생 화면에 바로 보이고 읽음으로
+  await page.waitForFunction(() => document.querySelector('.m:not(.m--me) .m__text')?.textContent.includes('코드를 보여'));
+  ok('학생: 선생님 답이 바로 보임(선생님 이름표)', (await page.textContent('.m:not(.m--me) .m__who')) === '선생님');
+  if (SHOT) await page.screenshot({ path: path.join(SHOT, 'qna-student.png') });
+  await ap.waitForFunction(() => document.querySelector('#log .m--me .m__time')?.textContent.includes('· 읽음'));
+  ok('학생이 보면 선생님 화면에 읽음', (await thread('StuA')).unreadByStudent === false);
+  // 학생이 또 보내면 보고 있는 선생님 화면은 바로 읽음
+  await page.fill('#text', '여기요'); await page.press('#text', 'Enter');
+  await ap.waitForFunction(() => document.querySelectorAll('#log .m').length === 4);
+  await ap.waitForFunction(() => document.querySelector('#sum').textContent === '대화 2개');
+  ok('보고 있는 대화에 온 질문은 바로 읽음', (await thread('StuA')).unreadByAdmin === false);
+  await ap.click('#notify');
+  await ap.waitForFunction(() => document.querySelector('#notify').textContent === '알림 끔');
+  ok('알림 끄기 → emailNotify false', (await thread('StuA')).emailNotify === false);
+  const before = gas.filter(g => g.action === 'notify').length;
+  await page.fill('#text', '알림 없이'); await page.press('#text', 'Enter');
+  await page.waitForFunction(() => document.querySelectorAll('.m--me').length === 4 && !document.querySelector('#send').disabled);
+  ok('알림 끈 학생은 알림을 안 보냄', gas.filter(g => g.action === 'notify').length === before);
+  // 옛 대화(이학생): 첨부 그림·읽음 그대로
+  await ap.goto('http://localhost:8098/messages.html?student=StuB');
+  await ap.waitForURL('**/k/qna.html?student=StuB');
+  await ap.waitForFunction(() => document.querySelectorAll('#log .m').length === 2);
+  ok('옛 messages.html?student= → 새 화면 그 학생', (await ap.textContent('.chat__head h2')) === '이학생' && await ap.evaluate(() => !!document.querySelector('#log .att img') && document.querySelector('#log .m--me .m__time').textContent.includes('읽음')));
+  await ap.click('#log .att img'); await ap.waitForSelector('.big img');
+  ok('그림 누르면 크게', true);
+  await actx.close(); await ctx.close();
+
+  // 영어 + 옛 qna.html → 새 화면
+  ctx = await newCtx(A, 'en', DAY()); page = await ctx.newPage(); watch(page);
+  await page.goto('http://localhost:8099/qna.html');
+  await page.waitForURL('**/k/qna.html'); await page.waitForSelector('.log .m');
+  ok('옛 qna.html → /k/qna.html, 영어', (await page.textContent('h1')) === 'Ask your teacher' && (await page.textContent('.m__who')) === 'Teacher');
+  await page.goto('http://localhost:8099/k/'); await page.waitForSelector('main h1'); await page.click('#lang-btn');
+  ok('kaká 메뉴 질문하기 → /k/qna.html', await page.evaluate(() => document.querySelector('[data-go="/k/qna.html"]')?.textContent === 'Ask a question'));
+  await ctx.close();
+  // 밤: 보낼 수 없음
+  ctx = await newCtx(A, null, NIGHT()); page = await ctx.newPage(); watch(page);
+  await page.goto('http://localhost:8099/k/qna.html'); await page.waitForSelector('.log .m');
+  ok('밤 10시~아침 7시: 안내, 칸·보내기 막힘', await page.isVisible('#lock') && await page.isDisabled('#text') && await page.isDisabled('#send'));
+  await ctx.close();
   ok('화면 오류 없음(전체)', !errors.length, errors.join(' | '));
 } catch (e) { fails++; console.log('❌ 실패: ' + e.message); }
-await browser.close(); srv.close(); await env.cleanup();
+await browser.close(); srv.close(); asrv.close(); await env.cleanup();
 console.log(fails ? `\n${fails}개 실패` : '\n모두 통과');
 process.exit(fails ? 1 : 0);
