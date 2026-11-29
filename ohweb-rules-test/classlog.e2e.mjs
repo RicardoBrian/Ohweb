@@ -723,6 +723,8 @@ await shot(P, '10-week-dark');
 // 9z) 승인된 선생님인데 학교 시간표가 저장소에 없음(수집 방식이 바뀌기 전 가입 등) → 앱이 스스로 등록을 요청하고, 받아지면 시간표가 나옴
 {
   const O = await open('oldschool@gmail.com', { width: 390, height: 844 });
+  // 로그인이 끝나야 uid 가 생긴다(바로 읽으면 가끔 비어 있어 엉뚱한 문서에 쓰고 시간 초과)
+  await O.page.waitForFunction(async () => !!(await import('./firebase-config.js')).auth.currentUser?.uid);
   const uid = await O.page.evaluate(async () => (await import('./firebase-config.js')).auth.currentUser?.uid);
   await env.withSecurityRulesDisabled(async (c) => {
     await c.firestore().doc('classlog_users/' + uid).set({ email: 'oldschool@gmail.com', name: '옛선생', schoolCode: 66666, schoolName: '옛학교중학교', region: '경기',
