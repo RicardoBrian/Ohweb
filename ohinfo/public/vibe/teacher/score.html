@@ -167,6 +167,9 @@
     .lv:hover { border-color: var(--accent); }
     .lv.on { background: var(--accent); border-color: var(--accent); color: #fff; }
     .lv.sug:not(.on) { border: 1.5px dashed var(--accent); color: var(--accent); }
+    .lv.sug.flag:not(.on) { border-color: var(--warn, #e8590c); color: var(--warn, #e8590c); }
+    .gp-ai { margin: 0 0 6px; padding: 6px 9px; border-radius: 9px; background: var(--surface, #f5f5f7); font-size: 0.8rem; line-height: 1.4; }
+    .gp-ai b { color: var(--warn, #e8590c); }
     .lv-legend { font-size: 0.78rem; color: var(--sub); display: inline-flex; align-items: center; gap: 5px; }
     .lv-legend i { display: inline-block; width: 18px; height: 14px; border-radius: 5px; border: 1.5px dashed var(--accent); }
     /* 제출물 창 옆 채점 칸 */
@@ -253,6 +256,7 @@
     <symbol id="ic-school" viewBox="0 0 24 24"><path d="M12 4 3 8.5 12 13l9-4.5Z M7 10.8V16c0 1.2 2.2 3 5 3s5-1.8 5-3v-5.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
     <symbol id="ic-people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
     <symbol id="ic-clipboard" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 4h6v3H9zM8 12h8M8 16h6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="ic-spark" viewBox="0 0 24 24"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9-1.9 5.1-1.9-5.1L5 10.5l5.1-1.9Z M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
     <symbol id="ic-check" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 12.5l2.8 2.8L16 9.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="ic-doc" viewBox="0 0 24 24"><path d="M7 3.5h7l4 4v13H6v-17Z M14 3.5V8h4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
     <symbol id="ic-chat" viewBox="0 0 24 24"><path d="M4 5.5h16v11.5H9l-4.5 4V17H4Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
@@ -341,6 +345,7 @@
       <button class="btn" id="btnFiles"><svg><use href="#ic-folder"/></svg>제출물 연결</button>
       <button class="btn hidden" id="btnResync"><svg><use href="#ic-refresh"/></svg>시험 결과 다시 가져오기</button>
       <button class="btn hidden" id="btnAuto" title="이 반 제출물을 세어 수행 수준을 미리 골라 둡니다(제안)"><svg><use href="#ic-check"/></svg>자동 확인</button>
+      <button class="btn hidden" id="btnAi" title="설문에 쓴 글을 맥 AI 채점기가 읽고 요소마다 수준을 제안합니다(이름은 안 보냄)"><svg><use href="#ic-spark"/></svg><span>AI 제안</span></button>
       <button class="btn hidden" id="btnAutoFill" title="점수가 빈 칸에만 제안을 넣습니다. 저장해야 반영됩니다">빈 칸에 제안 넣기</button>
       <span class="lv-legend hidden" id="lvLegend"><i></i>자동 확인 제안</span>
       <div class="grow"></div>
@@ -766,16 +771,19 @@ async function openDetail(aid) {
   if (!cur) { location.hash = ''; return; }
   $('viewList').classList.add('hidden'); $('viewDetail').classList.remove('hidden');
   $('dTable').innerHTML = '<div class="loading">점수 불러오는 중…</div>';
-  const [snap, nSnap] = await Promise.all([
+  const [snap, nSnap, aiSnap] = await Promise.all([
     getDocs(query(collection(db, 'score_results'), where('assessmentId', '==', aid))),
     getDoc(doc(db, 'score_notes', aid)),
+    getDoc(doc(db, 'score_ai', aid)).catch(() => null),
   ]);
+  aiSugs = (aiSnap?.exists() && aiSnap.data().sugs) || {};
   results = {}; snap.docs.forEach(d => { results[d.data().studentId] = d.data(); });
   notes = (nSnap.exists() && nSnap.data().notes) || {};
   drafts.clear(); bad.clear(); noteDrafts.clear();
   if (autoFor !== aid) { auto.clear(); ticks.clear(); clearAutoCache(); autoFor = aid; }
   if (!curClass || !(cur.classKeys || []).includes(curClass)) curClass = (cur.classKeys || [])[0] || null;
   renderDetail();
+  if (/^(queued|running)$/.test(cur.aiJob?.status || '')) watchAi();
 }
 const crits = () => cur?.criteria || [];
 // 항목이 있는 평가는 값에 항목 칸을 채워 둔다(비교·화면이 같은 모양이 되게).
@@ -792,8 +800,9 @@ function renderDetail() {
   $('dTitle').textContent = cur.title;
   $('btnResync').classList.toggle('hidden', cur.source?.type !== 'exam');
   $('btnAuto').classList.toggle('hidden', !canAutoLoad());
-  $('btnAutoFill').classList.toggle('hidden', !crits().some(c => c.levels?.length) || !canAutoLoad());
-  $('lvLegend').classList.toggle('hidden', !crits().some(c => c.levels?.length && ruleOf(c, srcTypes())));
+  $('btnAi').classList.toggle('hidden', !canAi());
+  $('btnAutoFill').classList.toggle('hidden', !crits().some(c => c.levels?.length) || !(canAutoLoad() || canAi()));
+  $('lvLegend').classList.toggle('hidden', !crits().some(c => c.levels?.length && ruleOf(c, srcTypes())) && !canAi());
   $('dMeta').textContent = `${cur.subject || '과목 없음'} · ${cur.term || ''} · 만점 ${cur.maxScore}` + (SC.hasBase(cur.baseScore) ? ` · 기본점수 ${cur.baseScore}(미제출)` : '') + (crits().length ? ` · 항목 ${crits().map((c, i) => `${SC.circled(i)}${c.label}(${c.max})`).join(' ')}` : '')
     + (hasSrc() ? ` · 제출물: ${sourcesOf(cur).map(sourceLabel).join(', ')} (이름을 누르면 보기)` : '');
   const pubs = new Set(cur.publishedClasses || []);
@@ -947,12 +956,18 @@ $('dClasses').addEventListener('click', async e => {
 const srcTypes = () => sourcesOf(cur).map(s => s.type);
 const auto = new Map();  // 학생ID → 자동 확인 데이터(score-sources autoData)
 const ticks = new Map(); // 학생ID → {요소 번호: [체크한 확인 항목 번호]} — 화면에서만(저장 안 함)
-let autoFor = null, sideRepaint = null;
+let autoFor = null, sideRepaint = null, aiSugs = {}, aiTimer = null;
+const isAiSug = r => r?.ai && r.suggest != null && r.suggest === r.ai.level;
+// AI 제안: 설문 출처가 있고 수준이 있는 요소가 있는 평가
+const canAi = () => sourcesOf(cur).some(s => s.type === 'form') && crits().some(c => c.levels?.length);
 const canAutoLoad = () => crits().some(c => { const r = ruleOf(c, srcTypes()); return r && r !== 'checks'; });
 function autoRes(sid) {
   const t = ticks.get(sid) || {};
+  const ai = aiSugs[sid] || {};
   return autoAll(cur, srcTypes(), { ...(auto.get(sid) || {}), ticks: crits().map((c, i) => t[i]) })
-    .map(r => (r.rule && r.rule !== 'checks' && !auto.has(sid)) ? { ...r, checks: [], suggest: null, pending: true } : r);
+    .map(r => (r.rule && r.rule !== 'checks' && !auto.has(sid)) ? { ...r, checks: [], suggest: null, pending: true } : r)
+    // AI 제안(설문 글): 자동 확인 제안이 없는 요소에만 수준으로 쓴다. 근거는 채점 칸에 보인다
+    .map((r, i) => { const g = ai[i]; if (!g) return r; const lv = g.level != null && crits()[i]?.levels?.[g.level] ? g.level : null; return r.suggest == null && lv != null ? { ...r, suggest: lv, ai: g } : { ...r, ai: g }; });
 }
 function chosenLevel(c, it) {
   const L = c.levels || [];
@@ -963,7 +978,8 @@ function chosenLevel(c, it) {
 function lvRow(c, i, it, r) {
   if (!c.levels?.length) return '';
   const on = chosenLevel(c, it), sug = r?.suggest ?? -1;
-  return `<div class="lv-row">${c.levels.map((l, k) => `<button type="button" class="lv${k === on ? ' on' : ''}${k === sug ? ' sug' : ''}" data-act="lv" data-i="${i}" data-k="${k}" title="${esc(`${l.score}점 · ${l.desc}${k === sug ? ' — 자동 확인 제안' : ''}`)}">${esc(l.score)}</button>`).join('')}</div>`;
+  const who = isAiSug(r) ? `AI 제안${r.ai.flag ? ' (확인 필요)' : ''}` : '자동 확인 제안';
+  return `<div class="lv-row">${c.levels.map((l, k) => `<button type="button" class="lv${k === on ? ' on' : ''}${k === sug ? ' sug' : ''}${k === sug && isAiSug(r) && r.ai.flag ? ' flag' : ''}" data-act="lv" data-i="${i}" data-k="${k}" title="${esc(`${l.score}점 · ${l.desc}${k === sug ? ' — ' + who : ''}`)}">${esc(l.score)}</button>`).join('')}</div>`;
 }
 function refreshRow(sid, side = true) {
   const tr = $('dTable').querySelector(`tr[data-sid="${CSS.escape(sid)}"]`), s = shownList.find(x => x.id === sid);
@@ -1008,13 +1024,13 @@ $('btnAuto').onclick = async () => {
 };
 // 점수가 빈 칸에만 제안을 넣는다(미제출 등 상태가 있는 학생은 건너뜀). 저장은 선생님이.
 $('btnAutoFill').onclick = () => {
-  if (!shownList.some(s => auto.has(s.id))) return toast('먼저 [자동 확인]을 누르세요.');
+  if (!shownList.some(s => autoRes(s.id).some(r => r.suggest != null))) return toast('제안이 없습니다. [자동 확인]이나 [AI 제안]을 먼저 하세요.');
   let n = 0;
   for (const s of shownList) {
     const v = rowValue(s.id); if (v.status !== 'normal') continue;
     const items = v.items.map(x => ({ ...x })); let ch = false;
     autoRes(s.id).forEach((r, i) => {
-      if (r.suggest == null || items[i].score != null) return;
+      if (r.suggest == null || items[i].score != null || (isAiSug(r) && r.ai.flag)) return; // AI 가 확인 필요라고 한 것은 빼고
       const lv = crits()[i].levels[r.suggest]; items[i].score = Number(lv.score); items[i].reason = lv.desc; ch = true; n++;
     });
     if (ch) setDraft(s.id, { items });
@@ -1022,6 +1038,47 @@ $('btnAutoFill').onclick = () => {
   renderTable();
   toast(n ? `${n}칸에 제안을 넣었습니다. 확인하고 저장하세요.` : '넣을 빈 칸이 없습니다.', 3500);
 };
+
+// [AI 제안]: 맥 AI 채점기(tools/ai-grading/score-job.mjs)에 이 반 학생의 설문 글을 맡긴다. 이름은 보내지 않는다.
+// 요청은 score_assessments.aiJob, 제안은 score_ai/{평가}.sugs[학생][요소] — 점수는 선생님이 골라 저장해야 바뀐다.
+$('btnAi').onclick = async () => {
+  if (/^(queued|running)$/.test(cur.aiJob?.status || '')) return toast('AI 제안을 만드는 중입니다.');
+  const ws = await getDoc(doc(db, 'appSettings', 'aiGradingWorker')).catch(() => null);
+  const seen = ws?.exists() ? (ws.data().lastSeen?.toMillis?.() || 0) : 0, on = Date.now() - seen < 90000;
+  const list = shownList.filter(s => (rowValue(s.id).status || 'normal') === 'normal');
+  const body = `<p class="hint" style="margin-top:0">${on ? '✅ 맥 채점기 연결됨' : '⚠️ 맥 채점기가 꺼져 있습니다 — 요청은 기다렸다가 켜지면 처리됩니다.'}</p>
+    <p style="margin:0 0 8px">${esc(classLabelOf(curClass))} <b>${list.length}명</b>의 설문 글(${sourcesOf(cur).filter(s => s.type === 'form').map(sourceLabel).map(esc).join(', ')})을 읽고 요소마다 수준을 제안합니다. 이름·학번·사진은 보내지 않습니다.</p>
+    <div class="chk-list">${crits().map((c, i) => c.levels?.length ? `<label class="chk wide"><input type="checkbox" data-ai-c="${i}" ${ruleOf(c, srcTypes()) ? '' : 'checked'}>${SC.circled(i)} ${esc(c.label)}${ruleOf(c, srcTypes()) ? ' <span class="pill">자동 확인 있음</span>' : ''}</label>` : '').join('')}</div>
+    <label class="chk" style="border:none;padding:6px 0 0"><input type="checkbox" id="aiRedo"> 이미 점수·제안이 있는 것도 다시</label>`;
+  openModal('AI 수준 제안', body, `<button class="btn" data-close>취소</button><button class="btn primary" id="aiOk">요청</button>`);
+  $('aiOk').onclick = async () => {
+    const crit = [...$('modalCard').querySelectorAll('[data-ai-c]:checked')].map(x => +x.dataset.aiC);
+    if (!crit.length) return toast('요소를 하나 이상 고르세요.');
+    const job = { status: 'queued', crit, sids: list.map(s => s.id), redo: $('aiRedo').checked, requestedAt: new Date().toISOString() };
+    try { await updateDoc(doc(db, 'score_assessments', cur.id), { aiJob: job }); } catch (e) { return toast('요청 실패: ' + e.message, 4000); }
+    cur.aiJob = job; closeModal(); toast('AI 제안을 요청했습니다. 끝나면 점선으로 보입니다.'); watchAi();
+  };
+};
+function watchAi() {
+  clearInterval(aiTimer);
+  const aid = cur.id, label = $('btnAi').querySelector('span');
+  const tick = async () => {
+    if (cur?.id !== aid) { clearInterval(aiTimer); label.textContent = 'AI 제안'; return; }
+    const j = (await getDoc(doc(db, 'score_assessments', aid))).data()?.aiJob || {};
+    cur.aiJob = j;
+    if (j.status === 'queued') label.textContent = 'AI 대기 중';
+    else if (j.status === 'running') label.textContent = `AI ${j.progress?.done ?? 0}/${j.progress?.total ?? '?'}`;
+    else {
+      clearInterval(aiTimer); label.textContent = 'AI 제안';
+      const a = await getDoc(doc(db, 'score_ai', aid)).catch(() => null);
+      aiSugs = (a?.exists() && a.data().sugs) || {};
+      renderTable(); sideRepaint?.();
+      toast(j.status === 'done' ? `AI 제안: ${j.message || '끝'} — 점선을 확인하고 고르세요.` : `AI 제안 실패: ${j.message || ''}`, 5000);
+    }
+  };
+  aiTimer = setInterval(() => tick().catch(e => console.warn(e)), 4000);
+  tick().catch(e => console.warn(e));
+}
 
 // 제출물 창(+ 옆 채점 칸). 항목이 있는 평가만 채점 칸을 붙인다.
 function openSrc(index) {
@@ -1050,10 +1107,10 @@ function drawSide(el, st) {
       const chk = r.checks.length ? `<ul class="gp-chk">${r.checks.map((x, j) => r.rule === 'checks'
         ? `<li class="tk"><label><input type="checkbox" data-tick="${j}" ${(t[i] || []).includes(j) ? 'checked' : ''}>${esc(x.item)}</label></li>`
         : `<li class="${x.pass === true ? 'ok' : x.pass === false ? 'no' : 'q'}"><b>${esc(x.item)}</b>${x.note ? `<span>${esc(x.note)}</span>` : ''}</li>`).join('')}</ul>` : '';
-      const lvs = c.levels?.length ? `<div class="gp-lvs">${c.levels.map((l, kk) => `<button type="button" class="gp-lv${kk === on ? ' on' : ''}${kk === r.suggest ? ' sug' : ''}" data-lv="${kk}"><b>${esc(l.score)}</b><span>${esc(l.desc)}</span>${kk === r.suggest ? '<em>제안</em>' : ''}</button>`).join('')}</div>`
+      const lvs = c.levels?.length ? `<div class="gp-lvs">${c.levels.map((l, kk) => `<button type="button" class="gp-lv${kk === on ? ' on' : ''}${kk === r.suggest ? ' sug' : ''}" data-lv="${kk}"><b>${esc(l.score)}</b><span>${esc(l.desc)}</span>${kk === r.suggest ? `<em>${isAiSug(r) ? 'AI 제안' : '제안'}</em>` : ''}</button>`).join('')}</div>`
         : `<input class="f-inp ${bad.has(k) ? 'bad' : ''}" data-gp="score" inputmode="decimal" style="width:80px;margin-bottom:4px" value="${esc(bad.has(k) ? bad.get(k) : (it.score ?? ''))}" placeholder="점수">`;
       return `<section class="gp-c" data-i="${i}"><div class="gp-ct">${SC.circled(i)} ${esc(c.label)} <span class="mx">/${esc(c.max)}</span><span class="gp-cur">${esc(it.score ?? '-')}</span></div>
-        ${chk}${lvs}<input class="f-inp" data-gp="reason" maxlength="500" value="${esc(it.reason)}" placeholder="사유 (수준을 고르면 그 설명)"></section>`;
+        ${chk}${r.ai ? `<p class="gp-ai">AI: ${esc(r.ai.reason || '')}${r.ai.flag ? ` <b>확인 필요</b> ${esc(r.ai.flagReason || '')}` : ''}</p>` : ''}${lvs}<input class="f-inp" data-gp="reason" maxlength="500" value="${esc(it.reason)}" placeholder="사유 (수준을 고르면 그 설명)"></section>`;
     }).join('')}
     <div class="gp-foot"><button type="button" class="btn sm" data-gp-sug ${anySug ? '' : 'disabled'} title="제안이 있는 요소를 모두 제안대로">제안대로 고르기</button><button type="button" class="btn sm primary" data-gp-save ${n || bad.size ? '' : 'disabled'}>저장${n ? ` (${n}명)` : ''}</button></div>`;
   el.scrollTop = keep;
