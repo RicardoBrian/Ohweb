@@ -3,7 +3,7 @@
 // 객관식 = 보기별 막대, 단답형 = 같은 답끼리 묶어 개수, 코드 = 통과 수. 오늘(한국 시간) 답한 것만, 반 하나씩. 이름은 [이름]을 눌러야 보인다.
 import { db, collection, query, where, getDocs, esc, nv } from './k.js?v=1128';
 import { onSnapshot } from '/vibe/shared/fake-firebase/firebase-firestore.js';
-import { splitSlides, localized } from 'https://kakainfo.com/kaka/render.js?v=1140';
+import { splitSlides, localized } from 'https://kakainfo.com/kaka/render.js?v=1141';
 
 export const ANS_BUTTON = `<button type="button" data-a="ans" aria-pressed="false" aria-label="반 응답 보기 (R)" title="반 응답 보기 (R)" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 16v-3"/><path d="M12 16V8"/><path d="M17 16v-6"/></svg><span class="kans-n"></span></button>`;
 export const ANS_CSS = `

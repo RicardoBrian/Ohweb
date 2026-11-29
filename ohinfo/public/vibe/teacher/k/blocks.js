@@ -1,6 +1,6 @@
 // 차시 문서 편집기(Editor.js)에 얹는 우리 블록: 슬라이드 나눔, 안내 상자, 그림, 도구, 타이머, 발표자 메모.
 // 저장 형식은 Editor.js 블록 {id, type, data}. 그리는 쪽은 render.js.
-import { TOOLS, driveImg, embedHtml, blockHtml, CODE_LANGS, COLORS } from 'https://kakainfo.com/kaka/render.js?v=1139';
+import { TOOLS, driveImg, embedHtml, blockHtml, CODE_LANGS, COLORS } from 'https://kakainfo.com/kaka/render.js?v=1141';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1134';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -85,21 +85,34 @@ export class Code {
   static get toolbox() { return { title: '코드', icon: icon('code') }; }
   static get enableLineBreaks() { return true; }
   static get isReadOnlySupported() { return true; }
-  constructor({ data, block }) { this.block = block; this.data = { code: data.code || '', lang: data.lang || '' }; }
+  constructor({ data, block }) { this.block = block; this.data = { code: data.code || '', lang: data.lang || '', run: data.run || '' }; }
   render() {
     const w = el('div', 'kb-code');
+    // 학생 화면(§8.24): 보기(복사 됨) · 실행만(보기 코드 — 고르기·복사 막음) · 연습 칸(고치고 실행, 저장 안 함). 실행은 파이썬만.
+    const run = el('select', 'k-input kb-code__lang kb-code__run'); run.setAttribute('aria-label', '학생 화면');
+    run.innerHTML = '<option value="">보기만(복사 됨)</option><option value="show">파이썬 실행만(복사 막음)</option><option value="try">파이썬 연습 칸(고치고 실행)</option>';
+    run.value = this.data.run;
+    const hint = el('span', 'k-hint'); hint.style.margin = '0';
     const sel = el('select', 'k-input kb-code__lang');
     sel.innerHTML = `<option value="">언어(색 없음)</option>` + Object.entries(CODE_LANGS).map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
     sel.value = this.data.lang;
+    const sync = () => {
+      if (run.value) sel.value = 'python';
+      sel.disabled = !!run.value;
+      hint.textContent = run.value === 'show' ? '학생은 [실행]으로 결과만 봅니다. 코드를 고르거나 복사할 수 없어 보고 직접 쳐야 합니다. 발표 화면에서도 실행됩니다.'
+        : run.value === 'try' ? '학생이 그 자리에서 고치고 [실행]합니다(발표 중 학생 고정 화면 포함). 저장·제출은 없습니다 — 제출받을 것은 도구 블록(파이썬·확인 문제)으로.' : '';
+    };
+    run.addEventListener('change', () => { sync(); this.block?.dispatchChange(); }); sync();
     const ta = el('textarea', 'ce-code__textarea'); ta.value = this.data.code; ta.placeholder = '코드'; ta.spellcheck = false;
     const fit = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; };
     ta.addEventListener('input', fit); requestAnimationFrame(fit);
     ta.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefault(); ta.setRangeText('    ', ta.selectionStart, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input', { bubbles: true })); } });
-    w.append(sel, ta);
-    Object.assign(this, { sel, ta });
+    const head = el('div', 'row'); head.style.cssText = 'gap:8px;align-items:center;flex-wrap:wrap'; head.append(sel, run, hint);
+    w.append(head, ta);
+    Object.assign(this, { sel, ta, run });
     return watch(this, w);
   }
-  save() { return { code: this.ta.value, ...(this.sel.value ? { lang: this.sel.value } : {}) }; }
+  save() { const run = this.run.value; return { code: this.ta.value, ...(run ? { lang: 'python', run } : this.sel.value ? { lang: this.sel.value } : {}) }; }
 }
 
 // 수식 한 줄(KaTeX). 글 안의 짧은 수식은 글을 고르고 [수식].
