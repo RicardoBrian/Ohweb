@@ -48,7 +48,7 @@
 // emailNotify = 학생이 보내면 선생님 알림, lastMessageAt) + messages(sender student|admin, text, attachments, createdAt, readAt).
 import { $, esc, chip, header, toast, requireAdmin, nv, db, doc, updateDoc, addDoc, collection, serverTimestamp } from './k.js?v=1128';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1134';
-import { onSnapshot, query, orderBy } from '/vibe/shared/fake-firebase/firebase-firestore.js';
+import { onSnapshot, query, orderBy, limit, getDocs } from '/vibe/shared/fake-firebase/firebase-firestore.js';
 
 await requireAdmin();
 // 문서 ID는 학생 문서 ID(영숫자) — 다른 모양은 누가 일부러 만든 것이라 뺀다(옛 화면과 같음)
@@ -155,10 +155,18 @@ document.addEventListener('click', e => {
 });
 addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelector('.big')?.remove(); });
 
+// 질문한 적 없는 학생은 목록에 넣지 않는다. 옛 화면·kaká 학생 화면이 질문 화면을 열기만 해도 빈 대화방을 만들어서
+// (2026-11-29 운영: 77개 중 65개가 빈 방) 대화방마다 메시지가 있는지 한 번 본다. 새 질문이 오면(lastMessageAt 바뀜) 다시 본다.
+const hasMsg = new Map(); // id → { at, v }
+const checkMsgs = list => Promise.all(list.filter(t => { const h = hasMsg.get(t.id); return !h || (!h.v && h.at !== ms(t.lastMessageAt)); })
+  .map(t => getDocs(query(collection(db, 'qna_threads', t.id, 'messages'), limit(1)))
+    .then(s => hasMsg.set(t.id, { at: ms(t.lastMessageAt), v: !s.empty }), () => hasMsg.set(t.id, { at: ms(t.lastMessageAt), v: true }))));
 let first = true;
-onSnapshot(collection(db, 'qna_threads'), snap => {
-  threads = snap.docs.filter(d => SAFE_ID.test(d.id)).map(d => ({ id: d.id, ...d.data() })).filter(t => t.studentName)
+onSnapshot(collection(db, 'qna_threads'), async snap => {
+  const all = snap.docs.filter(d => SAFE_ID.test(d.id)).map(d => ({ id: d.id, ...d.data() })).filter(t => t.studentName)
     .sort((a, b) => ms(b.lastMessageAt) - ms(a.lastMessageAt));
+  await checkMsgs(all);
+  threads = all.filter(t => t.unreadByAdmin || hasMsg.get(t.id)?.v);
   fillFilters();
   // 보고 있는 대화에 새 질문이 오면 바로 읽음으로
   if (!first && threads.find(t => t.id === cur)?.unreadByAdmin) updateDoc(doc(db, 'qna_threads', cur), { unreadByAdmin: false }).catch(() => {});
