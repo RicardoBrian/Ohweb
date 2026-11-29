@@ -111,6 +111,7 @@ const newCtx = async (stu, lang, at) => {
     }
     if (u.endsWith('/api/translate')) { const { texts, targetLang } = JSON.parse(route.request().postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ translations: texts.map(t => ({ text: '[' + targetLang + '] ' + t })) }) }); }
     if (u.startsWith('https://drive.google.com/thumbnail')) return route.fulfill({ status: 200, contentType: 'image/png', body: png });
+    if (u.startsWith('https://lh3.googleusercontent.com/d/')) return /BADLH3/.test(u) ? route.fulfill({ status: 403, body: '' }) : route.fulfill({ status: 200, contentType: 'image/png', body: png });   // BADLH3 = lh3가 막힌 경우(thumbnail로 넘어가는지)
     if (u.startsWith('http://localhost:8099') || u.startsWith('http://localhost:8098') || u.startsWith('http://127.0.0.1')) return route.continue();
     return route.abort();
   });
@@ -225,6 +226,9 @@ try {
   th = await thread('StuA');
   const up = gas.filter(g => !g.action);
   ok('첨부: 드라이브로 올려 주소 저장(옛 폴더 이름 그대로)', up.length === 2 && up[0].folder === '정보질문/S중_123_김학생' && th.msgs[1].attachments.map(a => a.name).join() === 'q.png,code.py' && th.msgs[1].text === '', JSON.stringify(up.map(u => u.folder)));
+  ok('첨부 그림은 lh3 직접 주소로 뜸', await page.waitForFunction(() => { const i = document.querySelector('.m--me:last-child .att img'); return i && i.complete && i.naturalWidth > 0 && i.src.startsWith('https://lh3.googleusercontent.com/d/'); }, null, { timeout: 5000 }).then(() => true, () => false));
+  ok('lh3가 막히면 drive thumbnail로', await page.evaluate(async () => { const i = document.querySelector('.m--me:last-child .att img'); const c = i.cloneNode(); c.dataset.fid = 'BADLH3'; c.removeAttribute('data-fb'); document.body.append(c); c.src = 'https://lh3.googleusercontent.com/d/BADLH3=w400';
+    for (let k = 0; k < 30 && !(c.complete && c.naturalWidth > 0 && c.src.includes('drive.google.com/thumbnail')); k++) await new Promise(r => setTimeout(r, 100)); const ok = c.src.includes('drive.google.com/thumbnail?id=BADLH3') && c.naturalWidth > 0; c.remove(); return ok; }));
   ok('첨부 그림은 미리 보기, 파일은 링크', await page.evaluate(() => !!document.querySelector('.m--me:last-child .att img[data-big]') && document.querySelector('.m--me:last-child .att a').textContent.includes('code.py')));
   ok('보낸 뒤 칸·칩 비움', (await page.inputValue('#text')) === '' && !(await page.$$('#files .k-chip')).length);
 

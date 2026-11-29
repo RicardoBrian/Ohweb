@@ -37,7 +37,7 @@ export function fileHtml(f, who = '') {
   if (!url) return `<span class="fc-file">${cap}</span>`;
   const href = id ? `https://drive.google.com/file/d/${id}/view` : url;
   return id && isImg(name)
-    ? `<a class="fc-file fc-file--img" href="${esc(href)}" target="_blank" rel="noopener"><img src="https://drive.google.com/thumbnail?id=${id}&sz=w240" alt="" loading="lazy" referrerpolicy="no-referrer"><span>${cap}</span></a>`
+    ? `<a class="fc-file fc-file--img" href="${esc(href)}" target="_blank" rel="noopener"><img src="https://lh3.googleusercontent.com/d/${id}=w240" data-fid="${id}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='https://drive.google.com/thumbnail?id='+this.dataset.fid+'&amp;sz=w240'}"><span>${cap}</span></a>`
     : `<a class="fc-file" href="${esc(href)}" target="_blank" rel="noopener">${cap}</a>`;
 }
 
