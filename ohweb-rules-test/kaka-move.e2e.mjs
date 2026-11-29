@@ -614,16 +614,17 @@ try {
     for (const t of ['assign', 'results', 'legacy', 'list']) { await xp.click('#examSubTab-' + t); await xp.waitForSelector(`#examTab-${t}:not(.hidden)`); }
     ok('탭 다섯 개가 모두 열림', await xp.evaluate(() => document.getElementById('examSubTab-list').classList.contains('accent')));
     // 시험 시간(§8.32): 묶음의 [시험 시간] → 저장, 시험 중이면 [시험 끝내기]
-    await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'exam_assignments/ASL1'), { examId: ex.id, schoolName: 'S중', grade: '1', class: '2', status: 'OFF', createdAt: Timestamp.now() }); });
+    await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'exam_assignments/ASL1'), { examId: ex.id, schoolName: 'S중', grade: '1', class: '2', status: 'ON', createdAt: Timestamp.now() }); });
     await xp.reload(); await xp.waitForSelector('#section-exam.active #examTab-list:not(.hidden)');
     // 새로고침 직후엔 시험 관리가 처음 탭을 다시 그리므로, 배정 탭이 자리 잡을 때까지 누른다
     const openAssign = async sel => { for (let i = 0; i < 30; i++) { await xp.click('#examSubTab-assign'); await xp.waitForTimeout(500);
       if (await xp.evaluate(q => { const b = document.querySelector(q); return !!b && !!b.offsetParent; }, sel)) { await xp.waitForTimeout(800); return; } } throw new Error('배정 탭 안 열림'); };
     await openAssign('.ag-h button[onclick^="openLockModal"]');
+    ok('배정 줄에 ON/OFF 스위치 없음(시간으로만), 예전에 켜 둔 배정은 [열림 · 닫기]', await xp.evaluate(() => !document.querySelector('.ag-r input[onchange^="toggleAsStatus"]') && !!document.querySelector('.ag-r button[onclick^="closeLegacyAs"]')));
     await xp.click('.ag-h button:has-text("시험 시간")'); await xp.waitForSelector('#lockModal');
     await xp.click('#lockModal .btn.accent');
     const fsDoc = async p => { let d; await env.withSecurityRulesDisabled(async c => { d = (await getDoc(doc(c.firestore(), p))).data(); }); return d; };
-    ok('[시험 시간] 저장 → 배정에 시작·끝 시각(50분)', await until(async () => { const a = await fsDoc('exam_assignments/ASL1'); return a.lockStart && a.lockEnd && a.lockEnd.toMillis() - a.lockStart.toMillis() === 50 * 60000; }));
+    ok('[시험 시간] 저장 → 배정에 시작·끝 시각(50분), 스위치 상태는 꺼짐', await until(async () => { const a = await fsDoc('exam_assignments/ASL1'); return a.lockStart && a.lockEnd && a.lockEnd.toMillis() - a.lockStart.toMillis() === 50 * 60000 && a.status === 'OFF'; }));
     ok('배정 줄에 시험 시간 표시', await xp.evaluate(() => /시험 시간 \d+\/\d+ \d\d:\d\d~\d\d:\d\d/.test(document.querySelector('.ag-r .ag-rs').textContent)));
     await env.withSecurityRulesDisabled(async c => { await updateDoc(doc(c.firestore(), 'exam_assignments/ASL1'), { lockStart: Timestamp.fromMillis(Date.now() - 60000) }); });
     await xp.reload(); await xp.waitForSelector('#section-exam.active #examTab-list:not(.hidden)');

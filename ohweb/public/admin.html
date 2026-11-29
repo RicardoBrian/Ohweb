@@ -968,8 +968,15 @@
             <input class="inp" id="as_code" placeholder="없음" style="text-transform:uppercase;letter-spacing:0.1em;font-weight:700;" oninput="this.value=this.value.toUpperCase()">
           </div>
           <div>
-            <label style="font-size:0.78rem;font-weight:700;color:var(--sub);display:block;margin-bottom:4px;">입장 마감 <span style="font-weight:400;font-size:0.75rem;">(ON 후 분, 0=없음)</span></label>
-            <input class="inp" id="as_entryMinutes" type="number" min="0" value="0" placeholder="0" title="ON으로 연 뒤 이 시간이 지나면 새로 입장할 수 없습니다. 이미 시작한 학생은 계속 풀 수 있습니다.">
+            <label style="font-size:0.78rem;font-weight:700;color:var(--sub);display:block;margin-bottom:4px;">입장 마감 <span style="font-weight:400;font-size:0.75rem;">(시작 후 분, 0=없음)</span></label>
+            <input class="inp" id="as_entryMinutes" type="number" min="0" value="0" placeholder="0" title="시험 시간이 시작되고 이 시간이 지나면 새로 입장할 수 없습니다. 이미 시작한 학생은 계속 풀 수 있습니다.">
+          </div>
+        </div>
+        <div style="margin-bottom:12px;">
+          <label style="font-size:0.78rem;font-weight:700;color:var(--sub);display:block;margin-bottom:4px;">시험 시간 <span style="font-weight:400;font-size:0.75rem;">(이 시간에만 열리고, 그동안 대상 학생은 시험 화면만 열림 — 비우면 나중에 배정 줄의 시계 아이콘으로)</span></label>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <input class="inp" type="date" id="as_lkDate" style="flex:0 1 170px;">
+            <input class="inp" type="time" id="as_lkS" style="width:120px;"><span>~</span><input class="inp" type="time" id="as_lkE" style="width:120px;">
           </div>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:10px;margin-bottom:12px;">
@@ -1889,6 +1896,14 @@
   window.editAdminClassById = (id) => { if (_adminClassById[id]) window.editAdminUI(_adminClassById[id]); };
   window.translateAdminClassById = (id) => { if (_adminClassById[id]) window.openTranslateModal(_adminClassById[id]); };
   const tsOf = v => v?.toMillis ? v.toMillis() : (v?.seconds ? v.seconds * 1000 : 0);
+  // 시험 시간(§8.32) — 배정이 열리고 닫히는 건 시간으로만 정한다(ON/OFF 스위치 없음, §8.35).
+  // status 'ON'은 예전 배정에만 남아 있다(줄에 [닫기]).
+  function lkMs(v) { return v instanceof Date ? v.getTime() : tsOf(v); }
+  function lockOf(a) { const s = lkMs(a.lockStart), e = lkMs(a.lockEnd); return s && e && e > Date.now() ? { s, e } : null; }
+  function lockLive(a) { const l = lockOf(a); return !!l && l.s <= Date.now(); }
+  function asOpen(a) { return a.status === 'ON' || lockLive(a); }
+  function hm(ms) { const d = new Date(ms); return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; }
+  function lockLabel(a) { const l = lockOf(a); if (!l) return ''; const d = new Date(l.s); return `${d.getMonth()+1}/${d.getDate()} ${hm(l.s)}~${hm(l.e)}`; }
   window.loadAdminList = async () => {
     const data = await getDocs(query(collection(db, 'classes'), orderBy('createdAt', 'asc')));
     _adminList = data.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -2222,7 +2237,7 @@
     const info = document.getElementById('examCtxInfo');
     if (!info) return;
     if (!examCtx) { info.innerHTML = ''; return; }
-    const e = examById(examCtx), l = _assignList.filter(a => a.examId === examCtx), on = l.filter(a => a.status === 'ON').length;
+    const e = examById(examCtx), l = _assignList.filter(a => a.examId === examCtx), on = l.filter(asOpen).length;
     const forms = examFormsOf(e), wait = _pendingByExam[examCtx] || 0;
     const pill = (t, c) => `<span style="padding:2px 9px;border-radius:50px;font-weight:700;background:${c || 'var(--glass-strong)'};">${t}</span>`;
     info.innerHTML = [forms.length ? pill(forms.join('·') + '형') : '', pill(`배정 ${l.length}개`), on ? pill(`열림 ${on}`, 'rgba(34,197,94,0.18)') : '',
@@ -2298,7 +2313,7 @@
   function renderExamList() {
     const el = document.getElementById('examList');
     if (!exams.length) { el.innerHTML = '<div class="empty-state"><div class="empty-icon"><svg width="38" height="38"><use href="#ic-clipboard"/></svg></div>등록된 시험이 없습니다.</div>'; return; }
-    const stat = id => { const l = _assignList.filter(a => a.examId === id); return { n: l.length, on: l.filter(a => a.status === 'ON').length, schools: [...new Set(l.map(a => a.schoolName).filter(Boolean))] }; };
+    const stat = id => { const l = _assignList.filter(a => a.examId === id); return { n: l.length, on: l.filter(asOpen).length, schools: [...new Set(l.map(a => a.schoolName).filter(Boolean))] }; };
     const bar = exams.length > 5 ? AG.bar('exam', { status: ['열린 배정 있음', '닫힘'], search: '시험 제목 검색…' }) : '';
     const shown = exams.filter(e => AG.pass('exam', { on: stat(e.id).on > 0, text: (e.title || '') + ' ' + (e.desc || '') }));
     if (!shown.length) { el.innerHTML = bar + AG.empty('exam'); return; }
@@ -3123,6 +3138,15 @@
     return map;
   }
 
+  // 배정 만들 때의 시험 시간(비우면 나중에 줄의 시계 아이콘으로). check=true면 오류 글만 돌려준다.
+  function asFormWindow(check = false) {
+    const day = document.getElementById('as_lkDate')?.value, s = document.getElementById('as_lkS')?.value, e = document.getElementById('as_lkE')?.value;
+    if (!day && !s && !e) return check ? '' : {};
+    const start = new Date(`${day}T${s}`), end = new Date(`${day}T${e}`);
+    if (isNaN(start) || isNaN(end)) return check ? '시험 시간: 날짜·시작·끝을 모두 넣거나 모두 비우세요.' : {};
+    if (end <= start) return check ? '시험 시간: 끝 시각이 시작보다 늦어야 합니다.' : {};
+    return check ? '' : { lockStart: start, lockEnd: end, status: 'OFF' };
+  }
   window.saveAssignment = async () => {
     const docId = document.getElementById('as_docId').value;
     const examId = document.getElementById('as_examId').value;
@@ -3132,6 +3156,7 @@
     const duration = parseInt(document.getElementById('as_duration').value) || 0;
     const entryMinutes = Math.max(0, parseInt(document.getElementById('as_entryMinutes').value) || 0);
     if (!examId) { toast('시험을 선택하세요.', 'error'); return; }
+    const wErr = asFormWindow(true); if (wErr) { toast(wErr, 'error'); return; }
     showLoading(true);
     try {
       if (docId) {
@@ -3141,7 +3166,7 @@
         const schoolName = document.getElementById('as_schoolName')?.value || '';
         const forms = examFormsOf(examById(examId));
         const formMode = forms.length ? (document.getElementById('as_form').value || 'student') : '';
-        const data = { examId, code, grade, class: cls, schoolName, duration, entryMinutes, status: 'ON', openedAt: serverTimestamp(), formMode,
+        const data = { examId, code, grade, class: cls, schoolName, duration, entryMinutes, formMode, ...asFormWindow(),
           ...(formMode === 'student' ? { formByStudent: await autoFormMap({ grade, class: cls, schoolName }, forms) } : {}) };
         await updateDoc(doc(db,'exam_assignments',docId), data);
       } else {
@@ -3149,13 +3174,14 @@
         if (!_pendingAs.length) { toast('배정 범위를 담은 뒤 저장하세요.', 'error'); showLoading(false); return; }
         const batch = writeBatch(db);
         const forms = examFormsOf(examById(examId));
+        const win = asFormWindow();
         for (const p of _pendingAs) {
           const ref = doc(collection(db,'exam_assignments'));
           // 담을 때 고른 유형(시험을 바꿨으면 학생별로). 시험이 유형을 안 쓰면 비운다.
           const formMode = !forms.length ? '' : (forms.includes(p.form) ? p.form : 'student');
           batch.set(ref, {
-            examId, code, grade: p.grade, class: p.class, schoolName: p.schoolName, duration, entryMinutes, status: 'ON',
-            createdAt: serverTimestamp(), openedAt: serverTimestamp(), formMode,
+            examId, code, grade: p.grade, class: p.class, schoolName: p.schoolName, duration, entryMinutes, status: 'OFF',
+            createdAt: serverTimestamp(), formMode, ...win,
             ...(formMode === 'student' ? { formByStudent: await autoFormMap(p, forms) } : {}),
           });
         }
@@ -3187,9 +3213,9 @@
       schools: [...new Set(list.map(a => a.schoolName || '').filter(Boolean))].sort((x,y)=>x.localeCompare(y,'ko')),
       grades: AG.gradesOf(list.map(a => a.grade)), status: ['열림', '닫힘'], search: '시험 이름·코드 검색…',
     });
-    const shown = list.filter(a => (!examCtx || a.examId === examCtx) && AG.pass('asg', { school: a.schoolName || '', grade: a.grade, on: a.status === 'ON', text: titleOf(a) + ' ' + (a.code || '') }));
+    const shown = list.filter(a => (!examCtx || a.examId === examCtx) && AG.pass('asg', { school: a.schoolName || '', grade: a.grade, on: asOpen(a), text: titleOf(a) + ' ' + (a.code || '') }));
     if (!shown.length) { el.innerHTML = bar + AG.empty('asg'); return; }
-    const groups = AG.groupBy(shown, asGroupId).map(g => ({ ...g, live: g.items.some(a => a.status === 'ON'), last: Math.max(...g.items.map(a => tsOf(a.createdAt))) }));
+    const groups = AG.groupBy(shown, asGroupId).map(g => ({ ...g, live: g.items.some(asOpen), last: Math.max(...g.items.map(a => tsOf(a.createdAt))) }));
     groups.sort((x, y) => (y.live - x.live) || (y.last - x.last));
     const row = a => {
       const exam = exams.find(e=>e.id===a.examId);
@@ -3203,8 +3229,9 @@
         }
       }
       const sub = [a.code ? `코드 <b style="letter-spacing:0.08em;">${escHtml(a.code)}</b>` : '코드 없음', a.duration>0 ? Number(a.duration)+'분' : '무제한',
-        Number(a.entryMinutes) > 0 ? `입장 마감 ${lockOf(a) ? '시작' : 'ON'} 후 ${Number(a.entryMinutes)}분` : '', escHtml(formInfo),
-        lockOf(a) ? `<span style="color:${lockLive(a) ? '#ef4444' : 'inherit'};font-weight:${lockLive(a) ? 800 : 400};">${lockLive(a) ? '시험 중 · ' : '시험 시간 '}${escHtml(lockLabel(a))}</span>` : ''].filter(Boolean).join(' · ');
+        Number(a.entryMinutes) > 0 ? `입장 마감 시작 후 ${Number(a.entryMinutes)}분` : '', escHtml(formInfo),
+        lockOf(a) ? `<span style="color:${lockLive(a) ? '#ef4444' : 'inherit'};font-weight:${lockLive(a) ? 800 : 400};">${lockLive(a) ? '시험 중 · ' : '시험 시간 '}${escHtml(lockLabel(a))}</span>`
+          : a.status === 'ON' ? '' : '<span style="color:var(--sub);">시험 시간 없음 — 시계 아이콘으로 정하세요</span>'].filter(Boolean).join(' · ');
       return `<div class="ag-r">
         <div class="ag-rl"><div class="ag-rn">${escHtml(AG.classLabel(a.grade, a.class))}</div><div class="ag-rs">${sub}</div></div>
         <div class="ag-ra">
@@ -3212,10 +3239,7 @@
           ${lockLive(a)
             ? `<button class="btn sm" style="background:#ef4444;color:#fff;" title="지금 시험을 끝냅니다 — 학생들이 다른 화면으로 갈 수 있게 됩니다" onclick="endExamLock(${jsArg(a.id)})">시험 끝내기</button>`
             : `<button class="icon-action" title="시험 시간 — 이 시간 동안 이 반 학생은 시험 화면만 열립니다" onclick="openLockModal(${jsArg(a.id)})"><svg width="16" height="16"><use href="#ic-timer"/></svg></button>`}
-          <label class="as-switch" title="켜면 학생이 입장할 수 있습니다">
-            <span class="as-switch-label">${a.status==='ON'?'열림':'닫힘'}</span>
-            <span class="toggle"><input type="checkbox" ${a.status==='ON'?'checked':''} onchange="toggleAsStatus(${jsArg(a.id)},this)"><span class="toggle-track"></span></span>
-          </label>
+          ${a.status === 'ON' ? `<button class="btn ghost sm" title="예전 방식(스위치)으로 열려 있는 배정입니다 — 닫고 시험 시간으로 여세요" onclick="closeLegacyAs(${jsArg(a.id)})">열림 · 닫기</button>` : ''}
           <label class="as-switch" title="켜면 학생 결과 화면에 객관식 정답이 보입니다">
             <span class="as-switch-label">정답 ${a.revealAnswers?'공개':'비공개'}</span>
             <span class="toggle"><input type="checkbox" ${a.revealAnswers?'checked':''} onchange="toggleAsReveal(${jsArg(a.id)},this)"><span class="toggle-track reveal"></span></span>
@@ -3227,7 +3251,7 @@
     };
     const card = g => {
       const items = g.items.slice().sort((x, y) => AG.byClass({ grade: x.grade, cls: x.class }, { grade: y.grade, cls: y.class }));
-      const on = items.filter(a => a.status === 'ON').length;
+      const on = items.filter(asOpen).length;
       const gid = jsArg(g.key);
       return `<div class="ag-g${g.live ? ' live' : ''}${AG.isOpen('asg', g.key) ? '' : ' closed'}" ${AG.gattr('asg', g.key)}>
         <div class="ag-h">
@@ -3236,7 +3260,6 @@
             <div class="ag-meta"><span>${escHtml(items[0].schoolName || '전체 학교')}</span><span>${items.length}개 배정</span>
               <span class="ag-pill${on ? ' on' : ''}">${on ? `열림 ${on}/${items.length}` : '모두 닫힘'}</span></div></div>
           <div class="ag-acts">
-            ${items.length > 1 ? `<button class="btn ghost sm" onclick="setAssignGroupStatus(${gid}, ${on === items.length ? 'false' : 'true'})">${on === items.length ? '모두 닫기' : '모두 열기'}</button>` : ''}
             ${items.some(lockLive) ? `<button class="btn sm" style="background:#ef4444;color:#fff;" onclick="endExamLock(${jsArg(items.filter(lockLive).map(a => a.id))})">시험 끝내기</button>`
               : `<button class="btn ghost sm" title="반 전체에 같은 시험 시간을 겁니다 — 이 시간 동안 학생은 시험 화면만 열립니다" onclick="openLockModal(${jsArg(items.map(a => a.id))})">시험 시간</button>`}
             <button class="btn ghost sm" title="이 시험을 다른 반에 더 배정합니다" onclick="prefillAssign(${jsArg(items[0].examId)}, ${jsArg(items[0].schoolName || '')})">＋ 반</button>
@@ -3245,16 +3268,11 @@
         <div class="ag-b">${items.map(row).join('')}</div>
       </div>`;
     };
-    const onTotal = shown.filter(a => a.status === 'ON').length;
+    const onTotal = shown.filter(asOpen).length;
     el.innerHTML = bar + `<div class="ag-sum">시험 ${new Set(shown.map(a => a.examId)).size}개 · 배정 ${shown.length}개 · 열림 ${onTotal}개</div><div class="ag-list wide">${groups.map(card).join('')}</div>`;
   }
   // ── 시험 시간(§8.32): lockStart~lockEnd 사이에는 ON 스위치를 안 켜도 열리고,
   // 대상 학생은 학생 사이트 어느 화면을 열어도 시험 화면으로 간다(제출 뒤에도).
-  const lkMs = v => v instanceof Date ? v.getTime() : tsOf(v);
-  const lockOf = a => { const s = lkMs(a.lockStart), e = lkMs(a.lockEnd); return s && e && e > Date.now() ? { s, e } : null; };
-  const lockLive = a => { const l = lockOf(a); return !!l && l.s <= Date.now(); };
-  const hm = ms => { const d = new Date(ms); return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; };
-  const lockLabel = a => { const l = lockOf(a); if (!l) return ''; const d = new Date(l.s); return `${d.getMonth()+1}/${d.getDate()} ${hm(l.s)}~${hm(l.e)}`; };
   const idList = ids => String(ids).split(',').filter(Boolean); // jsArg는 문자열만 넘긴다
   window.openLockModal = (ids) => {
     ids = idList(ids);
@@ -3289,20 +3307,20 @@
   window.saveLockModal = async (ids, clear = false) => {
     ids = idList(ids);
     let data;
-    if (clear) data = { lockStart: deleteField(), lockEnd: deleteField() };
+    if (clear) data = { lockStart: deleteField(), lockEnd: deleteField(), status: 'OFF' };
     else {
       const day = document.getElementById('lk_date').value, s = document.getElementById('lk_s').value, e = document.getElementById('lk_e').value;
       const start = new Date(`${day}T${s}`), end = new Date(`${day}T${e}`);
       if (isNaN(start) || isNaN(end)) { toast('날짜와 시각을 넣어 주세요.', 'error'); return; }
       if (end <= start) { toast('끝 시각이 시작보다 늦어야 합니다.', 'error'); return; }
       if (end <= new Date()) { toast('끝 시각이 이미 지났습니다.', 'error'); return; }
-      data = { lockStart: start, lockEnd: end };
+      data = { lockStart: start, lockEnd: end, status: 'OFF' }; // 열고 닫는 건 시간만
     }
     showLoading(true);
     try {
       await Promise.all(ids.map(id => updateDoc(doc(db, 'exam_assignments', id), data)));
       ids.forEach(id => { const a = _assignCache[id]; if (!a) return;
-        if (clear) { delete a.lockStart; delete a.lockEnd; } else { a.lockStart = data.lockStart; a.lockEnd = data.lockEnd; } });
+        a.status = 'OFF'; if (clear) { delete a.lockStart; delete a.lockEnd; } else { a.lockStart = data.lockStart; a.lockEnd = data.lockEnd; } });
       document.getElementById('lockModal')?.remove();
       toast(clear ? '시험 시간을 지웠습니다.' : `시험 시간 ${hm(data.lockStart.getTime())}~${hm(data.lockEnd.getTime())} 저장`, 'success');
     } catch (e) { toast('저장 오류: ' + e.message, 'error'); }
@@ -3321,6 +3339,12 @@
     } catch (e) { toast('저장 오류: ' + e.message, 'error'); }
     renderAssignList();
     showLoading(false);
+  };
+  window.closeLegacyAs = async (id) => {
+    showLoading(true);
+    try { await updateDoc(doc(db, 'exam_assignments', id), { status: 'OFF' }); if (_assignCache[id]) _assignCache[id].status = 'OFF'; toast('닫았습니다.', 'success'); }
+    catch (e) { toast('저장 오류: ' + e.message, 'error'); }
+    renderAssignList(); showLoading(false);
   };
   window.setAssignGroupStatus = async (gid, open) => {
     const items = _assignList.filter(a => asGroupId(a) === gid && (a.status === 'ON') !== open);
@@ -3465,6 +3489,7 @@
     document.getElementById('as_code').value='';
     document.getElementById('as_duration').value='45';
     document.getElementById('as_entryMinutes').value='0';
+    ['as_lkDate','as_lkS','as_lkE'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
     const asSchEl = document.getElementById('as_schoolName'); if(asSchEl) asSchEl.value='';
     document.getElementById('as_grade').value='';
     onAsGradeChange();
