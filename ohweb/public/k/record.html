@@ -131,7 +131,8 @@ async function gather(s) {
   }));
   return buildEntries({ course: c, lessons, plan, assessments: mine, results, notes, examAnswers,
     works: works.filter(w => w.courseId === c.id), helps: helps.filter(h => h.courseId === c.id),
-    obs: obs.filter(o => o.term === term && (!o.courseId || o.courseId === c.id) && (!o.subject || o.subject === c.name)),
+    // 관찰 학기는 남긴 날짜로 정해지므로, 과목이 적힌 관찰은 과목으로만 거른다(과목 학기와 달라도)
+    obs: obs.filter(o => o.courseId ? o.courseId === c.id : (o.term === term && (!o.subject || o.subject === c.name))),
     posts: posts.filter(p => inTerm(p.createdAt)), qna: qna.filter(m => m.sender === 'student' && inTerm(m.createdAt)).map(m => ({ id: m.id, text: m.text, at: m.createdAt })), labs });
 }
 
