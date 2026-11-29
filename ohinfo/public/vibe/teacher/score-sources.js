@@ -138,7 +138,7 @@ const RENDER = {
   work(body, s, st) {
     if (!SAFE.test(s.lessonId || '') || !SAFE.test(s.blockId || '')) { body.innerHTML = '<p class="ss-msg">차시·블록 주소가 잘못되었습니다.</p>'; return; }
     body.classList.add('frame');
-    body.innerHTML = `<iframe title="학생 작업" src="k/work.html?lesson=${encodeURIComponent(s.lessonId)}&block=${encodeURIComponent(s.blockId)}&stu=${encodeURIComponent(st.id)}&embed=1"></iframe>`;
+    body.innerHTML = `<iframe title="학생 작업" src="${new URL(`k/work.html?lesson=${encodeURIComponent(s.lessonId)}&block=${encodeURIComponent(s.blockId)}&stu=${encodeURIComponent(st.id)}&embed=1`, import.meta.url).href}"></iframe>`;
   },
 
   async form(body, s, st) {
@@ -186,7 +186,7 @@ const RENDER = {
       ${labels ? `<div class="ss-sec"><h4>레이블 · 사진 수</h4><table class="ss-tbl"><tr><th>레이블</th><th>학습</th><th>테스트</th></tr>${labels}</table></div>` : ''}
       ${evals.length ? `<div class="ss-sec"><h4>회차별 평가</h4><table class="ss-tbl"><tr><th>회</th><th>정확도</th><th>원인 · 고칠 점</th></tr>${evals.map(r => `<tr><td>${r.n}</td><td>${r.pct != null ? r.pct + '%' : '오차 ' + esc(r.mae)}</td><td class="ss-ans">${esc([(r.cause || []).join(', '), r.causeText, r.fix].filter(Boolean).join(' / '))}</td></tr>`).join('')}</table></div>` : ''}
       ${myStar ? `<div class="ss-sec"><h4>이 학생의 별점</h4><div class="ss-ans">${'★'.repeat(Number(myStar.s) || 0)} ${esc(myStar.reason || '')}</div></div>` : ''}
-      <p><a class="ss-btn" href="k/ailab.html" target="_blank" rel="noopener">AI 실험실 관리 ↗</a></p>`;
+      <p><a class="ss-btn" href="${new URL('k/ailab.html', import.meta.url).href}" target="_blank" rel="noopener">AI 실험실 관리 ↗</a></p>`;
   },
 
   async exam(body, s, st) {
@@ -246,3 +246,6 @@ export function openSources(assess, students, index, startTab = 0, side = null) 
   paint();
   return close;
 }
+
+// 창 없이 제출물 하나를 그 자리(body)에 그린다 — kaká 채점 화면(k/grade.html)이 쓴다. student = {id, number, name}.
+export function renderSource(body, src, student) { injectStyle(); return RENDER[src.type](body, src, student); }
