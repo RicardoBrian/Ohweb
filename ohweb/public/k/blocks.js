@@ -1,6 +1,6 @@
 // 차시 문서 편집기(Editor.js)에 얹는 우리 블록: 슬라이드 나눔, 안내 상자, 그림, 도구, 타이머, 발표자 메모.
 // 저장 형식은 Editor.js 블록 {id, type, data}. 그리는 쪽은 render.js.
-import { TOOLS, driveImg, embedHtml, blockHtml, CODE_LANGS, COLORS } from 'https://kakainfo.com/kaka/render.js?v=1134';
+import { TOOLS, driveImg, embedHtml, blockHtml, CODE_LANGS, COLORS } from 'https://kakainfo.com/kaka/render.js?v=1139';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1134';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -407,6 +407,7 @@ export class Tool {
         : sel.value === 'ailab' ? '학생은 [열기] → AI 실험실의 우리 반 수업으로 바로 갑니다. 수업·모둠은 관리자 화면 AI 실험실에서 만듭니다.'
         : sel.value === 'quiz' ? '학생은 차시 화면에서 바로 풀고 [확인]하면 맞았는지·정답·해설이 나옵니다(연습, 다시 풀기 됨). 정답은 학생 화면에 미리 가지 않습니다. 코드 문제는 학생이 [실행]으로 돌려 보고, [확인]하면 서버가 테스트를 모두 돌려 몇 개 통과했는지 알려 줍니다. 결과는 학생 작업에서 봅니다.'
         : sel.value === 'appinventor' ? '학생은 [열기] → MIT 앱 인벤터에서 만든 앱을 .aia 로 내보내 올리면, 사이트 안 실행기에서 바로 실행해 보고 제출합니다. 핸드폰 테스트를 대신합니다.'
+        : sel.value === 'exam' ? '학생은 [열기] → 시험 화면으로 갑니다. 시험·배정은 [도구] → 시험에서 만듭니다(반별로 켠 시험만 보임).'
         : sel.value === 'colab' ? '학생은 [열기] → 새 노트북 열기로 자기 구글 계정에 노트북을 만들고, 공유 링크를 붙여 넣어 제출합니다. 선생님 노트북은 필요 없습니다.'
         : '이 도구 연결은 다음 단계에서 붙입니다.';
     };

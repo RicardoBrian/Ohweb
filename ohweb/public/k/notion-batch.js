@@ -7,7 +7,7 @@ import { db, doc, setDoc, updateDoc, serverTimestamp, translateName } from './k.
 import { fsEncode, textsOf, withTexts, needsTr, srcKey } from 'https://kakainfo.com/kaka/render.js?v=1134';
 import { trackedIds } from 'https://kakainfo.com/kaka/progress.js?v=1128';
 import { auth } from '../firebase-config.js';
-import { toolize } from './notion-tools.js?v=1130';
+import { toolize } from './notion-tools.js?v=1131';
 
 const NOTE_API = 'https://note.kakainfo.com/api/import';
 const TR = [['zh', 'zh-cn'], ['ru', 'ru'], ['en', 'en']];
