@@ -456,6 +456,8 @@ service cloud.firestore {
     match /score_ai/{aid}    { allow read, write: if isAdmin(); } // 평가 AI 수준 제안(맥 워커가 씀) — 학생 화면에 안 나감
     match /setuk/{id}        { allow read, write: if isAdmin(); } // 세특 초안·확정(학기_과목_학생) — 선생님만
     match /setuk_jobs/{id}   { allow read, write: if isAdmin(); } // 세특 AI 초안 요청(맥 워커가 처리)
+    match /observations/{id}         { allow read, write: if isAdmin(); } // 수업 중 관찰 기록(k/obs.html) — 선생님만
+    match /observation_settings/{id} { allow read, write: if isAdmin(); } // 관찰 빠른 문구·관찰 기간 — 선생님만
 
     // ── 자리 배치(ohweb seats.html) ── 교실 모양·저장한 배치. 학생 쪽에서 볼 일이 없어 관리자만.
     match /seat_rooms/{id} { allow read, write: if isAdmin(); }

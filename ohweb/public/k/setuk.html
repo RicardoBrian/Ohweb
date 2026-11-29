@@ -43,6 +43,7 @@ import { header, requireAdmin, esc, toast, $, db, collection, doc, getDoc, getDo
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import * as SC from '../score-core.js';
 import { neisBytes, setukId, jobId, DEFAULT_BANNED, bannedHits, overlaps, MAX_BYTES } from '../setuk-core.js?v=1';
+import { obsForSetuk, dayLabel } from './obs-core.js?v=1';
 
 await requireAdmin();
 const P = new URLSearchParams(location.search);
@@ -59,7 +60,7 @@ Object.values(classByKey).forEach(c => c.students.sort((a, b) => numOf(a.number)
 const assessments = aSnap.docs.map(d => ({ id: d.id, ...d.data() }));
 const terms = [...new Set(assessments.map(a => a.term).filter(Boolean))].sort().reverse();
 const S = { term: P.get('term') || terms[0] || '', subject: P.get('subject') || '', classKey: P.get('class') || '' };
-let docs = {}, cur = null, dirty = false, timer = null;
+let docs = {}, cur = null, dirty = false, timer = null, obs = {};
 
 document.body.innerHTML = header('tools') + `<main class="k-page"><div class="k-page__head"><h1 class="t-display">세특</h1>
   <p class="k-muted" style="margin:0;max-width:640px">이 학기·과목의 채점 사유, 서술 답, 설문 글, AI 실험실 기록을 근거로 맥 AI가 초안을 씁니다(이름은 보내지 않음). 다듬어 확정한 뒤 NEIS에 붙여 넣으세요.</p></div>
@@ -103,6 +104,12 @@ async function load() {
   if (!S.classKey) { $('#list').innerHTML = ''; return; }
   const q = await getDocs(query(collection(db, 'setuk'), where('term', '==', S.term), where('subject', '==', S.subject), where('classKey', '==', S.classKey)));
   docs = Object.fromEntries(q.docs.map(d => [d.data().studentId, d.data()]));
+  // 관찰 기록(k/obs.html) — 이 학기·과목 것. AI 초안의 근거로도 들어간다(맥 워커 setuk-job.mjs)
+  obs = {};
+  try {
+    const os = await getDocs(query(collection(db, 'observations'), where('classKey', '==', S.classKey)));
+    obsForSetuk(os.docs.map(d => ({ id: d.id, ...d.data() })), S.term, S.subject).forEach(o => (obs[o.studentId] ||= []).push(o));
+  } catch (e) { console.warn('관찰 못 읽음', e); }
   paintList();
   const j = await getDoc(doc(db, 'setuk_jobs', jobId(S.term, S.subject, S.classKey)));
   if (/^(queued|running)$/.test(j.data()?.aiJob?.status || '')) watch(); else $('#job').textContent = '';
@@ -122,7 +129,10 @@ function paintEd() {
       <button class="k-btn k-btn--ghost k-btn--sm" id="prev">← 앞 학생</button><button class="k-btn k-btn--ghost k-btn--sm" id="next">다음 학생 →</button></div>
     ${(d.sentences || []).length || (d.evidence || []).length ? `<details class="st-src" open><summary>AI 초안과 근거 ${d.evidence?.length || 0}개${d.model ? ` · ${esc(d.model)}` : ''}</summary>
       ${(d.sentences || []).map(x => `<p class="st-sent">${esc(x.text)}<span class="ev" title="${esc((x.ev || []).map(id => `${id} ${ev[id]?.src || ''}: ${ev[id]?.text || ''}`).join('\n'))}">${esc((x.ev || []).join(' '))}</span></p>`).join('')}
-      <ul class="st-evs">${(d.evidence || []).map(e => `<li><b>${esc(e.id)}</b>${esc(e.src)} — ${esc(e.text)}</li>`).join('')}</ul></details>` : (d.draftAt ? '<p class="k-muted">모을 근거가 없어 초안을 쓰지 않았습니다.</p>' : '')}`;
+      <ul class="st-evs">${(d.evidence || []).map(e => `<li><b>${esc(e.id)}</b>${esc(e.src)} — ${esc(e.text)}</li>`).join('')}</ul></details>` : (d.draftAt ? '<p class="k-muted">모을 근거가 없어 초안을 쓰지 않았습니다.</p>' : '')}
+    <details class="st-src" id="obs" ${(obs[sid] || []).length ? 'open' : ''}><summary>수업 관찰 ${(obs[sid] || []).length}개</summary>
+      <ul class="st-evs">${(obs[sid] || []).map(o => `<li><b>${esc(dayLabel(o.day))}</b>${o.affective ? `[${esc(o.affective)}] ` : ''}${(o.tags || []).map(esc).join(', ')}${o.tags?.length && o.text ? ' — ' : ''}${esc(o.text || '')}</li>`).join('')}</ul>
+      <p style="margin:6px 0 0;font-size:13px"><a href="obs.html?class=${encodeURIComponent(S.classKey)}&stu=${encodeURIComponent(sid)}">관찰 남기기·고치기</a>${(obs[sid] || []).length ? ' · 새로 남긴 관찰은 AI 초안을 다시 쓰면 근거에 들어갑니다' : ''}</p></details>`;
   paintChecks();
 }
 function paintChecks() {

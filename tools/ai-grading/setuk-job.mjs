@@ -3,13 +3,14 @@
 //   → worker.mjs 가 주기적으로 processSetukQueued() → 학생마다 근거(gatherEvidence) → 초안
 //   → setuk/{학기_과목_학생} = { term, subject, studentId, classKey, evidence:[{id:'E1', src, text}], sentences:[{text, ev}], draft, bytes, grade, model, draftAt }
 //     (선생님이 다듬은 final·status 는 건드리지 않는다. 확정(status 'final')한 학생은 건너뜀)
-//  - 근거: 이 학기·과목·반 평가의 항목 점수·채점 사유·메모, 선생님 비고(score_notes), 시험 서술·단답 답, 출처 설문 글, AI 실험실, 앱·스크래치 작업 요약, 학기 성취도.
+//  - 근거: 이 학기·과목·반 평가의 항목 점수·채점 사유·메모, 선생님 비고(score_notes), 시험 서술·단답 답, 출처 설문 글, AI 실험실, 앱·스크래치 작업 요약, 수업 관찰(observations), 학기 성취도.
 //  - 보내는 것: 근거 글·성취도·금지어. 이름·학번은 안 보냄(A1, A2…). 사진·파일은 안 보냄.
 import { getDoc, queryEq, commitUpdates, commitRaw, toValue, DOCS_ROOT } from '../exam-grading/firestore.mjs';
 import { runGrader } from './worker.mjs';
 import { studentTexts } from './score-job.mjs';
 import { neisBytes, setukId, bannedHits, MAX_BYTES, DEFAULT_BANNED } from '../../ohweb/public/setuk-core.js';
 import { gradeOf, STATUSES } from '../../ohweb/public/score-core.js';
+import { obsForSetuk, obsText } from '../../ohweb/public/k/obs-core.js';
 
 const BATCH = Math.max(1, parseInt(process.env.AI_SETUK_BATCH || '2', 10));
 const PARALLEL = Math.max(1, parseInt(process.env.AI_GRADER_PARALLEL || '3', 10));
@@ -39,7 +40,7 @@ export const SCHEMA = JSON.stringify({
 
 const STATUS_KO = Object.fromEntries(STATUSES.map(x => [x.id, x.label]));
 // 학생 하나의 근거 → { evidence:[{id, src, text}], grade, total, max }
-export async function gatherEvidence({ assessments, sid, memo }) {
+export async function gatherEvidence({ assessments, sid, memo, term, subject }) {
   const ev = [], add = (src, text) => { if (txt(text)) ev.push({ id: 'E' + (ev.length + 1), src, text: cut(text, 400) }); };
   let total = 0, max = 0;
   for (const a of assessments) {
@@ -89,6 +90,11 @@ export async function gatherEvidence({ assessments, sid, memo }) {
       }
     }
   }
+  // 수업 중 관찰(k/obs.html) — 이 학기, 과목이 적혀 있으면 같은 과목만
+  if (term) {
+    const os = obsForSetuk(await queryEq('observations', { studentId: sid }), term, subject);
+    os.forEach(o => add(o.affective ? `수업 관찰(${txt(o.affective)})` : '수업 관찰', `${txt(o.day)}${o.lessonName ? ` ${cut(o.lessonName, 40)}` : ''}: ${obsText(o)}`));
+  }
   return { evidence: ev, total, max, grade: max ? gradeOf(total, max) : '' };
 }
 
@@ -127,7 +133,7 @@ export async function processSetukJob(jd) {
     await setJob(id, job);
     const items = [];
     for (const sid of todo) {
-      const g = await gatherEvidence({ assessments, sid, memo });
+      const g = await gatherEvidence({ assessments, sid, memo, term, subject });
       if (!g.evidence.length) { await writeDraft(term, subject, classKey, sid, { evidence: [], sentences: [], draft: '', bytes: 0, grade: g.grade, model: 'rule' }); job.progress.done++; continue; }
       items.push({ sid, id: 'A' + (items.length + 1), ...g });
     }

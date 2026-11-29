@@ -117,6 +117,10 @@ await env.withSecurityRulesDisabled(async c => {
   await setDoc(doc(db, 'score_results/SK1_U1'), { assessmentId: 'SK1', studentId: 'U1', studentName: '김학생', status: 'normal', score: 9, items: [{ label: '설명', score: 9, max: 10, reason: '변수를 상자에 비유함' }], memo: '친구에게 설명해 줌' });
   await setDoc(doc(db, 'score_results/SK3_U1'), { assessmentId: 'SK3', studentId: 'U1', status: 'normal', score: 1, items: [{ label: '윤리', score: 1, max: 10, reason: '윤리 근거' }] });
   await setDoc(doc(db, 'score_notes/SK1'), { notes: { U1: '질문을 자주 함' } });
+  // 수업 관찰: 이 학기 정보(근거), 지난 학기·다른 과목(안 씀)
+  await setDoc(doc(db, 'observations/OB1'), { studentId: 'U1', classKey: 'K1', term: '2026-2', subject: '정보', day: '2026-11-20', at: 2, tags: ['협력'], text: '모둠에서 역할을 나눔', affective: '인공지능 윤리' });
+  await setDoc(doc(db, 'observations/OB2'), { studentId: 'U1', classKey: 'K1', term: '2026-1', subject: '정보', day: '2026-05-01', at: 1, tags: [], text: '지난 학기 관찰' });
+  await setDoc(doc(db, 'observations/OB3'), { studentId: 'U1', classKey: 'K1', term: '2026-2', subject: '윤리', day: '2026-11-21', at: 3, tags: [], text: '윤리 관찰' });
   await setDoc(doc(db, 'setuk/2026-2_정보_U3'), { term: '2026-2', subject: '정보', studentId: 'U3', classKey: 'K1', final: '선생님 확정 글', status: 'final' });
   await setDoc(doc(db, 'setuk_jobs/2026-2_정보_K1'), { term: '2026-2', subject: '정보', classKey: 'K1', banned: ['학원'], aiJob: { status: 'queued', sids: ['U1', 'U2', 'U3'], redo: false } });
 });
@@ -126,7 +130,8 @@ ok(kj.length === 1 && kd.aiJob.status === 'done' && kd.aiJob.progress.total === 
 const u1 = await read('setuk/2026-2_정보_U1');
 ok(u1.draft.includes('상자에 비유') && u1.model === 'stub-model' && u1.draftAt && u1.final === undefined && u1.bytes > 0, '근거로 초안(draft) — 선생님 글(final)은 안 씀');
 ok(u1.sentences[0].ev.every(x => u1.evidence.some(e => e.id === x)) && !u1.sentences[0].ev.includes('E99'), '문장마다 근거 번호(없는 번호는 뺌)');
-ok(u1.grade === 'A' && u1.evidence.length === 2 && !u1.evidence.some(e => /윤리/.test(e.text)), `성취도는 채점한 평가로만(${u1.grade}), 다른 과목 근거는 안 씀`);
+ok(u1.grade === 'A' && u1.evidence.length === 3 && !u1.evidence.some(e => /윤리 근거|윤리 관찰|지난 학기/.test(e.text)), `성취도는 채점한 평가로만(${u1.grade}), 다른 과목·학기 근거는 안 씀`);
+ok(u1.evidence.some(e => e.src === '수업 관찰(인공지능 윤리)' && /협력 — 모둠에서 역할을 나눔/.test(e.text)), '수업 관찰이 세특 근거로(정의적 평가 요소 표시)');
 const u2 = await read('setuk/2026-2_정보_U2');
 ok(u2.draft === '' && u2.model === 'rule', '근거 없으면 AI 없이 빈 초안');
 ok((await read('setuk/2026-2_정보_U3')).final === '선생님 확정 글', '확정은 그대로');
