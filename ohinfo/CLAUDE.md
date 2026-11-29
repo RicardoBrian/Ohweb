@@ -17,7 +17,7 @@
 |---|---|
 | `index.html`, `login.html`, `home.html`, `session.js`, `student-auth.js` | 첫 화면·학생 로그인(Firebase Auth `${id}@ohinfo.local`) |
 | `ohdlet.html` | 반 게시판(`posts`) — 2200줄, 구역 이름 `// ── 댓글 ──` 등으로 검색 |
-| `exam.html` | 시험 보기 — 1500줄, `// ── 제출 ──`, `// ── 문제 렌더링 ──` 등으로 검색. 서버는 `functions/api/exam.js` |
+| `exam.html` + `exam-kaka.css` | 시험 보기(모양은 kaká 한 겹 `exam-kaka.css`, §8.19) — 1700줄, `// ── 제출 ──`, `// ── 문제 렌더링 ──` 등으로 검색. 서버는 `functions/api/exam.js` |
 | `k/me.html` | kaká 학생 **내 정보**(사진·비밀번호, 옛 마이페이지) — 옛 기능 옮기기는 `PLATFORM-DESIGN.md` §8.19 |
 | `qna.html` | 옛 질문 화면 — 들어오면 `k/qna.html`(kaká 질문하기, `qna_threads`)로 보낸다 |
 | `k/forms.html`, `k/form.html` (+ `kaka/forms-core.js`) | kaká **내 설문지**(만들기·결과)·**응답**(로그인 없이도) — `student_forms`·`student_form_responses`, §8.19 |

@@ -31,7 +31,7 @@
 ## admin.html 구역 지도
 줄 번호는 바뀌므로 **구역 이름으로 검색**한다: `grep -n "// ── 시험 관리 ──" ohweb/public/admin.html` → 그 근처만 읽는다.
 
-- 화면(HTML) 섹션: `id="section-schools"`, `section-students`, `section-apps`(이 셋은 `k/manage.html`로 보냄 — 코드는 남아 있음), `section-ailab`, `section-paddlet`(게시판)(이 둘은 `k/ailab.html`·`k/boards.html`로 보냄 — 코드는 남아 있음), `section-exam`(첫 구역)
+- 화면(HTML) 섹션: `id="section-schools"`, `section-students`, `section-apps`(이 셋은 `k/manage.html`로 보냄 — 코드는 남아 있음), `section-ailab`, `section-paddlet`(게시판)(이 둘은 `k/ailab.html`·`k/boards.html`로 보냄 — 코드는 남아 있음), `section-exam`(첫 구역 — 이제 admin.html은 시험 관리뿐, 모양은 `admin-kaka.css` + kaká 머리글, `admin-nav.js` 안 씀 §8.19)
 - 스크립트 구역(`// ── 이름 ──`):
   - 공통: `유틸`, `번역`, `섹션 진입 시 firebase 데이터 로딩`, `다크모드 초기화 / 토글`, `초기화`
   - 학교·학생: `학교 관리`, `CSV 업로드`, `학생 목록`, `공개용 학생 명단(student_directory)`, `학생 이름·비밀번호 수정`, `학생 로그인 계정`, `학생 개별 추가`

@@ -77,7 +77,7 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
-  if (p === '/') p = '/index.html';
+  if (p.endsWith('/')) p += 'index.html';   // / 와 /k/
   if (p === '/firebase-config.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(fbconf); }
   try { const body = readFileSync(path.join(ROOT, p)); res.writeHead(200, { 'content-type': p.endsWith('.js') ? 'text/javascript' : p.endsWith('.css') ? 'text/css' : 'text/html; charset=utf-8' }); res.end(body); }
   catch { res.writeHead(404); res.end(); }
@@ -143,7 +143,7 @@ let dirA; await env.withSecurityRulesDisabled(async c => { dirA = (await getDoc(
 ok(!dirA.failedAttempts && !dirA.locked, '로그인 요청 과다(too-many-requests) → "잠시 후 다시" 안내, 비밀번호 실패 횟수 안 올라감');
 await page.fill('#loginPw', 'pass99');
 await page.evaluate(() => window.doLogin());
-await page.waitForURL(/home\.html/, { timeout: 15000 });
+await page.waitForURL(/\/k\//, { timeout: 15000 });   // 로그인 뒤 kaká 오늘(옛 home.html도 그리로)
 const sess = await page.evaluate(() => JSON.parse(localStorage.getItem('ohinfo_student')));
 ok(sess?.name === '김학생' && !('password' in sess), `[${PHASE}단계] 로그인 성공, 세션에 이름(본인 문서) 포함`);
 
@@ -413,9 +413,9 @@ ok(lastCall('start').res.form === 'A', '입장 뒤 선생님이 유형을 바꿔
   await p2.selectOption('#loginNumber', '3');
   await p2.fill('#loginPw', 'pass99');
   await p2.evaluate(() => window.doLogin());
-  await p2.waitForURL(/formfill\.html\?id=F1/, { timeout: 15000 });
-  await p2.waitForSelector('#pageFill:not(.hidden)', { timeout: 15000 });
-  ok((await p2.title()) === '좋아하는 과목 — kakainfo', '로그인 후 원래 설문으로 복귀 + 탭 제목 "설문 제목 — kakainfo"');
+  await p2.waitForURL(/\/k\/form\.html\?id=F1/, { timeout: 15000 });   // 옛 formfill → kaká 응답 화면(PLATFORM-DESIGN 8.19)
+  await p2.waitForFunction(() => document.title === '좋아하는 과목 · kaká', null, { timeout: 15000 });
+  ok(true, '로그인 후 원래 설문(kaká 응답 화면)으로 복귀 + 탭 제목 "설문 제목 · kaká"');
   await ctx2.close();
 }
 

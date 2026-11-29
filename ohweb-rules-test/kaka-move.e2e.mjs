@@ -5,6 +5,7 @@
 // 5) 관리: admin k/manage.html(학생: 명단 맞춤·잠금 풀기·고치기·더하기·CSV·지우기 / 학교 / 앱 공개) · 옛 admin.html#students → 새 화면
 // 6) 정보 게시판·AI 실험실: admin k/boards.html(묶음·켜고 끄기·만들기 여러 반·고치기·복사·학생 글 번역·지우기) · k/ailab.html(옛 admin-ailab.js에 kaká 모양) · 옛 admin.html#paddlet·#ailab → 새 화면
 // 7) 점수: 학생 k/score.html(공개된 것만·항목·감점·메모·이의신청·영어) · 옛 score.html → 새 화면 · 선생님 score.html은 모양만 kaká(동작은 test:score)
+// 8) 시험: 선생님 admin.html(남은 구역 = 시험 관리) 모양만 kaká — 시험·문제 만들기, 탭. 학생 exam.html 모양은 test:exam
 // 2) 질문하기: 학생 k/qna.html(보내기·첨부·밤 잠금·선생님 답 읽음) · 선생님 admin k/qna.html(목록·새 질문·답장·알림 끄기·?student=) · 옛 qna.html·messages.html → 새 화면
 import { chromium } from 'playwright-core';
 import { readFileSync } from 'node:fs';
@@ -295,7 +296,7 @@ try {
   {
     const tctx = await newCtx(A); const tp = await tctx.newPage(); watch(tp);
     await tp.goto('http://localhost:8098/k/tools.html'); await tp.waitForSelector('.tools a');
-    ok('도구: 머리글 [도구], 타이머·공지 메모·자리 배치', (await tp.$$eval('.tools b', e => e.map(x => x.textContent))).join() === '타이머,공지 메모,자리 배치,정보 게시판,AI 실험실,시험 점수 확인,설문지' && await tp.evaluate(() => document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '도구'));
+    ok('도구: 머리글 [도구], 타이머·공지 메모·자리 배치', (await tp.$$eval('.tools b', e => e.map(x => x.textContent))).join() === '타이머,공지 메모,자리 배치,정보 게시판,AI 실험실,시험,시험 점수 확인,설문지' && await tp.evaluate(() => document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '도구'));
     await tp.goto('http://localhost:8098/timer.html'); await tp.waitForURL('**/k/timer.html'); await tp.waitForSelector('.presets');
     ok('옛 timer.html → k/timer.html', true);
     await tp.fill('#title', '문제 풀기');
@@ -566,6 +567,31 @@ try {
     await tp2.goto('http://localhost:8098/score.html'); await tp2.waitForSelector('#assessList');
     ok('선생님 시험 점수 확인: kaká 머리글 [도구](옛 메뉴 없음)', await tp2.evaluate(() => document.body.classList.contains('kaka') && document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '도구' && !document.querySelector('nav.nav')));
     await tctx.close();
+  }
+  // ── 시험 관리(선생님, admin.html — 모양만 kaká) ──
+  {
+    const fsAll = async col => { let d; await env.withSecurityRulesDisabled(async c => { d = (await getDocs(collection(c.firestore(), col))).docs.map(x => ({ id: x.id, ...x.data() })); }); return d; };
+    const xctx = await newCtx(A); const xp = await xctx.newPage(); watch(xp);
+    await xp.goto('http://localhost:8098/admin.html'); await xp.waitForSelector('#section-exam.active #examTab-list:not(.hidden)');
+    ok('admin.html = 시험 관리(첫 구역), kaká 머리글 [도구], 옛 메뉴 없음', await xp.evaluate(() => document.body.classList.contains('kaka') && document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '도구'
+      && !document.querySelector('nav.nav') && !document.querySelector('.side-menu') && document.title === '시험 관리 · kaká'));
+    ok('kaká 모양: 탭 밑줄·카드 테두리 없음', await xp.evaluate(() => { const c = getComputedStyle(document.querySelector('#examTab-list .pane-list')); const t = getComputedStyle(document.getElementById('examSubTab-list'));
+      return c.borderTopWidth === '0px' && c.boxShadow === 'none' && t.boxShadow.includes('inset'); }));
+    await xp.fill('#exam_title', '정보 단원평가'); await xp.click('#examTab-list .pane-form .btn.accent');
+    let ex;
+    ok('시험 만들기(옛 동작 그대로)', await until(async () => !!(ex = (await fsAll('exams')).find(e => e.title === '정보 단원평가'))));
+    await xp.click('#examSubTab-questions'); await xp.waitForSelector('#examTab-questions:not(.hidden)');
+    await xp.waitForFunction(id => !!document.querySelector(`#exam_ctx option[value="${id}"]`), ex.id); await xp.selectOption('#exam_ctx', ex.id);   // 위쪽 「시험」에서 고르면 문항의 대상 시험도
+    await xp.waitForFunction(id => document.getElementById('q_examId').value === id, ex.id); await xp.selectOption('#q_type', 'sa');
+    await xp.fill('#q_title', '2+3은?'); await xp.fill('#q_answer_sa', '5');
+    await xp.click('#examTab-questions .pane-form button.btn.accent:has-text("저장")');
+    ok('문제 추가', await until(async () => (await fsAll('exam_questions')).some(q => q.examId === ex.id && q.title === '2+3은?' && q.titleEn === '[en] 2+3은?')));
+    for (const t of ['assign', 'results', 'legacy', 'list']) { await xp.click('#examSubTab-' + t); await xp.waitForSelector(`#examTab-${t}:not(.hidden)`); }
+    ok('탭 다섯 개가 모두 열림', await xp.evaluate(() => document.getElementById('examSubTab-list').classList.contains('accent')));
+    if (SHOT) await xp.screenshot({ path: path.join(SHOT, 'exam-admin.png'), fullPage: true });
+    await xp.goto('http://localhost:8098/k/tools.html'); await xp.waitForSelector('.tools');
+    ok('[도구]에 시험', await xp.evaluate(() => !!document.querySelector('.tools a[href="../admin.html#exam"]')));
+    await xctx.close();
   }
   ok('화면 오류 없음(전체)', !errors.length, errors.join(' | '));
 } catch (e) { fails++; console.log('❌ 실패: ' + e.message); }
