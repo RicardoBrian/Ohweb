@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kaká</title>
+<link rel="icon" href="/kaka/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/kaka/kaka.css?v=1128">
+<style>
+  .k-header { position: sticky; top: 0; z-index: 10; }
+  .back { font: 500 15px/20px var(--font-sans); color: var(--ink-2); text-decoration: none; white-space: nowrap; }
+  .back:hover { color: var(--ink); }
+  .page { max-width: 720px; padding: var(--space-6) var(--space-5) var(--space-7); box-sizing: border-box; }
+  .page h1 { margin: 4px 0 var(--space-5); }
+  .titlerow { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; margin: 4px 0 var(--space-2); }
+  .titlerow h1 { margin: 0; }
+  .none { color: var(--ink-3); font: 400 15px/22px var(--font-sans); margin: 0 0 var(--space-4); }
+  .list { list-style: none; margin: 0 0 var(--space-5); padding: 0; max-width: 640px; }
+  .list li { display: flex; gap: var(--space-2); align-items: center; border-bottom: 1px solid var(--line); }
+  .list a { flex: 0 1 auto; min-width: 0; display: grid; gap: 2px; padding: var(--space-3) 0; color: var(--ink); text-decoration: none; }
+  .list a:hover b { text-decoration: underline; }
+  .list b { font: 600 16px/24px var(--font-sans); overflow-wrap: anywhere; }
+  .list small { font: 400 13px/18px var(--font-sans); color: var(--ink-2); }
+  .list .k-chip { margin-left: var(--space-2); }
+  .acts { display: flex; gap: 2px; align-items: center; }
+  /* 만들기 */
+  .ed { display: grid; gap: var(--space-4); max-width: 640px; }
+  .ed .k-textarea { min-height: 72px; }
+  .opts-row { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); font: 400 14px/20px var(--font-sans); }
+  .opts-row label, .qe__req { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  .img { display: flex; gap: var(--space-2); align-items: flex-start; }
+  .img img { max-width: 240px; max-height: 180px; border-radius: var(--radius-md); }
+  .qs { display: grid; gap: 0; max-width: 640px; margin: var(--space-5) 0 0; }
+  .qe { display: grid; gap: var(--space-2); padding: var(--space-4) 0; border-top: 1px solid var(--line); }
+  .qe__top { display: flex; gap: var(--space-2); align-items: center; }
+  .qe__top .k-input:first-child { flex: 1; min-width: 0; }
+  .qe__top select { width: 132px; flex: none; }
+  .qe__opt { display: flex; gap: var(--space-2); align-items: center; padding-left: var(--space-4); }
+  .qe__opt span { width: 20px; color: var(--ink-3); font: 400 13px/1 var(--font-sans); font-variant-numeric: tabular-nums; }
+  .qe__opt .k-input { flex: 1; min-width: 0; height: 32px; }
+  .qe__addopt { margin-left: calc(var(--space-4) + 28px); justify-self: start; }
+  .qe--sec { padding-left: var(--space-3); border-left: 3px solid var(--accent); }
+  .qe--sec .k-label { color: var(--accent-ink); }
+  .add { display: flex; gap: var(--space-2); padding: var(--space-4) 0; border-top: 1px solid var(--line); max-width: 640px; }
+  .save { display: flex; gap: var(--space-2); align-items: center; margin-top: var(--space-4); }
+  .msg { font: 400 14px/20px var(--font-sans); color: var(--ink-2); }
+  /* 결과 */
+  .meta { margin: 0 0 var(--space-4); color: var(--ink-2); font: 400 14px/20px var(--font-sans); }
+  .share { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); align-items: center; margin: 0 0 var(--space-5); font: 400 14px/20px var(--font-sans); }
+  .share a { color: var(--accent-ink); overflow-wrap: anywhere; }
+  .k-tabs { max-width: 640px; margin: 0 0 var(--space-2); }
+  .resps { list-style: none; margin: 0; padding: 0; max-width: 640px; }
+  .resps li { border-bottom: 1px solid var(--line); }
+  .resps summary { display: flex; gap: var(--space-2); align-items: center; padding: var(--space-2) 0; cursor: pointer; font: 400 15px/22px var(--font-sans); }
+  .resps summary b { font-weight: 600; }
+  .resps summary small { color: var(--ink-3); font: 400 13px/18px var(--font-sans); }
+  .resps .body { padding: var(--space-2) 0 var(--space-3) var(--space-4); }
+  @media (max-width: 600px) { .page { padding: var(--space-5) var(--space-4) var(--space-7); } .k-header { gap: var(--space-3); padding: 0 var(--space-4); } .qe__top { flex-wrap: wrap; } }
+</style>
+</head>
+<body>
+<div class="sk-head" aria-hidden="true"><span class="sk" style="width:92px;height:22px"></span><span class="sk" style="width:120px;height:16px"></span></div>
+<main class="page" aria-busy="true"><span class="sk" style="display:block;width:180px;height:28px;margin:10px 0 28px"></span><span class="sk" style="display:block;width:60%;height:18px"></span></main>
+<script type="module">
+// 내 설문지(옛 formlab.html): 학생이 설문을 만들고 → 주소를 나누고 → 결과를 본다. 응답하는 화면은 k/form.html.
+// 데이터 그대로: student_forms {title, description, descImage, allowAnon, showResultToRespondent, allowEdit, questions[{id,type,text,options,required,imageUrl | type:'section',text,desc}],
+// ownerId, ownerName, status open|closed, i18n{zh,ru,en}, responseCount, createdAt, updatedAt} · student_form_responses(규칙: 만든 사람·응답한 본인·선생님만 읽음).
+import { LOGO_SVG } from '/kaka/logo.js?v=1128';
+import { icon } from '/kaka/icons.js?v=1135';
+import { session, getLang, esc, stuNo } from '/k/stu.js?v=1128';
+import { authReady } from '/session.js';
+import { SAFE_ID, ms, fieldQs, fillUrl, summaryHtml, answersHtml, downloadCsv, CSS } from '/kaka/forms-core.js?v=1135';
+
+const T = {
+  ko: { title: '내 설문지', back: '수업으로', make: '새 설문 만들기', none: '아직 만든 설문이 없습니다.', open: '응답 받는 중', closed: '마감', resp: n => `응답 ${n}개`, edit: '고치기', del: '지우기', delQ: t => `"${t}" 설문을 지울까요? 응답도 모두 지워집니다.`, untitled: '(제목 없음)',
+    fTitle: '설문 제목', fDesc: '설명(선택)', descImg: '설명 그림 넣기', qImg: '그림 넣기', rmImg: '그림 빼기', anon: '로그인하지 않아도 응답할 수 있음', showRes: '응답한 사람에게 결과 보여 주기', allowEdit: '낸 뒤에 응답 고치기 허용(로그인한 사람만)',
+    q: n => `질문 ${n}`, opt: n => `보기 ${n}`, addOpt: '보기 더하기', rmOpt: '보기 빼기', req: '꼭 답하기', rmQ: '질문 빼기', addQ: '질문 더하기', addSec: '새 쪽 더하기', sec: '새 쪽(여기부터 다음 쪽)', secT: '쪽 제목', secD: '쪽 설명(선택)', rmSec: '쪽 빼기',
+    types: { mc: '하나 고르기', checkbox: '여러 개 고르기', dropdown: '목록에서 고르기', short: '짧은 글', long: '긴 글', file: '파일 내기' },
+    save: '저장', saving: '저장하는 중…', cancel: '그만두기', needTitle: '설문 제목을 쓰세요.', needQ: '질문을 하나 이상 넣으세요.', fail: '저장하지 못했습니다: ',
+    metaAnon: '로그인 안 해도 됨', metaLogin: '로그인해야 응답', metaShow: '결과 보여 줌', metaEdit: '응답 고치기 허용', link: '나눌 주소', copy: '주소 복사', copied: '주소를 복사했습니다.', closeIt: '마감하기', reopen: '다시 열기', csv: 'CSV 내려받기',
+    sum: '요약', each: '한 명씩', noResp: '아직 응답이 없습니다.', noAns: '답 없음', anonName: '익명', edited: '고침', delR: n => `${n}의 응답을 지울까요? 되돌릴 수 없습니다.`, delRBtn: '이 응답 지우기', more: n => `${n}개 더`, csvWho: '응답자', csvWhen: '낸 시각', csvFile: '응답', loadFail: '불러오지 못했습니다. 새로고침하세요.', gone: '없는 설문입니다.' },
+  zh: { title: '我的问卷', back: '返回课堂', make: '新建问卷', none: '还没有创建问卷。', open: '正在收集', closed: '已关闭', resp: n => `${n} 份回答`, edit: '修改', del: '删除', delQ: t => `要删除问卷“${t}”吗？所有回答也会被删除。`, untitled: '（无标题）',
+    fTitle: '问卷标题', fDesc: '说明（可选）', descImg: '添加说明图片', qImg: '添加图片', rmImg: '移除图片', anon: '不登录也可以回答', showRes: '向回答者显示结果', allowEdit: '允许提交后修改（仅限已登录者）',
+    q: n => `问题 ${n}`, opt: n => `选项 ${n}`, addOpt: '添加选项', rmOpt: '删除选项', req: '必答', rmQ: '删除问题', addQ: '添加问题', addSec: '添加新页', sec: '新页（从这里开始下一页）', secT: '页标题', secD: '页说明（可选）', rmSec: '删除此页',
+    types: { mc: '单选', checkbox: '多选', dropdown: '下拉选择', short: '简答', long: '长答', file: '上传文件' },
+    save: '保存', saving: '保存中…', cancel: '取消', needTitle: '请输入问卷标题。', needQ: '请至少添加一个问题。', fail: '保存失败：',
+    metaAnon: '无需登录', metaLogin: '需登录才能回答', metaShow: '显示结果', metaEdit: '允许修改回答', link: '分享链接', copy: '复制链接', copied: '已复制链接。', closeIt: '关闭问卷', reopen: '重新开放', csv: '下载 CSV',
+    sum: '汇总', each: '逐个查看', noResp: '还没有回答。', noAns: '未回答', anonName: '匿名', edited: '已修改', delR: n => `要删除 ${n} 的回答吗？无法恢复。`, delRBtn: '删除这份回答', more: n => `还有 ${n} 条`, csvWho: '回答者', csvWhen: '提交时间', csvFile: '回答', loadFail: '加载失败。请刷新页面。', gone: '问卷不存在。' },
+  ru: { title: 'Мои анкеты', back: 'К урокам', make: 'Новая анкета', none: 'Вы ещё не создали анкету.', open: 'Принимает ответы', closed: 'Закрыта', resp: n => `ответов: ${n}`, edit: 'Изменить', del: 'Удалить', delQ: t => `Удалить анкету «${t}»? Все ответы тоже удалятся.`, untitled: '(без названия)',
+    fTitle: 'Название анкеты', fDesc: 'Описание (необязательно)', descImg: 'Добавить картинку к описанию', qImg: 'Добавить картинку', rmImg: 'Убрать картинку', anon: 'Можно отвечать без входа', showRes: 'Показывать результаты ответившим', allowEdit: 'Разрешить менять ответ после отправки (только вошедшим)',
+    q: n => `Вопрос ${n}`, opt: n => `Вариант ${n}`, addOpt: 'Добавить вариант', rmOpt: 'Убрать вариант', req: 'Обязательный', rmQ: 'Убрать вопрос', addQ: 'Добавить вопрос', addSec: 'Новая страница', sec: 'Новая страница (дальше — следующая)', secT: 'Заголовок страницы', secD: 'Описание страницы (необязательно)', rmSec: 'Убрать страницу',
+    types: { mc: 'Один вариант', checkbox: 'Несколько вариантов', dropdown: 'Список', short: 'Короткий ответ', long: 'Длинный ответ', file: 'Файл' },
+    save: 'Сохранить', saving: 'Сохраняем…', cancel: 'Отмена', needTitle: 'Напишите название анкеты.', needQ: 'Добавьте хотя бы один вопрос.', fail: 'Не удалось сохранить: ',
+    metaAnon: 'без входа', metaLogin: 'нужен вход', metaShow: 'результаты видны', metaEdit: 'ответ можно менять', link: 'Ссылка для ответов', copy: 'Скопировать ссылку', copied: 'Ссылка скопирована.', closeIt: 'Закрыть', reopen: 'Открыть снова', csv: 'Скачать CSV',
+    sum: 'Итоги', each: 'По одному', noResp: 'Ответов пока нет.', noAns: 'нет ответа', anonName: 'Аноним', edited: 'изменён', delR: n => `Удалить ответ: ${n}? Вернуть нельзя.`, delRBtn: 'Удалить этот ответ', more: n => `ещё ${n}`, csvWho: 'Кто ответил', csvWhen: 'Когда', csvFile: 'ответы', loadFail: 'Не удалось загрузить. Обновите страницу.', gone: 'Такой анкеты нет.' },
+  en: { title: 'My forms', back: 'Back to lessons', make: 'New form', none: "You haven't made a form yet.", open: 'Taking responses', closed: 'Closed', resp: n => `${n} response${n === 1 ? '' : 's'}`, edit: 'Edit', del: 'Delete', delQ: t => `Delete "${t}"? All its responses will be deleted too.`, untitled: '(untitled)',
+    fTitle: 'Form title', fDesc: 'Description (optional)', descImg: 'Add a picture to the description', qImg: 'Add a picture', rmImg: 'Remove picture', anon: 'Anyone can answer without logging in', showRes: 'Show results to people who answer', allowEdit: 'Let people edit after submitting (logged-in only)',
+    q: n => `Question ${n}`, opt: n => `Option ${n}`, addOpt: 'Add option', rmOpt: 'Remove option', req: 'Required', rmQ: 'Remove question', addQ: 'Add question', addSec: 'Add page', sec: 'New page (next page starts here)', secT: 'Page title', secD: 'Page description (optional)', rmSec: 'Remove page',
+    types: { mc: 'Choose one', checkbox: 'Choose several', dropdown: 'Drop-down', short: 'Short answer', long: 'Long answer', file: 'File upload' },
+    save: 'Save', saving: 'Saving…', cancel: 'Cancel', needTitle: 'Write a title for the form.', needQ: 'Add at least one question.', fail: 'Could not save: ',
+    metaAnon: 'no login needed', metaLogin: 'login needed', metaShow: 'results shown', metaEdit: 'responses can be edited', link: 'Link to share', copy: 'Copy link', copied: 'Link copied.', closeIt: 'Close form', reopen: 'Reopen', csv: 'Download CSV',
+    sum: 'Summary', each: 'One by one', noResp: 'No responses yet.', noAns: 'no answer', anonName: 'Anonymous', edited: 'edited', delR: n => `Delete the response from ${n}? This can't be undone.`, delRBtn: 'Delete this response', more: n => `${n} more`, csvWho: 'Respondent', csvWhen: 'Submitted', csvFile: 'responses', loadFail: 'Could not load. Please refresh.', gone: 'This form does not exist.' },
+};
+const lang = getLang(T), t = T[lang];
+const $ = s => document.querySelector(s);
+document.documentElement.lang = lang;
+document.title = `${t.title} · kaká`;
+document.head.insertAdjacentHTML('beforeend', `<style>${CSS}</style>`);
+
+await authReady();
+const [{ db }, fs] = await Promise.all([import('/firebase-config.js'), import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js')]);
+const { collection, query, where, getDocs, getDoc, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, increment } = fs;
+const uid = () => Math.random().toString(36).slice(2, 10);
+const ib = (act, ic, tip, extra = '') => `<button type="button" class="k-ibtn" data-act="${act}" ${extra} data-tip="${esc(tip)}" aria-label="${esc(tip)}">${icon(ic)}</button>`;
+const myResps = id => getDocs(query(collection(db, 'student_form_responses'), where('formId', '==', id), where('ownerId', '==', session.id)));
+const day = ts => ms(ts) ? new Date(ms(ts)).toLocaleDateString(lang === 'ko' ? 'ko-KR' : lang) : '';
+const when = ts => ms(ts) ? new Date(ms(ts)).toLocaleString(lang === 'ko' ? 'ko-KR' : lang, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+const who = r => r.respondentName || t.anonName;
+const page = (body, back = '/k/', backText = t.back) => {
+  document.body.innerHTML = `<header class="k-header"><a class="k-logo" href="/k/" aria-label="kaká">${LOGO_SVG}</a>
+    <a class="back" href="${back}">← ${esc(backText)}</a>
+    <div class="k-header__end"><span class="k-avatar" style="width:auto;min-width:32px;padding:0 10px;border-radius:999px">${esc(stuNo(session))}</span></div></header><main class="page">${body}</main>`;
+};
+
+// ── 목록 ──
+async function showList() {
+  let forms;
+  try {
+    const snap = await getDocs(query(collection(db, 'student_forms'), where('ownerId', '==', session.id)));
+    // 설문 문서는 누구나 만들 수 있다 — 우리 코드가 만들지 않는 모양의 ID 는 뺀다(옛 화면과 같음)
+    forms = snap.docs.filter(d => SAFE_ID.test(d.id)).map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ms(b.createdAt) - ms(a.createdAt));
+    const counts = await Promise.all(forms.map(f => myResps(f.id).then(s => s.size).catch(() => f.responseCount || 0)));
+    forms.forEach((f, i) => { f.n = counts[i]; });
+  } catch { return page(`<h1 class="t-title">${esc(t.title)}</h1><p class="none">${esc(t.loadFail)}</p>`); }
+  page(`<h1 class="t-title">${esc(t.title)}</h1>
+    ${forms.length ? `<ul class="list">${forms.map(f => `<li data-id="${f.id}"><a href="#res=${f.id}"><b>${esc(f.title || t.untitled)}${f.status === 'closed' ? `<span class="k-chip">${esc(t.closed)}</span>` : ''}</b><small>${esc(t.resp(f.n))} · ${esc(day(f.createdAt))}</small></a>
+      <span class="acts">${ib('edit', 'pencil', t.edit)}${ib('del', 'trash', t.del)}</span></li>`).join('')}</ul>` : `<p class="none">${esc(t.none)}</p>`}
+    <a class="k-btn k-btn--primary" href="#new">${icon('plus', 16)} ${esc(t.make)}</a>`);
+  document.querySelector('.list')?.addEventListener('click', async e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const f = forms.find(x => x.id === b.closest('li').dataset.id);
+    if (b.dataset.act === 'edit') location.hash = 'edit=' + f.id;
+    else if (await delForm(f)) showList();
+  });
+}
+async function delForm(f) {
+  if (!confirm(t.delQ(f.title || t.untitled))) return false;
+  try {
+    const r = await myResps(f.id);
+    await Promise.all(r.docs.map(d => deleteDoc(d.ref)));
+    await deleteDoc(doc(db, 'student_forms', f.id));
+    return true;
+  } catch (e) { alert(e.message); return false; }
+}
+
+// ── 만들기·고치기 ──
+let draft = null;
+const shrink = (file, max, q) => new Promise((res, rej) => {
+  const img = new Image(), u = URL.createObjectURL(file);
+  img.onload = () => { const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg', q)); };
+  img.onerror = () => { URL.revokeObjectURL(u); rej(new Error('img')); };
+  img.src = u;
+});
+const okImg = u => /^data:image\/(jpeg|png|gif|webp);base64,|^https:\/\//.test(u || '') ? u : '';
+async function showEdit(id) {
+  draft = { id: id || null, title: '', description: '', descImage: '', allowAnon: true, showResultToRespondent: false, allowEdit: false, questions: [{ id: uid(), type: 'mc', text: '', options: ['', ''], required: false, imageUrl: '' }] };
+  if (id) {
+    const s = await getDoc(doc(db, 'student_forms', id)).catch(() => null);
+    if (!s?.exists() || s.data().ownerId !== session.id) return page(`<p class="none">${esc(t.gone)}</p>`, '#', t.title);
+    const d = s.data();
+    Object.assign(draft, { title: d.title || '', description: d.description || '', descImage: okImg(d.descImage), allowAnon: !!d.allowAnon, showResultToRespondent: !!d.showResultToRespondent, allowEdit: !!d.allowEdit,
+      questions: JSON.parse(JSON.stringify(d.questions || [])).map(q => ({ ...q, id: SAFE_ID.test(String(q.id)) ? q.id : uid(), imageUrl: okImg(q.imageUrl) })) });
+  }
+  paintEdit();
+}
+function paintEdit() {
+  const d = draft; let n = 0;
+  const check = (k, label) => `<label><input type="checkbox" data-k="${k}" ${d[k] ? 'checked' : ''}> ${esc(label)}</label>`;
+  const qe = (q, i) => {
+    if (q.type === 'section') return `<div class="qe qe--sec" data-i="${i}"><div class="qe__top"><span class="k-label">${esc(t.sec)}</span>${ib('rmq', 'trash', t.rmSec)}</div>
+      <input class="k-input" data-f="text" value="${esc(q.text || '')}" placeholder="${esc(t.secT)}" aria-label="${esc(t.secT)}"><textarea class="k-textarea" data-f="desc" placeholder="${esc(t.secD)}" aria-label="${esc(t.secD)}">${esc(q.desc || '')}</textarea></div>`;
+    n++;
+    const multi = ['mc', 'checkbox', 'dropdown'].includes(q.type);
+    return `<div class="qe" data-i="${i}"><div class="qe__top"><input class="k-input" data-f="text" value="${esc(q.text || '')}" placeholder="${esc(t.q(n))}" aria-label="${esc(t.q(n))}">
+      <select class="k-input" data-f="type" aria-label="${esc(t.q(n))}">${Object.entries(t.types).map(([v, l]) => `<option value="${v}" ${q.type === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+      ${q.imageUrl ? '' : ib('qimg', 'image', t.qImg)}${ib('rmq', 'trash', t.rmQ)}</div>
+      ${q.imageUrl ? `<div class="img"><img src="${esc(q.imageUrl)}" alt="">${ib('rmqimg', 'x', t.rmImg)}</div>` : ''}
+      ${multi ? (q.options || []).map((o, k) => `<div class="qe__opt" data-k="${k}"><span>${k + 1}</span><input class="k-input" data-f="opt" value="${esc(o)}" placeholder="${esc(t.opt(k + 1))}" aria-label="${esc(t.opt(k + 1))}">${q.options.length > 1 ? ib('rmopt', 'x', t.rmOpt) : ''}</div>`).join('') + `<button type="button" class="k-btn k-btn--ghost k-btn--sm qe__addopt" data-act="addopt">${icon('plus', 14)} ${esc(t.addOpt)}</button>` : ''}
+      <label class="qe__req"><input type="checkbox" data-f="required" ${q.required ? 'checked' : ''}> ${esc(t.req)}</label></div>`;
+  };
+  page(`<h1 class="t-title">${esc(d.id ? t.edit : t.make)}</h1>
+    <div class="ed"><label class="k-field"><span class="k-label">${esc(t.fTitle)}</span><input class="k-input" id="f-title" value="${esc(d.title)}"></label>
+      <label class="k-field"><span class="k-label">${esc(t.fDesc)}</span><textarea class="k-textarea" id="f-desc">${esc(d.description)}</textarea></label>
+      <div class="img">${d.descImage ? `<img src="${esc(d.descImage)}" alt="">${ib('rmdimg', 'x', t.rmImg)}` : `<button type="button" class="k-btn k-btn--ghost k-btn--sm" data-act="dimg">${icon('image', 16)} ${esc(t.descImg)}</button>`}</div>
+      <div class="opts-row">${check('allowAnon', t.anon)}${check('showResultToRespondent', t.showRes)}${check('allowEdit', t.allowEdit)}</div></div>
+    <div class="qs" id="qs">${d.questions.map(qe).join('')}</div>
+    <div class="add"><button type="button" class="k-btn" data-act="addq">${icon('plus', 16)} ${esc(t.addQ)}</button><button type="button" class="k-btn k-btn--ghost" data-act="addsec">${esc(t.addSec)}</button></div>
+    <div class="save"><button class="k-btn k-btn--primary" id="save">${esc(t.save)}</button><a class="k-btn k-btn--ghost" href="${d.id ? '#res=' + d.id : '#'}">${esc(t.cancel)}</a><span class="msg" id="msg" aria-live="polite"></span></div>
+    <input type="file" accept="image/*" id="pick" hidden>`, d.id ? '#res=' + d.id : '#', t.title);
+  const main = $('main');
+  main.addEventListener('input', e => {
+    const el = e.target;
+    if (el.id === 'f-title') d.title = el.value; else if (el.id === 'f-desc') d.description = el.value;
+    else if (el.dataset.k) d[el.dataset.k] = el.checked;
+    const box = el.closest('.qe'); if (!box || !el.dataset.f) return;
+    const q = d.questions[+box.dataset.i];
+    if (el.dataset.f === 'opt') q.options[+el.closest('.qe__opt').dataset.k] = el.value;
+    else if (el.dataset.f === 'required') q.required = el.checked;
+    else if (el.dataset.f === 'type') { q.type = el.value; if (['mc', 'checkbox', 'dropdown'].includes(q.type) && !q.options?.length) q.options = ['', '']; paintEdit(); }
+    else q[el.dataset.f] = el.value;
+  });
+  let pickFor = null;
+  main.addEventListener('click', e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const box = b.closest('.qe'), q = box && d.questions[+box.dataset.i];
+    const a = b.dataset.act;
+    if (a === 'addq' || a === 'addsec') { d.questions.push(a === 'addq' ? { id: uid(), type: 'mc', text: '', options: ['', ''], required: false, imageUrl: '' } : { id: uid(), type: 'section', text: '', desc: '' }); paintEdit(); $('#qs').lastElementChild?.querySelector('input')?.focus(); return; }
+    if (a === 'rmq') d.questions.splice(+box.dataset.i, 1);
+    else if (a === 'addopt') q.options.push('');
+    else if (a === 'rmopt') q.options.splice(+b.closest('.qe__opt').dataset.k, 1);
+    else if (a === 'rmqimg') q.imageUrl = '';
+    else if (a === 'rmdimg') d.descImage = '';
+    else if (a === 'qimg' || a === 'dimg') { pickFor = q || 'desc'; $('#pick').click(); return; }
+    else return;
+    paintEdit();
+  });
+  $('#pick').addEventListener('change', async e => {
+    const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+    // 옛 화면과 같게: 질문 그림 긴 변 600(0.75), 설명 그림 800(0.78) — 설문 문서 하나에 들어가야 해서 작게
+    try { if (pickFor === 'desc') d.descImage = await shrink(f, 800, 0.78); else pickFor.imageUrl = await shrink(f, 600, 0.75); paintEdit(); } catch {}
+  });
+  $('#save').addEventListener('click', save);
+}
+// 제목·설명·질문·보기를 중·러·영으로(실패한 언어는 원문) — 응답 화면이 고른 언어로 보여 준다
+async function i18nOf(d) {
+  const flat = [d.title, d.description]; d.questions.forEach(q => { flat.push(q.text || ''); (q.options || []).forEach(o => flat.push(o || '')); });
+  const out = {};
+  await Promise.all([['zh', 'zh-cn'], ['ru', 'ru'], ['en', 'en']].map(async ([k, tl]) => {
+    let tr = flat;
+    try { const r = await fetch('/api/translate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texts: flat, targetLang: tl, sourceLang: 'ko' }) }); const j = await r.json(); if (r.ok && j.translations) tr = j.translations.map(x => x.text); } catch {}
+    let i = 0;
+    out[k] = { title: tr[i++] || d.title, description: tr[i++] || d.description, questions: d.questions.map(q => ({ id: q.id, text: tr[i++] || q.text || '', options: (q.options || []).map(o => tr[i++] || o) })) };
+  }));
+  return out;
+}
+async function save() {
+  const d = draft, m = $('#msg');
+  if (!d.title.trim()) { m.textContent = t.needTitle; $('#f-title').focus(); return; }
+  if (!d.questions.some(q => q.type !== 'section')) { m.textContent = t.needQ; return; }
+  const btn = $('#save'); btn.disabled = true; btn.textContent = t.saving; m.textContent = '';
+  const data = { title: d.title.trim(), description: d.description.trim(), descImage: d.descImage || '', allowAnon: d.allowAnon, showResultToRespondent: d.showResultToRespondent, allowEdit: d.allowEdit,
+    questions: d.questions, ownerId: session.id, ownerName: session.name || '', status: 'open', updatedAt: serverTimestamp() };
+  try {
+    data.i18n = await i18nOf(data);
+    if (d.id) await updateDoc(doc(db, 'student_forms', d.id), data);
+    else d.id = (await addDoc(collection(db, 'student_forms'), { ...data, createdAt: serverTimestamp(), responseCount: 0 })).id;
+    location.hash = 'res=' + d.id;
+  } catch (e) { btn.disabled = false; btn.textContent = t.save; m.textContent = t.fail + e.message; }
+}
+
+// ── 결과 ──
+let tab = 'sum';
+async function showRes(id) {
+  let f, resps;
+  try {
+    const s = await getDoc(doc(db, 'student_forms', id));
+    if (!s.exists() || s.data().ownerId !== session.id) return page(`<p class="none">${esc(t.gone)}</p>`, '#', t.title);
+    f = { id, ...s.data() };
+    resps = (await myResps(id)).docs.filter(x => SAFE_ID.test(x.id)).map(x => ({ id: x.id, ...x.data() })).sort((a, b) => ms(b.submittedAt) - ms(a.submittedAt));
+  } catch { return page(`<p class="none">${esc(t.loadFail)}</p>`, '#', t.title); }
+  const paint = () => {
+    const open = f.status !== 'closed', url = fillUrl(id);
+    const meta = [t.resp(resps.length), f.allowAnon ? t.metaAnon : t.metaLogin, f.showResultToRespondent && t.metaShow, f.allowEdit && t.metaEdit].filter(Boolean).join(' · ');
+    const L = { none: t.noAns, noAns: t.noAns, who: () => '', more: t.more };
+    page(`<div class="titlerow"><h1 class="t-title">${esc(f.title || t.untitled)}</h1><span class="k-chip ${open ? 'k-chip--done' : ''}">${esc(open ? t.open : t.closed)}</span>
+        <button type="button" class="k-btn k-btn--sm" data-act="status">${icon(open ? 'lock' : 'unlock', 16)} ${esc(open ? t.closeIt : t.reopen)}</button>
+        <span class="acts">${ib('edit', 'pencil', t.edit)}${ib('csv', 'download', t.csv, resps.length ? '' : 'disabled')}${ib('del', 'trash', t.del)}</span></div>
+      <p class="meta">${esc(meta)}</p>
+      <div class="share"><span class="k-label">${esc(t.link)}</span><a href="${esc(url)}" target="_blank" rel="noopener" id="link">${esc(url)}</a>${ib('copy', 'copy', t.copy)}</div>
+      <div class="k-tabs" role="tablist"><button class="k-tab" role="tab" data-tab="sum" aria-selected="${tab === 'sum'}">${esc(t.sum)}</button><button class="k-tab" role="tab" data-tab="each" aria-selected="${tab === 'each'}">${esc(t.each)}<span class="k-count">${resps.length}</span></button></div>
+      <div id="out">${!resps.length ? `<p class="none" style="margin-top:var(--space-4)">${esc(t.noResp)}</p>`
+        : tab === 'sum' ? summaryHtml(f, resps, L)
+        : `<ul class="resps">${resps.map(r => `<li data-r="${r.id}"><details><summary><b>${esc(who(r))}</b><small>${esc(when(r.submittedAt))}${r.editedAt ? ' · ' + esc(t.edited) : ''}</small>${ib('delr', 'trash', t.delRBtn)}</summary><div class="body">${answersHtml(f, r, L)}</div></details></li>`).join('')}</ul>`}</div>`, '#', t.title);
+    $('main').addEventListener('click', async e => {
+      const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; return paint(); }
+      const b = e.target.closest('[data-act]'); if (!b) return;
+      const a = b.dataset.act;
+      if (a === 'edit') location.hash = 'edit=' + id;
+      else if (a === 'copy') { await navigator.clipboard?.writeText(url).catch(() => {}); b.dataset.tip = t.copied; }
+      else if (a === 'csv') downloadCsv(f, resps, { who: t.csvWho, when: t.csvWhen, file: t.csvFile, name: who });
+      else if (a === 'del') { if (await delForm(f)) location.hash = ''; }
+      else if (a === 'status') {
+        const next = open ? 'closed' : 'open';
+        try { await updateDoc(doc(db, 'student_forms', id), { status: next }); f.status = next; paint(); } catch (er) { alert(er.message); }
+      } else if (a === 'delr') {
+        e.preventDefault();
+        const r = resps.find(x => x.id === b.closest('li').dataset.r);
+        if (!confirm(t.delR(who(r)))) return;
+        try {
+          await deleteDoc(doc(db, 'student_form_responses', r.id));
+          updateDoc(doc(db, 'student_forms', id), { responseCount: increment(-1) }).catch(() => {});
+          resps = resps.filter(x => x !== r); paint();
+        } catch (er) { alert(er.message); }
+      }
+    });
+  };
+  paint();
+}
+
+function route() {
+  const h = location.hash.slice(1);
+  scrollTo(0, 0);
+  if (h === 'new') return showEdit();
+  const m = h.match(/^(edit|res)=([A-Za-z0-9_-]{1,128})$/);
+  if (m) return m[1] === 'edit' ? showEdit(m[2]) : showRes(m[2]);
+  showList();
+}
+addEventListener('hashchange', route);
+route();
+</script>
+</body>
+</html>

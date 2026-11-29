@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>설문 · kaká</title>
+<link rel="icon" href="/kaka/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/kaka/kaka.css?v=1128">
+<style>
+  .k-header { position: sticky; top: 0; z-index: 10; }
+  .back { font: 500 15px/20px var(--font-sans); color: var(--ink-2); text-decoration: none; white-space: nowrap; }
+  .back:hover { color: var(--ink); }
+  .langs { position: relative; }
+  .langs .k-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 140px; }
+  .page { max-width: 640px; padding: var(--space-6) var(--space-5) var(--space-7); box-sizing: border-box; }
+  .page h1 { margin: 4px 0 var(--space-3); }
+  .desc { margin: 0 0 var(--space-3); font: 400 16px/26px var(--font-sans); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .desc-img, .q-img { display: block; max-width: 100%; max-height: 420px; border-radius: var(--radius-md); margin: 0 0 var(--space-4); }
+  .meta { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 var(--space-5); }
+  .k-progress { margin: 0 0 var(--space-5); }
+  .sec h2 { font: 600 19px/28px var(--font-sans); margin: 0 0 4px; }
+  .sec p { margin: 0 0 var(--space-4); color: var(--ink-2); font: 400 15px/24px var(--font-sans); white-space: pre-wrap; }
+  .q { margin: 0 0 var(--space-6); }
+  .q__label { display: block; font: 600 16px/24px var(--font-sans); margin: 0 0 var(--space-3); overflow-wrap: anywhere; }
+  .q__req { color: var(--danger); margin-left: 4px; }
+  .opts { display: grid; gap: var(--space-2); max-width: 560px; }
+  .q select.k-input, .q input.k-input { max-width: 560px; }
+  .q textarea { max-width: 640px; }
+  .err { margin: 6px 0 0; color: var(--danger); font: 400 14px/20px var(--font-sans); }
+  .drop { max-width: 560px; padding: var(--space-4); border: 1px dashed var(--line-strong); border-radius: var(--radius-md); display: grid; gap: var(--space-2); justify-items: start; color: var(--ink-2); font: 400 14px/20px var(--font-sans); box-sizing: border-box; }
+  .drop.is-on { border-color: var(--accent); background: var(--accent-soft); }
+  .drop__files { display: flex; flex-wrap: wrap; gap: 6px; }
+  .drop__files .k-chip button { border: 0; background: none; padding: 0; color: inherit; cursor: pointer; display: inline-grid; }
+  .acts { display: flex; gap: var(--space-2); margin-top: var(--space-5); }
+  .state h1 { margin: 0 0 var(--space-2); }
+  .state p { margin: 0 0 var(--space-4); color: var(--ink-2); font: 400 16px/24px var(--font-sans); }
+  .review { list-style: none; margin: var(--space-4) 0 0; padding: 0; max-width: 640px; }
+  .review li { padding: var(--space-2) 0; border-bottom: 1px solid var(--line); font: 400 15px/22px var(--font-sans); }
+  .review b { display: block; font-weight: 600; }
+  .ok { color: var(--accent-ink); } .no { color: var(--danger); }
+  @media (max-width: 600px) { .page { padding: var(--space-5) var(--space-4) var(--space-7); } .k-header { gap: var(--space-3); padding: 0 var(--space-4); } }
+</style>
+</head>
+<body>
+<div class="sk-head" aria-hidden="true"><span class="sk" style="width:92px;height:22px"></span></div>
+<main class="page" aria-busy="true"><span class="sk" style="display:block;width:220px;height:28px;margin:10px 0 18px"></span><span class="sk" style="display:block;width:70%;height:16px"></span></main>
+<script type="module">
+// 설문 응답(옛 formfill.html). 데이터 그대로: student_forms/{id} 를 읽고 student_form_responses 에 한 건.
+// 비로그인 허용(allowAnon) 설문은 로그인 없이 — 그래서 stu.js(로그인 필수)를 쓰지 않는다. 규칙은 respondentId 를
+// 로그인 계정과 대조한다(익명은 'anonymous'). 수정 허용(allowEdit) 설문은 로그인한 본인 응답을 불러와 고친다.
+import { LOGO_SVG } from '/kaka/logo.js?v=1128';
+import { icon } from '/kaka/icons.js?v=1135';
+import { esc } from '/kaka/forms-core.js?v=1135';
+import { loadSession, clearSession, verifyStudentAuth, authReady } from '/session.js';
+import { db, auth } from '/firebase-config.js';
+import { doc, getDoc, addDoc, updateDoc, collection, query, where, getDocs, serverTimestamp, increment } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
+const T = {
+  ko: { back: '수업으로', lang: '언어', notFound: '설문을 찾을 수 없습니다', badLink: '주소가 올바르지 않습니다.', deleted: '지워졌거나 잘못된 주소입니다.', loadErr: '불러오지 못했습니다', closedT: '마감된 설문입니다', closedM: '이 설문은 응답을 받지 않습니다.', draftT: '아직 준비 중입니다', draftM: '아직 공개하지 않은 설문입니다.', dlPrefix: '마감: ', quiz: '퀴즈', deadline: d => `${d}까지`, once: '한 번만 낼 수 있음', editing: '낸 응답을 고치는 중', prev: '이전', next: '다음', submit: '내기', editSubmit: '고친 것 내기', submitting: '내는 중…', required: '꼭 답해야 하는 질문입니다.', select: '고르세요', answerPh: '답을 쓰세요', drop: '파일을 끌어다 놓거나 붙여넣기(Ctrl+V) — 화면 캡처는 Win + Shift + S', pick: '파일 고르기', removeFile: '빼기', step: (a, b) => `${a} / ${b}쪽`, upFail: '파일을 올리지 못했습니다: ', subFail: '내지 못했습니다: ', doneT: '냈습니다', doneM: '응답해 주셔서 고맙습니다.', editDoneT: '고쳤습니다', editDoneM: '응답을 고쳤습니다.', quizDoneT: '퀴즈를 마쳤습니다', score: (s, t) => `${t}문제 중 ${s}개 맞힘 (${Math.round(s / t * 100)}%)`, right: '맞음', wrong: a => `틀림 — 정답 ${a}`, mine: a => `내 답 ${a}`, editAgain: '응답 고치기', alreadyT: '이미 냈습니다', alreadyM: '이 설문은 한 사람이 한 번만 낼 수 있습니다.', editLoad: '낸 응답을 불러오지 못했습니다: ' },
+  zh: { back: '返回课堂', lang: '语言', notFound: '找不到问卷', badLink: '链接无效。', deleted: '已删除或链接有误。', loadErr: '无法加载', closedT: '问卷已关闭', closedM: '这个问卷不再接受回答。', draftT: '准备中', draftM: '问卷尚未公开。', dlPrefix: '截止：', quiz: '测验', deadline: d => `截止 ${d}`, once: '只能提交一次', editing: '正在修改已提交的回答', prev: '上一页', next: '下一页', submit: '提交', editSubmit: '提交修改', submitting: '提交中…', required: '这是必答题。', select: '请选择', answerPh: '请输入答案', drop: '拖放文件或粘贴（Ctrl+V）— 截图：Win + Shift + S', pick: '选择文件', removeFile: '移除', step: (a, b) => `第 ${a} / ${b} 页`, upFail: '文件上传失败：', subFail: '提交失败：', doneT: '已提交', doneM: '感谢你的回答。', editDoneT: '已修改', editDoneM: '回答已修改。', quizDoneT: '测验完成', score: (s, t) => `${t} 题中答对 ${s} 题（${Math.round(s / t * 100)}%）`, right: '正确', wrong: a => `错误 — 正确答案 ${a}`, mine: a => `我的答案 ${a}`, editAgain: '修改回答', alreadyT: '已经提交过了', alreadyM: '这个问卷每人只能提交一次。', editLoad: '无法加载已提交的回答：' },
+  ru: { back: 'К урокам', lang: 'Язык', notFound: 'Опрос не найден', badLink: 'Неверная ссылка.', deleted: 'Опрос удалён или ссылка неверна.', loadErr: 'Не удалось загрузить', closedT: 'Опрос закрыт', closedM: 'Ответы больше не принимаются.', draftT: 'Опрос готовится', draftM: 'Опрос ещё не открыт.', dlPrefix: 'Срок: ', quiz: 'Тест', deadline: d => `до ${d}`, once: 'Можно ответить один раз', editing: 'Вы меняете свой ответ', prev: 'Назад', next: 'Далее', submit: 'Отправить', editSubmit: 'Отправить изменения', submitting: 'Отправляем…', required: 'На этот вопрос нужно ответить.', select: 'Выберите', answerPh: 'Напишите ответ', drop: 'Перетащите файл или вставьте (Ctrl+V) — снимок экрана: Win + Shift + S', pick: 'Выбрать файл', removeFile: 'Убрать', step: (a, b) => `стр. ${a} из ${b}`, upFail: 'Не удалось загрузить файл: ', subFail: 'Не удалось отправить: ', doneT: 'Отправлено', doneM: 'Спасибо за ответы.', editDoneT: 'Изменено', editDoneM: 'Ваш ответ изменён.', quizDoneT: 'Тест завершён', score: (s, t) => `${s} из ${t} верно (${Math.round(s / t * 100)}%)`, right: 'Верно', wrong: a => `Неверно — ответ ${a}`, mine: a => `Мой ответ ${a}`, editAgain: 'Изменить ответ', alreadyT: 'Вы уже ответили', alreadyM: 'На этот опрос можно ответить только один раз.', editLoad: 'Не удалось загрузить ваш ответ: ' },
+  en: { back: 'Back to lessons', lang: 'Language', notFound: 'Form not found', badLink: 'This link is not valid.', deleted: 'It was deleted, or the link is wrong.', loadErr: 'Could not load', closedT: 'This form is closed', closedM: 'It is no longer taking responses.', draftT: 'Not open yet', draftM: 'This form has not been opened yet.', dlPrefix: 'Deadline: ', quiz: 'Quiz', deadline: d => `until ${d}`, once: 'One response only', editing: 'Editing your response', prev: 'Back', next: 'Next', submit: 'Submit', editSubmit: 'Submit changes', submitting: 'Submitting…', required: 'This question needs an answer.', select: 'Choose', answerPh: 'Type your answer', drop: 'Drag a file here or paste (Ctrl+V) — screenshot: Win + Shift + S', pick: 'Choose file', removeFile: 'Remove', step: (a, b) => `Page ${a} of ${b}`, upFail: 'Could not upload the file: ', subFail: 'Could not submit: ', doneT: 'Submitted', doneM: 'Thank you for your response.', editDoneT: 'Updated', editDoneM: 'Your response was updated.', quizDoneT: 'Quiz finished', score: (s, t) => `${s} of ${t} correct (${Math.round(s / t * 100)}%)`, right: 'Correct', wrong: a => `Wrong — answer ${a}`, mine: a => `Your answer ${a}`, editAgain: 'Edit response', alreadyT: 'Already submitted', alreadyM: 'This form takes one response per person.', editLoad: 'Could not load your response: ' },
+};
+const LANGS = [['ko', '한국어'], ['zh', '中文'], ['ru', 'Русский'], ['en', 'English']];
+let lang = (() => { try { const l = localStorage.getItem('ohinfo_lang'); return T[l] ? l : 'ko'; } catch { return 'ko'; } })();
+const t = () => T[lang];
+const $ = s => document.querySelector(s);
+
+// 파일 첨부: 옛 화면과 같은 Apps Script → 선생님 드라이브 '과제 제출' 폴더
+const FILE_UPLOAD_URL = 'https://script.google.com/macros/s/AKfycbzepbMXVCYAwoBcmFbmWQWRes1bSGfvhVHKGFNX6VHanVy-1mirxLkyHlROp0-agBX2/exec';
+const FILE_UPLOAD_SECRET = 'ohweb-upload-2026';
+const b64 = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(f); });
+async function upload(file, folder, filename) {
+  const res = await fetch(FILE_UPLOAD_URL, { method: 'POST', body: JSON.stringify({ secret: FILE_UPLOAD_SECRET, folder, filename, mimeType: file.type || 'application/octet-stream', base64: await b64(file) }) });
+  const d = await res.json().catch(() => null);
+  if (!d || d.error || !d.url) throw new Error(d?.error || 'HTTP ' + res.status);
+  return { name: file.name, url: d.url };
+}
+const safe = s => String(s || '').replace(/[\\/:*?"<>|]/g, '_').trim();
+
+const formId = new URLSearchParams(location.search).get('id');
+let FORM = null, SESSION = loadSession(), EDIT = null, sections = [], cur = 0, answers = {}, activeDrop = null, state = 'loading', stateArgs = [];
+const asMe = () => !!SESSION && (auth.currentUser?.email || '').toLowerCase() === `${SESSION.id}@ohinfo.local`.toLowerCase();
+
+// 번역(저장은 늘 원문): 만든 사람이 저장할 때 i18n 에 중·러·영
+const tf = () => FORM?.i18n?.[lang] || null;
+const tq = q => tf()?.questions?.find(x => x.id === q.id) || null;
+const qT = q => tq(q)?.text || q.text || q.title || '';
+const oT = (q, i, o) => tq(q)?.options?.[i] || o;
+const fTitle = () => tf()?.title || FORM?.title || '';
+const fDesc = () => tf()?.description || FORM?.description || '';
+
+let menuOpen = false;
+function header() {
+  return `<header class="k-header"><a class="k-logo" href="${SESSION ? '/k/' : '/'}" aria-label="kaká">${LOGO_SVG}</a>
+    ${SESSION ? `<a class="back" href="/k/">← ${esc(t().back)}</a>` : ''}
+    <div class="k-header__end"><div class="langs"><button class="k-btn k-btn--ghost k-btn--sm" id="lang-btn" aria-haspopup="menu" aria-expanded="${menuOpen}">${esc(LANGS.find(l => l[0] === lang)[1])}</button>
+      ${menuOpen ? `<div class="k-menu" role="menu">${LANGS.map(([k, n]) => `<button role="menuitemradio" aria-checked="${k === lang}" data-lang="${k}"><span>${n}</span></button>`).join('')}</div>` : ''}</div></div></header>`;
+}
+document.addEventListener('click', e => {
+  const l = e.target.closest('[data-lang]');
+  if (l) { lang = l.dataset.lang; try { localStorage.setItem('ohinfo_lang', lang); } catch {} menuOpen = false; return paint(); }
+  if (e.target.closest('#lang-btn')) { menuOpen = !menuOpen; return paint(); }
+  if (menuOpen && !e.target.closest('.k-menu')) { menuOpen = false; paint(); }
+});
+
+function paint() {
+  document.documentElement.lang = lang;
+  document.title = `${FORM ? fTitle() : '설문'} · kaká`;
+  const body = state === 'fill' ? fillHtml() : state === 'done' ? doneHtml(...stateArgs) : state === 'loading' ? '' : msgHtml(...stateArgs);
+  document.body.innerHTML = header() + `<main class="page">${body}</main>`;
+  if (state === 'fill') bindFill();
+}
+const msg = (title, text) => { state = 'msg'; stateArgs = [title, text]; paint(); };
+const msgHtml = (title, text) => `<div class="state"><h1 class="t-title">${esc(typeof title === 'function' ? title() : t()[title] || title)}</h1><p>${esc(typeof text === 'function' ? text() : t()[text] ?? text)}</p></div>`;
+
+// ── 불러오기 ──
+async function init() {
+  if (!formId) return msg('notFound', 'badLink');
+  let snap;
+  try { snap = await getDoc(doc(db, 'student_forms', formId)); } catch (e) { return msg('loadErr', e.message); }
+  if (!snap.exists()) return msg('notFound', 'deleted');
+  FORM = { id: snap.id, ...snap.data() };
+  if (FORM.status === 'closed') return msg('closedT', 'closedM');
+  if (FORM.status === 'draft') return msg('draftT', 'draftM');
+  if (FORM.deadline) { const dl = new Date(FORM.deadline); if (!isNaN(dl) && new Date() > dl) return msg('closedT', () => t().dlPrefix + dl.toLocaleString()); }
+  const needLogin = !FORM.allowAnon && FORM.requireLogin !== false;
+  if (needLogin && !SESSION) { try { sessionStorage.setItem('ohinfo_redirect', location.href); } catch {} location.replace('/index.html'); return; }
+  // 로그인이 필요한 설문만 세션 확인(비로그인 허용 설문에서 옛 세션이 남은 학생이 로그인 화면으로 튕기지 않게)
+  if (needLogin) verifyStudentAuth(SESSION);
+  if (SESSION) await authReady();
+  if ((FORM.allowEdit || FORM.limitOnce) && asMe()) {
+    let mine;
+    try { mine = await getDocs(query(collection(db, 'student_form_responses'), where('formId', '==', formId), where('respondentId', '==', SESSION.id))); }
+    catch (e) { if (FORM.allowEdit) return msg('loadErr', () => t().editLoad + e.message); }
+    if (mine && !mine.empty) {
+      if (FORM.allowEdit) { const last = mine.docs.slice().sort((a, b) => (b.data().submittedAt?.seconds || 0) - (a.data().submittedAt?.seconds || 0))[0]; EDIT = { id: last.id, ...last.data() }; prefill(EDIT.answers || []); }
+      else return msg('alreadyT', 'alreadyM');
+    }
+  }
+  sections = [];
+  let s = { title: '', desc: '', qs: [] };
+  for (const q of FORM.questions || []) {
+    if (q.type === 'section') { if (s.qs.length || sections.length || s.title) sections.push(s); s = { q, title: q.text || q.title || '', desc: q.desc || '', qs: [] }; }
+    else s.qs.push(q);
+  }
+  sections.push(s);
+  state = 'fill'; paint();
+}
+// 낸 답 채우기: 같은 자리의 질문·유형이 맞으면 그대로, 아니면 같은 질문을 찾는다(설문을 고친 뒤)
+function prefill(saved) {
+  const used = new Set(), same = (a, q) => a && a.type === q.type && a.question === (q.text || q.title || '');
+  allQ().forEach((q, i) => {
+    const k = same(saved[i], q) && !used.has(i) ? i : saved.findIndex((a, j) => !used.has(j) && same(a, q));
+    if (k < 0) return;
+    used.add(k);
+    const v = saved[k].answer;
+    if (v !== null && v !== undefined) answers[i] = Array.isArray(v) ? v.slice() : v;
+  });
+}
+const allQ = () => (FORM.questions || []).filter(q => q.type !== 'section');
+const gIndex = (si, qi) => sections.slice(0, si).reduce((n, s) => n + s.qs.length, 0) + qi;
+
+// ── 그리기 ──
+function fillHtml() {
+  const sec = sections[cur], last = cur === sections.length - 1;
+  const tags = [FORM.isQuiz && t().quiz, FORM.deadline && !isNaN(new Date(FORM.deadline)) && t().deadline(new Date(FORM.deadline).toLocaleDateString()), FORM.limitOnce && t().once, EDIT && t().editing].filter(Boolean);
+  const secT = sec.q ? (tq(sec.q)?.text || sec.title) : '';
+  return `<h1 class="t-title">${esc(fTitle())}</h1>
+    ${cur === 0 && fDesc() ? `<p class="desc">${esc(fDesc())}</p>` : ''}
+    ${cur === 0 && /^data:image\/|^https:\/\//.test(FORM.descImage || '') ? `<img class="desc-img" src="${esc(FORM.descImage)}" alt="">` : ''}
+    ${tags.length ? `<div class="meta">${tags.map(x => `<span class="k-chip">${esc(x)}</span>`).join('')}</div>` : ''}
+    ${sections.length > 1 ? `<div class="k-progress"><div class="k-progress__top"><span class="k-progress__val">${esc(t().step(cur + 1, sections.length))}</span></div><div class="k-progress__track"><div class="k-progress__fill" style="width:${Math.round((cur + 1) / sections.length * 100)}%"></div></div></div>` : ''}
+    ${secT ? `<div class="sec"><h2>${esc(secT)}</h2>${sec.desc ? `<p>${esc(sec.desc)}</p>` : ''}</div>` : ''}
+    <form id="fill" novalidate>${sec.qs.map((q, i) => qHtml(q, gIndex(cur, i))).join('')}
+    <div class="acts">${cur > 0 ? `<button type="button" class="k-btn" id="prev">${esc(t().prev)}</button>` : ''}
+      <button class="k-btn k-btn--primary" id="next">${esc(last ? (EDIT ? t().editSubmit : t().submit) : t().next)}</button></div></form>`;
+}
+function qHtml(q, gi) {
+  const a = answers[gi], name = `q${gi}`, lid = `ql${gi}`;
+  const opts = (q.options || []).map((o, i) => [o, i]).filter(([o]) => o !== '');
+  let field = '';
+  if (q.type === 'mc' || q.type === 'checkbox') {
+    const multi = q.type === 'checkbox', sel = multi ? (Array.isArray(a) ? a : []) : [a];
+    field = `<div class="opts" role="${multi ? 'group' : 'radiogroup'}" aria-labelledby="${lid}">${opts.map(([o, i], n) => `<label class="k-choice"><input type="${multi ? 'checkbox' : 'radio'}" name="${name}" value="${esc(o)}" ${sel.includes(o) ? 'checked' : ''}><span class="k-choice__key">${n + 1}</span><span>${esc(oT(q, i, o))}</span></label>`).join('')}</div>`;
+  } else if (q.type === 'dropdown') {
+    field = `<select class="k-input" name="${name}" aria-labelledby="${lid}"><option value="">${esc(t().select)}</option>${opts.map(([o, i]) => `<option value="${esc(o)}" ${a === o ? 'selected' : ''}>${esc(oT(q, i, o))}</option>`).join('')}</select>`;
+  } else if (q.type === 'file') {
+    const files = Array.isArray(a) ? a : [];
+    field = `<div class="drop" data-drop="${gi}" tabindex="0"><span>${esc(t().drop)}</span>
+      <button type="button" class="k-btn k-btn--sm" data-pick="${gi}">${icon('upload', 16)} ${esc(t().pick)}</button><input type="file" multiple hidden data-file="${gi}">
+      <div class="drop__files">${files.map((f, k) => `<span class="k-chip">${esc(f.name || 'file')}<button type="button" data-rm="${gi}:${k}" aria-label="${esc(t().removeFile)}">${icon('x', 14)}</button></span>`).join('')}</div></div>`;
+  } else if (q.type === 'long') {
+    field = `<textarea class="k-textarea" name="${name}" aria-labelledby="${lid}" placeholder="${esc(t().answerPh)}">${esc(a || '')}</textarea>`;
+  } else {
+    field = `<input class="k-input" name="${name}" aria-labelledby="${lid}" placeholder="${esc(t().answerPh)}" value="${esc(a || '')}" autocomplete="off">`;
+  }
+  const img = /^data:image\/|^https:\/\//.test(q.imageUrl || '') ? `<img class="q-img" src="${esc(q.imageUrl)}" alt="">` : '';
+  return `<div class="q" data-gi="${gi}"><span class="q__label" id="${lid}">${esc(qT(q))}${q.required ? `<span class="q__req" aria-hidden="true">*</span>` : ''}</span>${img}${q.description ? `<p class="desc">${esc(q.description)}</p>` : ''}${field}<p class="err" id="err${gi}" hidden></p></div>`;
+}
+
+// 답은 그때그때 answers 에 둔다(쪽을 넘겨도·언어를 바꿔도 남게)
+function read(gi) {
+  const q = allQ()[gi], box = document.querySelector(`.q[data-gi="${gi}"]`);
+  if (!box || q.type === 'file') return;
+  if (q.type === 'checkbox') answers[gi] = [...box.querySelectorAll('input:checked')].map(i => i.value);
+  else if (q.type === 'mc') answers[gi] = box.querySelector('input:checked')?.value;
+  else answers[gi] = box.querySelector('[name]').value;
+}
+function bindFill() {
+  const f = $('#fill');
+  f.addEventListener('input', e => { const q = e.target.closest('.q'); if (q) { read(+q.dataset.gi); $('#err' + q.dataset.gi).hidden = true; } });
+  f.addEventListener('change', e => {
+    const q = e.target.closest('.q'); if (!q) return;
+    if (e.target.dataset.file) { addFiles(+e.target.dataset.file, e.target.files); return; }
+    read(+q.dataset.gi); $('#err' + q.dataset.gi).hidden = true;
+  });
+  f.addEventListener('click', e => {
+    const p = e.target.closest('[data-pick]'); if (p) { activeDrop = +p.dataset.pick; f.querySelector(`[data-file="${p.dataset.pick}"]`).click(); return; }
+    const r = e.target.closest('[data-rm]'); if (r) { const [gi, k] = r.dataset.rm.split(':').map(Number); answers[gi].splice(k, 1); paint(); return; }
+    const d = e.target.closest('[data-drop]'); if (d) activeDrop = +d.dataset.drop;
+  });
+  f.querySelectorAll('[data-drop]').forEach(d => {
+    d.addEventListener('focus', () => { activeDrop = +d.dataset.drop; });
+    d.addEventListener('dragover', e => { e.preventDefault(); d.classList.add('is-on'); });
+    d.addEventListener('dragleave', () => d.classList.remove('is-on'));
+    d.addEventListener('drop', e => { e.preventDefault(); d.classList.remove('is-on'); addFiles(+d.dataset.drop, e.dataTransfer?.files); });
+  });
+  $('#prev')?.addEventListener('click', () => { cur--; paint(); scrollTo(0, 0); });
+  f.addEventListener('submit', e => { e.preventDefault(); if (!check()) return; if (cur < sections.length - 1) { cur++; paint(); scrollTo(0, 0); } else submit(); });
+}
+function addFiles(gi, list) {
+  const add = [...(list || [])].filter(Boolean);
+  if (!add.length) return;
+  (answers[gi] = Array.isArray(answers[gi]) ? answers[gi] : []).push(...add);
+  paint();
+}
+addEventListener('paste', e => {
+  if (activeDrop == null || state !== 'fill' || !document.querySelector(`[data-drop="${activeDrop}"]`)) return;
+  const files = [...(e.clipboardData?.items || [])].filter(i => i.kind === 'file').map(i => i.getAsFile()).filter(Boolean);
+  if (files.length) { e.preventDefault(); addFiles(activeDrop, files); }
+});
+function check() {
+  let good = true;
+  sections[cur].qs.forEach((q, i) => {
+    const gi = gIndex(cur, i), a = answers[gi];
+    const miss = q.required && (Array.isArray(a) ? !a.length : !a || !String(a).trim());
+    const el = $('#err' + gi); el.hidden = !miss; el.textContent = miss ? t().required : '';
+    if (miss && good) { good = false; document.querySelector(`.q[data-gi="${gi}"]`).scrollIntoView({ block: 'center' }); }
+  });
+  return good;
+}
+
+// ── 내기 ──
+async function submit() {
+  const btn = $('#next'), back = () => { btn.disabled = false; btn.textContent = EDIT ? t().editSubmit : t().submit; };
+  btn.disabled = true; btn.textContent = t().submitting;
+  const me = asMe();
+  // 세션은 있는데 로그인이 풀렸으면: 비로그인 허용 설문이면 익명으로, 아니면 다시 로그인(규칙이 respondentId 를 대조한다)
+  if (SESSION && !me && !FORM.allowAnon) { try { sessionStorage.setItem('ohinfo_redirect', location.href); } catch {} clearSession(); location.replace('/index.html'); return; }
+  const qs = allQ();
+  // 첨부 → 드라이브 '설문이름-학교-N학년/M반/날짜_학번_이름' (원래 제목 — 언어마다 폴더가 갈리지 않게)
+  if (qs.some((q, i) => q.type === 'file' && (answers[i] || []).some(f => f instanceof File))) {
+    const s = me ? SESSION : null, num = v => String(v || '').replace(/[^0-9]/g, '') || String(v || '').trim();
+    const g = num(s?.grade), c = num(s?.class), n = num(s?.number), p2 = v => /^\d+$/.test(v) ? v.padStart(2, '0') : v;
+    const who = safe([g && c && n ? `${g}${p2(c)}${p2(n)}` : n, s?.name].filter(Boolean).join('_')) || '익명';
+    const d = new Date(), pd = v => String(v).padStart(2, '0'), date = `${d.getFullYear()}${pd(d.getMonth() + 1)}${pd(d.getDate())}`;
+    const top = safe(`${FORM.title || '설문'}-${s?.schoolName || '익명'}${g ? '-' + g + '학년' : ''}`), folder = c ? `${top}/${safe(c + '반')}` : top;
+    const ext = nm => { const m = String(nm || '').match(/\.([A-Za-z0-9]{1,10})$/); return m ? '.' + m[1].toLowerCase() : ''; };
+    let seq = 0;
+    try {
+      for (let i = 0; i < qs.length; i++) {
+        if (qs[i].type !== 'file') continue;
+        const out = [];
+        for (const f of answers[i] || []) { if (!(f instanceof File)) { out.push(f); continue; } seq++; out.push(await upload(f, folder, `${date}_${who}${seq > 1 ? '_' + seq : ''}${ext(f.name)}`)); }
+        answers[i] = out;
+      }
+    } catch (e) { back(); alert(t().upFail + e.message); return; }
+  }
+  const list = qs.map((q, i) => ({ question: q.text || q.title || '', type: q.type, answer: answers[i] ?? null }));
+  let score = 0, total = 0; const review = [];
+  if (FORM.isQuiz) qs.forEach((q, i) => {
+    if (!q.correctAnswer && !q.correctOptions) return;
+    total++;
+    const a = answers[i];
+    const right = q.type === 'checkbox' ? JSON.stringify([...(q.correctOptions || [])].sort()) === JSON.stringify([...(Array.isArray(a) ? a : [])].sort())
+      : ['mc', 'dropdown', 'short'].includes(q.type) && String(a || '').trim() === String(q.correctAnswer || '').trim();
+    if (right) score++;
+    review.push({ q: q.text || q.title || '', a, c: q.correctAnswer || q.correctOptions, right });
+  });
+  try {
+    if (EDIT && me) {
+      const upd = { answers: list, editedAt: serverTimestamp() };
+      if (FORM.isQuiz) Object.assign(upd, { score, total });
+      await updateDoc(doc(db, 'student_form_responses', EDIT.id), upd);
+    } else {
+      const pay = { formId, ownerId: FORM.ownerId || '', respondentId: me ? SESSION.id : 'anonymous', respondentName: me ? [SESSION.number, SESSION.name].filter(Boolean).join(' ') : '익명', answers: list, submittedAt: serverTimestamp() };
+      if (FORM.isQuiz) Object.assign(pay, { score, total });
+      await addDoc(collection(db, 'student_form_responses'), pay);
+      updateDoc(doc(db, 'student_forms', formId), { responseCount: increment(1) }).catch(() => {});
+    }
+  } catch (e) { back(); alert(t().subFail + e.message); return; }
+  state = 'done'; stateArgs = [{ edited: !!EDIT, score, total, review, canEdit: FORM.allowEdit && me }]; paint();
+}
+function doneHtml({ edited, score, total, review, canEdit }) {
+  const j = v => Array.isArray(v) ? v.join(', ') : String(v ?? '');
+  const quiz = FORM.isQuiz && total > 0;
+  return `<div class="state"><h1 class="t-title">${esc(quiz ? t().quizDoneT : edited ? t().editDoneT : t().doneT)}</h1>
+    <p>${esc(quiz ? t().score(score, total) : edited ? t().editDoneM : t().doneM)}</p>
+    ${quiz ? `<ul class="review">${review.map(r => `<li><b>${esc(r.q)}</b><span class="${r.right ? 'ok' : 'no'}">${esc(r.right ? t().right : t().wrong(j(r.c)))}</span> · ${esc(t().mine(j(r.a)))}</li>`).join('')}</ul>` : ''}
+    ${canEdit ? `<button class="k-btn" onclick="location.reload()">${esc(t().editAgain)}</button>` : ''}</div>`;
+}
+
+paint();
+init();
+</script>
+</body>
+</html>

@@ -24,6 +24,8 @@ await env.withSecurityRulesDisabled(async c => {
     { id: 'p1', type: 'paragraph', data: { text: '오늘은 print 를 씁니다.' } },
     { id: 'py1', type: 'tool', data: { tool: 'python', title: '인사하기', desc: '', starter: "print('안녕')" } },
   ] });
+  await setDoc(doc(db, 'student_forms/F1'), { title: '좋아하는 과목', ownerId: 'StuA', ownerName: '김학생', status: 'open', allowAnon: true, questions: [{ id: 'q1', type: 'mc', text: '어느 과목?', options: ['정보', '수학'], required: true }] });
+  await setDoc(doc(db, 'student_form_responses/R1'), { formId: 'F1', ownerId: 'StuA', respondentId: 'anonymous', respondentName: '익명', answers: [{ question: '어느 과목?', type: 'mc', answer: '정보' }] });
 });
 const signUp = async (email, password) => (await (await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password, returnSecureToken: true }) })).json()).localId;
 await signUp('stua@ohinfo.local', 'pass99');
@@ -84,6 +86,9 @@ await check('학생 질문하기', 'https://kakainfo.com/k/qna.html', () => docu
 await check('선생님 질문', 'https://admin.kakainfo.com/k/qna.html', () => document.querySelector('.threads') && document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '질문');
 await check('선생님 도구·타이머', 'https://admin.kakainfo.com/k/timer.html', () => document.querySelector('.presets [data-min]') && document.querySelector('#run'));
 await check('선생님 공지 메모', 'https://admin.kakainfo.com/k/notice.html', () => document.querySelector('#t-ko') && document.querySelector('#pick svg'));
+await check('학생 내 설문지', 'https://kakainfo.com/k/forms.html#res=F1', () => document.querySelector('.fc-bar__val')?.textContent === '1 · 100%' && document.querySelector('[data-act="copy"] svg'));
+await check('설문 응답(옛 formfill → k/form)', 'https://kakainfo.com/formfill?id=F1', () => location.pathname.startsWith('/k/form') && document.querySelectorAll('.k-choice').length === 2);
+await check('선생님 설문지', 'https://admin.kakainfo.com/k/forms.html', () => document.querySelector('.forms [data-act="show"] svg') && document.querySelector('#lead').textContent.includes('응답 1개'));
 await check('선생님 자리 배치(kaká 모양)', 'https://admin.kakainfo.com/seats.html', () => document.querySelector('.k-logo svg') && getComputedStyle(document.body).backgroundColor !== '' && document.body.classList.contains('kaka'));
 
 await browser.close(); await env.cleanup();

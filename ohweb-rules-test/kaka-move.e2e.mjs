@@ -1,6 +1,7 @@
 // 옛 kakainfo 화면을 kaká로 옮긴 것(PLATFORM-DESIGN §8.19) e2e — 기능을 옮길 때마다 여기에 늘린다.
 // 1) 내 정보(k/me.html): 사진 바꾸기·지우기, 비밀번호 바꾸기, 체험 계정 막힘, 영어, kaká 메뉴·옛 마이페이지에서 들어가기
 // 3) 교사 도구: admin k/tools.html·k/timer.html·k/notice.html, 옛 timer.html·notice.html → 새 화면 (자리 배치는 test:seats)
+// 4) 설문지: 학생 k/forms.html(만들기·결과·응답 지우기·마감) · 응답 k/form.html(필수·쪽 넘기기·고치기·익명·영어·마감) · 선생님 admin k/forms.html · 옛 formlab·formfill·forms.html → 새 화면
 // 2) 질문하기: 학생 k/qna.html(보내기·첨부·밤 잠금·선생님 답 읽음) · 선생님 admin k/qna.html(목록·새 질문·답장·알림 끄기·?student=) · 옛 qna.html·messages.html → 새 화면
 import { chromium } from 'playwright-core';
 import { readFileSync } from 'node:fs';
@@ -110,7 +111,7 @@ const newCtx = async (stu, lang, at) => {
   });
   if (at) await ctx.clock.setFixedTime(at);
   await ctx.addInitScript(([s, l]) => {
-    if (!localStorage.getItem('ohinfo_student')) localStorage.setItem('ohinfo_student', JSON.stringify({ ...s, _loginAt: Date.now(), _exp: Date.now() + 3600000 }));
+    if (s && !localStorage.getItem('ohinfo_student')) localStorage.setItem('ohinfo_student', JSON.stringify({ ...s, _loginAt: Date.now(), _exp: Date.now() + 3600000 }));
     if (l) localStorage.setItem('ohinfo_lang', l);
   }, [stu, lang]);
   return ctx;
@@ -285,7 +286,7 @@ try {
   {
     const tctx = await newCtx(A); const tp = await tctx.newPage(); watch(tp);
     await tp.goto('http://localhost:8098/k/tools.html'); await tp.waitForSelector('.tools a');
-    ok('도구: 머리글 [도구], 타이머·공지 메모·자리 배치', (await tp.$$eval('.tools b', e => e.map(x => x.textContent))).join() === '타이머,공지 메모,자리 배치' && await tp.evaluate(() => document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '도구'));
+    ok('도구: 머리글 [도구], 타이머·공지 메모·자리 배치', (await tp.$$eval('.tools b', e => e.map(x => x.textContent))).join() === '타이머,공지 메모,자리 배치,설문지' && await tp.evaluate(() => document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '도구'));
     await tp.goto('http://localhost:8098/timer.html'); await tp.waitForURL('**/k/timer.html'); await tp.waitForSelector('.presets');
     ok('옛 timer.html → k/timer.html', true);
     await tp.fill('#title', '문제 풀기');
@@ -317,6 +318,95 @@ try {
     if (SHOT) await tp.screenshot({ path: path.join(SHOT, 'notice-view.png') });
     await tp.keyboard.press('Escape');
     ok('Esc → 고치기로', !(await tp.$('#view.is-on')) && (await tp.inputValue('#t-ko')) === '내일은 교과서를 가져오세요');
+    await tctx.close();
+  }
+  // ── 설문지 ──
+  {
+    const formDocs = async () => { let out; await env.withSecurityRulesDisabled(async c => { const db = c.firestore();
+      out = { forms: (await getDocs(collection(db, 'student_forms'))).docs.map(d => ({ id: d.id, ...d.data() })), resps: (await getDocs(collection(db, 'student_form_responses'))).docs.map(d => ({ id: d.id, ...d.data() })) }; }); return out; };
+    let sctx = await newCtx(A, null, DAY()), sp = await sctx.newPage(); watch(sp);
+    await sp.goto('http://localhost:8099/formlab.html'); await sp.waitForURL('**/k/forms.html'); await sp.waitForSelector('.page .none');
+    ok('옛 formlab.html → /k/forms.html, 빈 목록', (await sp.textContent('.page .none')) === '아직 만든 설문이 없습니다.');
+    await sp.click('a[href="#new"]'); await sp.waitForSelector('#f-title');
+    await sp.fill('#f-title', '좋아하는 과목');
+    await sp.fill('.qe[data-i="0"] [data-f="text"]', '어느 과목?');
+    await sp.fill('.qe[data-i="0"] .qe__opt[data-k="0"] input', '정보'); await sp.fill('.qe[data-i="0"] .qe__opt[data-k="1"] input', '수학');
+    await sp.check('.qe[data-i="0"] [data-f="required"]');
+    await sp.click('[data-act="addq"]'); await sp.selectOption('.qe[data-i="1"] [data-f="type"]', 'short'); await sp.fill('.qe[data-i="1"] [data-f="text"]', '까닭은?');
+    await sp.click('[data-act="addsec"]'); await sp.fill('.qe[data-i="2"] [data-f="text"]', '둘째 쪽');
+    await sp.click('[data-act="addq"]'); await sp.selectOption('.qe[data-i="3"] [data-f="type"]', 'checkbox'); await sp.fill('.qe[data-i="3"] [data-f="text"]', '해 본 것');
+    await sp.fill('.qe[data-i="3"] .qe__opt[data-k="0"] input', '파이썬'); await sp.fill('.qe[data-i="3"] .qe__opt[data-k="1"] input', '스크래치');
+    await sp.click('.qe[data-i="3"] [data-act="addopt"]'); await sp.fill('.qe[data-i="3"] .qe__opt[data-k="2"] input', '앱 인벤터');
+    await sp.check('[data-k="allowEdit"]');
+    ok('만들기: 아이콘 버튼(그림·빼기)에 이름', await sp.evaluate(() => document.querySelector('.qe [data-act="qimg"]').dataset.tip === '그림 넣기' && !!document.querySelector('.qe [data-act="rmq"] svg')));
+    if (SHOT) await sp.screenshot({ path: path.join(SHOT, 'forms-edit.png'), fullPage: true });
+    await sp.click('#save'); await sp.waitForSelector('.titlerow');
+    let fd = await formDocs(), F = fd.forms[0];
+    ok('저장: student_forms 하나(만든 사람·질문 4개·번역·응답 수정 허용)', fd.forms.length === 1 && F.ownerId === 'StuA' && F.questions.length === 4 && F.questions[2].type === 'section' && F.questions[3].options.join() === '파이썬,스크래치,앱 인벤터' && F.allowEdit === true && F.allowAnon === true && F.status === 'open' && F.i18n?.en?.questions?.[0]?.text === '[en] 어느 과목?', JSON.stringify(F).slice(0, 300));
+    ok('결과: 응답 없음, 나눌 주소 = /k/form.html?id=', (await sp.textContent('#out')).includes('아직 응답이 없습니다.') && (await sp.textContent('#link')) === `https://kakainfo.com/k/form.html?id=${F.id}`);
+    await sctx.close();
+
+    // 응답(로그인한 김학생): 옛 formfill → 새 화면, 필수, 쪽 넘기기
+    sctx = await newCtx(A, null, DAY()); sp = await sctx.newPage(); watch(sp);
+    await sp.goto(`http://localhost:8099/formfill.html?id=${F.id}`); await sp.waitForURL('**/k/form.html?id=*'); await sp.waitForSelector('#fill');
+    ok('옛 formfill.html?id= → /k/form.html?id=, 1/2쪽', (await sp.textContent('h1')) === '좋아하는 과목' && (await sp.textContent('.k-progress__val')) === '1 / 2쪽');
+    await sp.click('#next');
+    ok('꼭 답할 질문을 비우면 안내, 다음 쪽으로 안 감', await sp.isVisible('#err0') && (await sp.textContent('#err0')) === '꼭 답해야 하는 질문입니다.');
+    await sp.click('.q[data-gi="0"] .k-choice:has-text("정보")'); await sp.fill('.q[data-gi="1"] input', '재미있어서');
+    await sp.click('#next'); await sp.waitForSelector('.sec h2');
+    ok('둘째 쪽: 쪽 제목', (await sp.textContent('.sec h2')) === '둘째 쪽');
+    await sp.click('.k-choice:has-text("파이썬")'); await sp.click('.k-choice:has-text("앱 인벤터")');
+    if (SHOT) await sp.screenshot({ path: path.join(SHOT, 'form-fill.png'), fullPage: true });
+    await sp.click('#next'); await sp.waitForSelector('.state h1');
+    await until(async () => (await formDocs()).resps.length === 1);
+    fd = await formDocs();
+    const R = fd.resps[0];
+    ok('내기: 응답 = 본인·이름·질문 순서 답', (await sp.textContent('.state h1')) === '냈습니다' && fd.resps.length === 1 && R.respondentId === 'StuA' && R.respondentName === '3 김학생' && R.ownerId === 'StuA' && JSON.stringify(R.answers.map(a => a.answer)) === JSON.stringify(['정보', '재미있어서', ['파이썬', '앱 인벤터']]), JSON.stringify(R || {}).slice(0, 300));
+    await sp.click('.state .k-btn'); await sp.waitForSelector('#fill');
+    ok('다시 열면 낸 답이 채워진 채 고치기', (await sp.textContent('.meta')).includes('낸 응답을 고치는 중') && (await sp.inputValue('.q[data-gi="1"] input')) === '재미있어서' && await sp.isChecked('.q[data-gi="0"] input[value="정보"]'));
+    await sp.fill('.q[data-gi="1"] input', '쉬워서'); await sp.click('#next'); await sp.waitForSelector('.sec h2'); await sp.click('#next'); await sp.waitForSelector('.state h1');
+    ok('고치기 → 같은 응답 문서가 바뀜', await until(async () => { const r = (await formDocs()).resps; return r.length === 1 && r[0].answers[1].answer === '쉬워서' && !!r[0].editedAt; }));
+    await sctx.close();
+
+    // 익명(로그인 안 한 사람) + 영어
+    sctx = await newCtx(null, 'en', DAY()); sp = await sctx.newPage(); watch(sp);
+    await sp.goto(`http://localhost:8099/k/form.html?id=${F.id}`); await sp.waitForSelector('#fill');
+    ok('로그인 안 해도 열림, 영어(번역된 질문)', (await sp.textContent('.q__label')).startsWith('[en] 어느 과목?') && (await sp.textContent('#next')) === 'Next' && !(await sp.$('.back')));
+    await sp.click('.k-choice:has-text("[en] 정보")'); await sp.click('#next'); await sp.waitForSelector('.sec h2'); await sp.click('#next'); await sp.waitForSelector('.state h1');
+    ok('익명 응답 = anonymous', (await sp.textContent('.state h1')) === 'Submitted' && await until(async () => (await formDocs()).resps.some(r => r.respondentId === 'anonymous' && r.answers[0].answer === '정보')));
+    await sctx.close();
+
+    // 결과(만든 학생): 요약 막대, 한 명씩, 응답 지우기, 마감
+    sctx = await newCtx(A, null, DAY()); sp = await sctx.newPage(); watch(sp);
+    await sp.goto(`http://localhost:8099/k/forms.html#res=${F.id}`); await sp.waitForSelector('.fc-bar');
+    ok('요약: 보기마다 막대(정보 2 · 100%)', (await sp.$$eval('.fc-bar', e => e.slice(0, 2).map(x => x.textContent))).join('|') === '정보2 · 100%|수학0 · 0%' && (await sp.textContent('.meta')).startsWith('응답 2개'));
+    if (SHOT) await sp.screenshot({ path: path.join(SHOT, 'forms-res.png'), fullPage: true });
+    await sp.click('[data-tab="each"]'); await sp.waitForSelector('.resps li');
+    ok('한 명씩: 이름(익명 포함)', (await sp.$$eval('.resps summary b', e => e.map(x => x.textContent))).sort().join() === '3 김학생,익명');
+    await sp.click('.resps li:has-text("익명") [data-act="delr"]');
+    ok('응답 지우기', await until(async () => (await formDocs()).resps.length === 1) && (await sp.$$('.resps li')).length === 1);
+    await sp.click('[data-act="status"]'); await sp.waitForSelector('.titlerow .k-chip:not(.k-chip--done)');
+    ok('마감하기 → status closed', await until(async () => (await formDocs()).forms[0].status === 'closed'));
+    await sp.goto(`http://localhost:8099/k/form.html?id=${F.id}`); await sp.waitForSelector('.state h1');
+    ok('마감한 설문은 응답 화면에 안내', (await sp.textContent('.state h1')) === '마감된 설문입니다');
+    await sp.goto('http://localhost:8099/k/forms.html'); await sp.waitForSelector('.list li');
+    ok('목록: 제목·마감·응답 수', (await sp.textContent('.list li b')) === '좋아하는 과목마감' && (await sp.textContent('.list small')).startsWith('응답 1개'));
+    await sctx.close();
+    ok('학생 kaká 메뉴의 설문지 → /k/forms.html', readFileSync(path.join(ROOT, 'k/index.html'), 'utf8').includes("['/k/forms.html', t().form]"));
+
+    // 선생님
+    const tctx = await newCtx(A); const tp = await tctx.newPage(); watch(tp);
+    await tp.goto('http://localhost:8098/forms.html'); await tp.waitForURL('**/k/forms.html'); await tp.waitForSelector('.forms li');
+    ok('옛 forms.html → k/forms.html: 한 줄 요약, 반별 묶음', (await tp.textContent('#lead')) === '학생이 만든 설문 1개, 응답 1개, 만든 학생 1명' && (await tp.textContent('.grp h2')).startsWith('S중 1학년 2반') && (await tp.textContent('.row__m')).includes('S중 10203 김학생'), await tp.textContent('#list'));
+    await tp.click('[data-act="show"]'); await tp.waitForSelector('.panel .fc-bar');
+    ok('응답 보기: 요약(글 답에 이름)', (await tp.textContent('.panel .fc-texts')).includes('3 김학생쉬워서'));
+    if (SHOT) await tp.screenshot({ path: path.join(SHOT, 'forms-admin.png'), fullPage: true });
+    await tp.click('[data-view="owner"]');
+    ok('학생별 묶음', (await tp.textContent('.grp h2')).startsWith('S중 10203 김학생'));
+    await tp.click('[data-act="status"]');
+    ok('다시 열기', await until(async () => (await formDocs()).forms[0].status === 'open'));
+    await tp.click('[data-act="del"]');
+    ok('지우기: 설문·응답 모두', await until(async () => { const d = await formDocs(); return !d.forms.length && !d.resps.length; }) && (await tp.textContent('#list')).includes('학생이 만든 설문이 아직 없습니다.'));
     await tctx.close();
   }
   ok('화면 오류 없음(전체)', !errors.length, errors.join(' | '));

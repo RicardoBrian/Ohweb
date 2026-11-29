@@ -503,3 +503,8 @@ setuk/{과목ID}_{학생ID}   (선생님만)
   - 공지 메모 `k/notice.html`(옛 notice.html): 한국어 → [번역] 중·러(영어는 고를 때), 번역 칸은 고칠 수 있음, 그림, 언어마다 글자 크기 → [띄우기] 위 한국어·그림 / 아래 다른 언어 나란히, 경계 끌어 높이 조절, 가−/가+, Esc 고치기로. DB 없음(옛것과 같이 새로고침하면 사라짐).
   - 자리 배치 `seats.html`: JS·데이터(`seat_rooms`·`seat_plans`)는 그대로, **모양만** kaká(`seats-kaka.css` 한 겹 + kaká 머리글, 옛 왼쪽 메뉴 없음 — AI 실험실 §8.15와 같은 방식). 뽑기 테마 그림·번호표는 연출이라 그대로. `body`에서 `kaka`를 떼면 옛 모양.
   - 옛 `timer.html`·`notice.html` → 새 화면. 옛 관리자 화면 메뉴의 타이머·공지도 그리로 간다.
+- **설문지**: 데이터 그대로 `student_forms`(질문·구역·`i18n` 중·러·영·`allowAnon`·`allowEdit`·`status`) + `student_form_responses`(answers = 구역 뺀 질문 순서 `[{question,type,answer}]`). 결과 보기 공통은 `kaka/forms-core.js`(답 찾기·요약 막대·한 명씩·CSV — 막대는 초록 하나).
+  - 학생 **내 설문지** `kakainfo.com/k/forms.html`(옛 formlab): 목록(마감 칩·응답 수) → 만들기·고치기(질문: 하나/여러 개/목록 고르기·짧은/긴 글·파일, 보기, 그림, 꼭 답하기, 새 쪽 / 로그인 없이·결과 보여 주기·응답 고치기 허용 / 저장하면 `/api/translate`로 세 언어) → 결과(나눌 주소 복사, 마감하기/다시 열기, 고치기·CSV·지우기, 요약/한 명씩 탭, 응답 하나 지우기). 화면 글은 네 언어. 들어가는 길: 학생 kaká 언어 메뉴 [설문지](반별 `appSettings.apps.form`).
+  - **응답** `kakainfo.com/k/form.html?id=`(옛 formfill): 로그인 없이도 열림(`allowAnon`, 아니면 로그인 뒤 돌아옴), 언어 고르기, 쪽마다 진행 막대·꼭 답할 질문 안내, 파일은 끌어 놓기·붙여넣기·고르기(옛 Apps Script → 드라이브 `설문이름-학교-N학년/M반`), 응답 고치기 허용이면 낸 답을 채워 고침, 한 번만·마감·마감일 안내, 퀴즈 점수(옛 데이터용).
+  - 선생님 **설문지** `admin.kakainfo.com/k/forms.html`([도구]): 학생이 만든 설문 전체를 반별·학생별·최근 순, 찾기·학교·반·상태, 한 줄 요약(설문·응답·학생 수), 줄마다 응답 주소 복사·응답 보기(요약, 글 답 8개까지 이름과)·CSV·마감/다시 열기·지우기(응답도).
+  - 옛 `formlab.html` → `/k/forms.html`(`?id=`는 응답 화면), `formfill.html?id=` → `/k/form.html?id=`(나눈 링크 그대로 산다), admin `forms.html` → `k/forms.html`. 견본(vibe 학생)은 `build.py`가 두 파일의 보내는 줄을 뺀다.
