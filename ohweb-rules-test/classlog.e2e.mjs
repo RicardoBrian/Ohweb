@@ -133,7 +133,7 @@ await fetch('http://127.0.0.1:9099/emulator/v1/projects/ohweb-93062/accounts', {
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 let fails = 0;
 const ok = (label, cond, extra = '') => { if (cond) console.log('✅ ' + label); else { fails++; console.log('❌ ' + label + (extra ? ' — ' + extra : '')); } };
-async function open(email, viewport = { width: 1440, height: 1000 }) {
+async function open(email, viewport = { width: 1440, height: 1000 }, now = '2026-10-29T10:00:00+09:00') {
   const ctx = await browser.newContext({ viewport, acceptDownloads: true, timezoneId: 'Asia/Seoul' });
   await ctx.addInitScript(() => { window.__obPoll = [200, 200]; window.__regPoll = [300, 300]; }); // 새 학교 등록 확인 간격(앱은 20·15초)
   await ctx.route('**/*', (route) => {
@@ -145,7 +145,7 @@ async function open(email, viewport = { width: 1440, height: 1000 }) {
   });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => { fails++; console.log('❌ 페이지 오류(' + email + '): ' + e.message); });
-  await page.clock.setFixedTime(new Date('2026-10-29T10:00:00+09:00')); // 목요일(1주차)
+  await page.clock.setFixedTime(new Date(now)); // 기본: 목요일(1주차)
   await page.goto('http://localhost:8098/');
   await page.waitForSelector('#screenLogin.show');
   await page.evaluate((e) => window.__signIn(e), email);
@@ -718,6 +718,16 @@ await shot(P, '10-week-dark');
   // 지난 주 저장본: 컴시간 목록에 없는 지난 주도 주 선택에 남는다
   const opts = await p.locator('#weekSel option').allTextContents();
   ok('받아 본 지난 주 시간표는 "저장본"으로 주 선택에 남음', opts.some((t) => t.includes('저장본')), JSON.stringify(opts));
+}
+
+// 9y) 일요일에 처음 열면 다가오는 월요일이 든 주(컴시간이 일요일에 이미 그 주를 '이번 주'로 줘도 2주 뒤로 건너뛰지 않음)
+{
+  const S2 = await open('teacher@gmail.com', { width: 390, height: 844 }, '2026-10-25T20:00:00+09:00');
+  await S2.page.waitForSelector('#weekGrid .slot');
+  const sel = await S2.page.inputValue('#weekSel');
+  const th = await S2.page.locator('#weekGrid .week-grid th').nth(1).textContent();
+  ok('일요일에 열면 바로 다음 주(10/26 주) 시간표 — 2주 뒤가 아님', sel === '1' && th.includes('10/26'), JSON.stringify({ sel, th }));
+  await S2.ctx.close();
 }
 
 // 9z) 승인된 선생님인데 학교 시간표가 저장소에 없음(수집 방식이 바뀌기 전 가입 등) → 앱이 스스로 등록을 요청하고, 받아지면 시간표가 나옴
