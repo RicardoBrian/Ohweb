@@ -38,12 +38,15 @@ import {
 import { pendingNotion, importAll } from './notion-batch.js?v=1132';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import { examGradeRows } from './exam-status.js?v=1137';
+import { loadPlan, planView, openAreas, onPlanClick, weekSelect, PLAN_CSS } from './assess-view.js?v=1201';
+import { weekLabel } from './assess-plan.js?v=1201';
+document.head.insertAdjacentHTML('beforeend', `<style>${PLAN_CSS}</style>`);
 
 await requireAdmin();
 const id = new URLSearchParams(location.search).get('id');
 const TABS = [['lessons', '수업'], ['assess', '평가'], ['students', '학생'], ['setup', '설정']];
 let tab = TABS.some(t => t[0] === location.hash.slice(1)) ? location.hash.slice(1) : 'lessons';
-let course, lessons = [], students = null, exams = null;
+let course, lessons = [], students = null, exams = null, plan = null;
 const ref = () => doc(db, 'courses', id);
 
 async function load() {
@@ -54,11 +57,14 @@ async function load() {
   }
   course = { id, ...snap.data() };
   course.units ||= []; course.classes ||= [];
-  lessons = orderLessons(course, await loadLessons(id));
+  [lessons, plan] = await Promise.all([loadLessons(id).then(ls => orderLessons(course, ls)), loadPlan(id).catch(() => null)]);
+  window.__kakaPlan = plan;
   render();
 }
 
 function render() {
+  const open = tab === 'assess' ? openAreas() : new Set();
+  window.__kakaOpen = open;
   const counts = { lessons: lessons.length, assess: exams ? exams.length : '', students: students ? students.length : '', setup: '' };
   document.title = `${courseLabel(course)} · kaká`;
   document.body.innerHTML = header('course') + `<main class="k-page">
@@ -69,11 +75,12 @@ function render() {
   if (tab === 'assess' && !exams) loadExams();
 }
 
+const weekOf = wid => weekLabel(plan?.weeks?.find(w => w.id === wid));
 // ── 수업 탭: 단원 → 차시, 차시마다 반별 공개 ──
 function vLessons() {
   const lessonRow = l => `<li><div class="k-lesson"><span class="k-lesson__no">${l.no}</span><span>
     <span class="k-lesson__head"><a class="k-lesson__title" href="lesson.html?id=${l.id}">${esc(l.name)}</a>${l.docId ? '' : chip('', '문서 없음')}<button class="k-btn k-btn--sm k-btn--ghost" data-edit="${l.id}">이름·성취기준</button></span>
-    ${l.standards?.length ? `<span class="k-lesson__meta">${l.standards.map(esc).join(', ')}</span>` : ''}
+    ${l.standards?.length || l.weekId ? `<span class="k-lesson__meta">${[weekOf(l.weekId), ...(l.standards || [])].filter(Boolean).map(esc).join(', ')}</span>` : ''}
     <span class="opens" role="group" aria-label="${l.no} 공개할 반">${course.classes.map(c => {
       const on = (l.openTo || []).includes(c);
       return `<button class="k-btn k-btn--sm" aria-pressed="${on}" data-toggle="${l.id}" data-cls="${esc(c)}">${classLabel(c)} ${on ? '공개' : '닫힘'}</button>`;
@@ -111,6 +118,9 @@ async function loadExams() {
 }
 const ib = (href, ic, tip) => `<a class="k-ibtn" href="${href}" data-tip="${esc(tip)}" aria-label="${esc(tip)}">${icon(ic)}</a>`;
 function vAssess() {
+  return planView(plan, lessons, window.__kakaOpen || new Set()) + `<h2 class="t-heading" style="margin:0 0 12px">시험 채점 현황</h2>` + vExams();
+}
+function vExams() {
   if (!exams) return skel(4);
   if (!exams.length) return `<div class="k-callout" style="max-width:560px"><span class="k-callout__label">이 과목 반에 배정한 시험이 없습니다</span><span>[도구] → <a href="../admin.html#exam">시험</a>에서 시험을 만들고 ${esc(course.schoolName)} ${esc(nv(course.grade))}학년 반에 배정하면 여기에 채점 현황이 보입니다.</span></div>`;
   const bar = (n, all) => all ? `<span class="gbar" role="img" aria-label="${n}/${all}"><span style="width:${Math.round(100 * n / all)}%"></span></span>` : '';
@@ -188,6 +198,7 @@ document.addEventListener('click', async e => {
   if (!b || b.closest('.k-dialog')) return;
   const d = b.dataset;
   try {
+    if (tab === 'assess' && await onPlanClick(b, { courseId: id, plan: () => plan, setPlan: p => { plan = p; window.__kakaPlan = p; }, render })) return;
     if (d.tab) { tab = d.tab; history.replaceState(null, '', '#' + tab); return render(); }
     if (b.id === 'nt-all') {
       b.disabled = true;
@@ -256,7 +267,7 @@ document.addEventListener('click', async e => {
       const i = l.i18n || {};
       const v = await dialog({ title: `${l.no} 고치기`, body: `번역: ${[i.zh, i.ru, i.en].filter(Boolean).map(esc).join(' · ') || '없음'}`,
         fields: [{ key: 'name', label: '차시 이름', value: l.name }, { key: 'standards', label: '성취기준', value: (l.standards || []).join(', '), hint: '여러 개는 쉼표로 나눕니다.' }],
-        extra: `<label class="chk"><input type="checkbox" name="del"> 이 차시를 지웁니다</label>` });
+        extra: weekSelect(plan, l.weekId) + `<label class="chk"><input type="checkbox" name="del"> 이 차시를 지웁니다</label>` });
       if (!v) return;
       if (v.del) {
         await deleteDoc(doc(db, 'course_lessons', l.id));
@@ -264,6 +275,7 @@ document.addEventListener('click', async e => {
       }
       const name = v.name.trim() || l.name;
       const patch = { name, standards: v.standards.split(/[,\s]+/).filter(Boolean) };
+      if (plan?.weeks?.length) patch.weekId = v.weekId || null;
       if (name !== l.name || !l.i18n?.en) patch.i18n = await translateName(name);
       await updateDoc(doc(db, 'course_lessons', l.id), { ...patch, updatedAt: serverTimestamp() });
       Object.assign(l, patch); return render();
