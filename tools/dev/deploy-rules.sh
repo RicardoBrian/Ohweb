@@ -23,6 +23,9 @@ if ! diff -q "$TMP/live.rules" "$TMP/main.rules" >/dev/null && ! diff -q "$TMP/l
   if diff -q "$TMP/live.rules" "$ROOT/ohweb-firestore.rules" >/dev/null; then echo "✅ 운영 규칙이 이미 이 폴더 파일과 같습니다"; exit 0; fi
   echo "❌ 운영 규칙이 main 과 다릅니다(콘솔에서 고쳤나?) — 배포 안 함"; diff "$TMP/main.rules" "$TMP/live.rules" | head -20; exit 1
 fi
+# 이 폴더 파일이 main 과 다르면 멈춘다 — 뒤처진 폴더(예: 사용자 작업 폴더)에서 돌려 옛 규칙을 올린 적이 있다(2026-11-29).
+# 규칙을 고친 브랜치는 먼저 main 에 합친 뒤, tools/dev/wt.sh 로 만든 최신 폴더에서 배포한다.
+if ! diff -q "$TMP/main.rules" "$ROOT/ohweb-firestore.rules" >/dev/null; then echo "❌ 이 폴더의 규칙 파일이 origin/main 과 다릅니다(뒤처졌거나 안 합친 수정) — 배포 안 함. 합친 뒤 최신 폴더에서 다시"; exit 1; fi
 if diff -q "$TMP/live.rules" "$ROOT/ohweb-firestore.rules" >/dev/null; then echo "✅ 바뀐 규칙 없음"; exit 0; fi
 echo "바뀌는 부분:"; { diff "$TMP/live.rules" "$ROOT/ohweb-firestore.rules" || true; } | sed 's/^/  /' | head -40
 [ "${1:-}" = "--check" ] && exit 0
