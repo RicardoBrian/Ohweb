@@ -43,7 +43,7 @@
 <div><span class="sk" style="display:block;height:360px;border-radius:8px"></span></div></main>
 <script type="module">
 import { LOGO_SVG } from '/kaka/logo.js?v=1128';
-import { clean } from '/kaka/render.js?v=1141';
+import { clean } from '/kaka/render.js?v=1142';
 import { icon } from '/kaka/icons.js?v=1134';
 import { pyEditor } from '/kaka/vendor/cm-python.js?v=1128';
 import { session, api, getLang, esc, nameIn, stuNo } from '/k/stu.js?v=1128';
@@ -89,6 +89,7 @@ let current = d.work ? d.work.code : (d.block.data.starter || '');
 const cm = pyEditor($('#cm'), { doc: current, onChange: () => changed(), keys: { 'Mod-s': () => save('save'), 'Ctrl-s': () => save('save'), 'Mod-Enter': () => run(), 'Ctrl-Enter': () => run() } });
 // 테스트용 손잡이: setValue 는 사람이 친 것처럼 바뀜으로 친다
 window.kCm = { getValue: cm.getValue, setValue: c => cm.view.dispatch({ changes: { from: 0, to: cm.view.state.doc.length, insert: c } }), getOption: k => k === 'readOnly' && cm.isReadOnly() };
+window.kPy = { save: r => save(r) }; // 차시 화면 [제출] 전에 저장(같은 사이트 iframe)
 cm.focus(); cm.cursorEnd();
 
 // ── 저장: 고치고 2초 쉬면 자동, [저장]·Ctrl+S, 실행할 때 ──

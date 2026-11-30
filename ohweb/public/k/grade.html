@@ -139,6 +139,17 @@ async function loadExam() {
   }
 }
 if (isExam) await loadExam();
+// 수행평가 칸 제출(§8.40): 작업 출처(work)마다 학생 work 의 낸 시각·늦음·횟수. 하나라도 냈으면 그 출처는 수행평가 칸으로 보고 '안 냄'도 표시한다.
+const SUBS = [];
+for (const s of sourcesOf(A).filter(x => x.type === 'work' && x.lessonId && x.blockId)) {
+  const q = await getDocs(query(collection(db, 'work'), where('lessonId', '==', s.lessonId), where('blockId', '==', s.blockId))).catch(() => null);
+  const by = {}; q?.docs.forEach(d => { const w = d.data(); by[w.studentId] = w; });
+  if (Object.values(by).some(w => w.submittedAt)) SUBS.push({ label: sourceLabel(s), by });
+}
+const subChip = sid => SUBS.map(({ label, by }) => { const w = by[sid], pre = SUBS.length > 1 ? label + ' ' : '';
+  if (!w?.submittedAt) return chip('', pre + '안 냄');
+  const at = fmtAt(w.submittedAt), again = w.submitCount > 1 ? ` · ${w.submitCount}번째` : '';
+  return `<span title="낸 시각 ${esc(at)}${esc(again)}${w.updatedAt > w.submittedAt ? ' · 낸 뒤 고침' : ''}">${w.late ? chip('warn', pre + '늦게 냄') : chip('ok', pre + '냄')}</span>`; }).join('');
 
 let cls = classKeys.includes(P.get('c')) ? P.get('c') : classKeys.find(k => (byClass[k] || []).length) || classKeys[0] || '';
 let sel = P.get('s') || '', srcTab = 0;
@@ -222,6 +233,7 @@ function rowHtml(s) {
   }
   const d = results[sid]?.dispute;
   if (d) st = (d.checked ? chip('', '이의 확인함') : chip('warn', '이의신청')) + st;
+  if (SUBS.length) st = subChip(sid) + st;
   return `<tr data-sid="${esc(sid)}" aria-selected="${sid === sel}"><td class="num">${esc(s.number)}</td><td>${esc(s.name)}</td>${cells}<td class="num tot">${esc(total)}</td><td>${st}</td></tr>`;
 }
 const refreshRow = sid => { const tr = $(`#tb tr[data-sid="${CSS.escape(sid)}"]`), s = students().find(x => x.id === sid); if (tr && s) tr.outerHTML = rowHtml(s); };
