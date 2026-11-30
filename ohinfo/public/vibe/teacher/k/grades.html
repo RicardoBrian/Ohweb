@@ -30,14 +30,14 @@
 </head>
 <body>
 <script type="module">
-// 채점 목록(PLATFORM-DESIGN §8.38) — 옛 score.html 목록 화면을 kaká로: 평가 목록·새 평가·시험에서 가져오기·학기 성적.
-// 데이터는 그대로(score_assessments·score_results). 감점 사유 템플릿만 옛 화면에 남는다.
-import { header, requireAdmin, esc, toast, $, chip, db, collection, doc, getDocs, updateDoc, query, where, serverTimestamp } from './k.js?v=1151';
+// 채점 목록(PLATFORM-DESIGN §8.38·§8.39) — 옛 score.html 목록 화면을 kaká로: 평가 목록·새 평가·시험에서 가져오기·학기 성적·감점 사유.
+// 데이터는 그대로(score_assessments·score_results·score_templates). 옛 score.html 은 여기로 넘긴다.
+import { header, requireAdmin, esc, toast, $, chip, db, collection, doc, getDocs, addDoc, updateDoc, deleteDoc, query, where, serverTimestamp } from './k.js?v=1151';
 import { arrayUnion } from '/vibe/shared/fake-firebase/firebase-firestore.js';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import * as SC from '../score-core.js';
 import { syncExamToScore } from '../exam-score-sync.js';
-import { box, BOX_CSS, assessForm, classesOf, currentTerm } from './assess-form.js?v=1';
+import { box, BOX_CSS, assessForm, classesOf, currentTerm, download, readRows } from './assess-form.js?v=2';
 document.head.insertAdjacentHTML('beforeend', `<style>${BOX_CSS}</style>`);
 
 await requireAdmin();
@@ -45,10 +45,11 @@ const P = new URLSearchParams(location.search);
 const ms = t => !t ? 0 : t.toMillis ? t.toMillis() : t.seconds ? t.seconds * 1000 : (Date.parse(t) || 0);
 const termLabel = t => { const m = String(t || '').match(/^(\d+)-(\d)$/); return m ? `${m[1]}년 ${m[2]}학기` : (t || '학기 없음'); };
 
-const [stSnap, aSnap, dSnap] = await Promise.all([
+const [stSnap, aSnap, dSnap, tSnap] = await Promise.all([
   getDocs(collection(db, 'students')), getDocs(collection(db, 'score_assessments')),
-  getDocs(query(collection(db, 'score_results'), where('dispute.checked', '==', false))),
+  getDocs(query(collection(db, 'score_results'), where('dispute.checked', '==', false))), getDocs(collection(db, 'score_templates')),
 ]);
+let templates = tSnap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.subject).localeCompare(String(b.subject), 'ko'));
 const students = stSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(s => s.schoolName && SC.nv(s.grade) && SC.nv(s.class) && !s.isMaster);
 const classes = classesOf(students);
 const classByKey = Object.fromEntries(classes.map(c => [c.key, { ...c, students: [] }]));
@@ -56,26 +57,27 @@ students.forEach(s => classByKey[SC.classKey(s.schoolName, s.grade, s.class)]?.s
 Object.values(classByKey).forEach(c => c.students.sort((a, b) => (Number(SC.nv(a.number)) || 0) - (Number(SC.nv(b.number)) || 0)));
 const assessments = aSnap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ms(b.createdAt) - ms(a.createdAt));
 const disputes = {}; dSnap.docs.forEach(d => { const a = d.data().assessmentId; disputes[a] = (disputes[a] || 0) + 1; });
-const subjects = [...new Set(assessments.map(a => a.subject).filter(Boolean))].sort();
+const subjects = [...new Set([...assessments.map(a => a.subject), ...templates.map(t => t.subject)].filter(Boolean))].sort();
 const terms = [...new Set([currentTerm(), ...assessments.map(a => a.term).filter(Boolean)])].sort().reverse();
-let tab = P.get('tab') === 'sem' ? 'sem' : 'list', term = terms.includes(P.get('term')) ? P.get('term') : currentTerm();
+let tab = ['sem', 'ded'].includes(P.get('tab')) ? P.get('tab') : 'list', term = terms.includes(P.get('term')) ? P.get('term') : currentTerm();
 const clsLabel = k => { const c = classByKey[k]; return c ? `${c.grade}학년 ${c.cls}반` : k; };
 
 document.body.innerHTML = header('tools') + `<main class="k-page wide"><div class="k-page__head"><h1 class="t-display">채점</h1>
-  <p class="k-muted" style="margin:0">평가를 고르면 채점 화면으로. 과목 평가 계획과 이은 평가는 과목 [평가] 탭에서도 열립니다. · <a href="../score.html">옛 화면</a>(감점 사유 템플릿)</p></div>
-  <div class="gs-bar"><div class="k-tabs" role="tablist" id="tabs"><button class="k-tab" role="tab" data-tab="list">평가</button><button class="k-tab" role="tab" data-tab="sem">학기 성적</button></div>
+  <p class="k-muted" style="margin:0">평가를 고르면 채점 화면으로. 과목 평가 계획과 이은 평가는 과목 [평가] 탭에서도 열립니다.</p></div>
+  <div class="gs-bar"><div class="k-tabs" role="tablist" id="tabs"><button class="k-tab" role="tab" data-tab="list">평가</button><button class="k-tab" role="tab" data-tab="sem">학기 성적</button><button class="k-tab" role="tab" data-tab="ded">감점 사유</button></div>
     <select class="k-select" id="term" aria-label="학기">${terms.map(t => `<option value="${esc(t)}">${esc(termLabel(t))}</option>`).join('')}</select>
     <span class="sp"></span><span id="acts"></span></div>
   <div id="body"></div></main>`;
 
 function paint() {
   $('#tabs').querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
-  $('#term').value = term;
-  $('#acts').innerHTML = tab === 'list'
+  $('#term').value = term; $('#term').hidden = tab === 'ded';
+  $('#acts').innerHTML = tab === 'ded' ? `<button class="k-btn k-btn--ghost" id="b-tform">${icon('download', 16)} 양식 내려받기</button> <label class="k-btn k-btn--primary">${icon('upload', 16)} 파일 올리기<input type="file" id="b-tup" accept=".csv,.xlsx,.xls,text/csv" hidden></label>`
+    : tab === 'list'
     ? `<button class="k-btn k-btn--ghost" id="b-exam">${icon('import', 16)} 시험에서 가져오기</button> <button class="k-btn k-btn--primary" id="b-new">${icon('plus', 16)} 새 평가</button>`
     : `<button class="k-btn" id="b-semcsv">${icon('download', 16)} 성적 내려받기</button>`;
   history.replaceState(null, '', `?tab=${tab}&term=${encodeURIComponent(term)}`);
-  if (tab === 'list') paintList(); else paintSem();
+  if (tab === 'list') paintList(); else if (tab === 'ded') paintDed(); else paintSem();
 }
 function paintList() {
   const list = assessments.filter(a => (a.term || '') === term);
@@ -94,7 +96,47 @@ $('#acts').onclick = async e => {
   if (b.id === 'b-new') { const r = await assessForm(null, { classes, subjects }); if (r) location.href = 'grade.html?a=' + encodeURIComponent(r.id); }
   if (b.id === 'b-exam') fromExam();
   if (b.id === 'b-semcsv') semCsv();
+  if (b.id === 'b-tform') download('감점사유_양식.csv', SC.toCSV([SC.TEMPLATE_HEADER, ['정보', 'A1', '분량 미달'], ['정보', 'A2', '제출 기한 초과'], ['정보', 'A3', '형식 미준수']]));
 };
+$('#acts').addEventListener('change', e => { if (e.target.id === 'b-tup' && e.target.files[0]) uploadTemplates(e.target.files[0]); });
+
+// ── 감점 사유 — 과목마다 코드·사유 목록(score_templates). 채점 화면에서 학생마다 고른다(학생에게 보임) ──
+function paintDed() {
+  $('#body').innerHTML = `<p class="gs-note">과목마다 감점 사유를 코드와 함께 둡니다. 평가의 <b>과목</b>이 같으면 채점 화면 오른쪽 칸에서 학생마다 고를 수 있고, 학생 점수 화면에 보입니다. 양식: <b>과목, 코드, 사유</b>(CSV·엑셀). 같은 과목을 다시 올리면 그 과목 목록이 새 파일로 바뀝니다. 이미 고른 사유 문구는 그대로 남습니다.</p>`
+    + (templates.length ? templates.map(t => `<p class="gs-h">${esc(t.subject)} <span class="gs-meta">${(t.items || []).length}개</span> <button class="k-ibtn" data-tdel="${esc(t.id)}" data-tip="이 과목 감점 사유 지우기" aria-label="${esc(t.subject)} 감점 사유 지우기">${icon('trash', 16)}</button></p>
+      <table class="k-table gs-tbl"><tbody>${(t.items || []).map(i => `<tr><td style="width:96px"><b>${esc(i.code)}</b></td><td>${esc(i.label)}</td></tr>`).join('')}</tbody></table>`).join('')
+      : '<p class="k-muted">등록된 감점 사유가 없습니다. 양식을 내려받아 채운 뒤 올리세요.</p>');
+}
+$('#body').addEventListener('click', async e => {
+  const b = e.target.closest('[data-tdel]'); if (!b) return;
+  const t = templates.find(x => x.id === b.dataset.tdel); if (!t) return;
+  if (!confirm(`${t.subject} 과목의 감점 사유 ${(t.items || []).length}개를 지울까요? 이미 고른 사유 문구는 그대로 남습니다.`)) return;
+  try { await deleteDoc(doc(db, 'score_templates', t.id)); templates = templates.filter(x => x.id !== t.id); paintDed(); toast('지웠습니다'); }
+  catch (err) { toast('지우지 못했습니다: ' + err.message); }
+});
+async function uploadTemplates(f) {
+  let parsed;
+  try { parsed = SC.parseTemplateRows(await readRows(f)); } catch (err) { return toast('파일을 읽지 못했습니다: ' + err.message); }
+  const subs = Object.entries(parsed.subjects);
+  const m = box('감점 사유 미리보기', `${parsed.errors.length ? `<p class="g-err">${parsed.errors.map(esc).join('<br>')}</p>` : ''}
+    ${subs.length ? subs.map(([s, items]) => { const old = templates.find(t => t.subject === s);
+      return `<p class="g-sum"><b>${esc(s)}</b> ${items.length}개 ${old ? chip('accent', `있던 ${(old.items || []).length}개를 바꿈`) : chip('ok', '새 과목')}</p><p class="g-note">${items.map(i => `<b>${esc(i.code)}</b> ${esc(i.label)}`).join(' · ')}</p>`; }).join('') : '<p class="g-note">올릴 수 있는 줄이 없습니다.</p>'}`,
+    subs.length ? `<button class="k-btn k-btn--primary" id="t-ok">${parsed.errors.length ? '오류 줄은 빼고 ' : ''}저장</button>` : '');
+  $('#b-tup').value = '';
+  if (!subs.length) return;
+  m.q('#t-ok').onclick = async ev => {
+    ev.target.disabled = true;
+    try {
+      for (const [subject, items] of subs) {
+        const old = templates.find(t => t.subject === subject);
+        if (old) { await updateDoc(doc(db, 'score_templates', old.id), { items, updatedAt: serverTimestamp() }); old.items = items; }
+        else { const ref = await addDoc(collection(db, 'score_templates'), { subject, items, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }); templates.push({ id: ref.id, subject, items }); }
+      }
+      templates.sort((a, b) => String(a.subject).localeCompare(String(b.subject), 'ko'));
+      m.close(); paintDed(); toast(`${subs.length}개 과목 감점 사유를 저장했습니다`);
+    } catch (err) { toast('저장 실패: ' + err.message); ev.target.disabled = false; }
+  };
+}
 
 // ── 시험에서 가져오기 — 시험 하나를 평가로(문항 = 요소). 채점·공개는 채점 화면에서 ──
 async function fromExam() {

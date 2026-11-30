@@ -7,6 +7,27 @@ import * as SC from '../score-core.js';
 export const currentTerm = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1 >= 8 ? 2 : 1}`; };
 export async function commitOps(ops) { for (let i = 0; i < ops.length; i += 400) { const b = writeBatch(db); ops.slice(i, i + 400).forEach(f => f(b)); await b.commit(); } }
 
+// ── 파일 내려받기·읽기(CSV·엑셀) ──
+export function download(name, text) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  a.download = name.replace(/[\\/:*?"<>|]/g, '_'); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+let xlsxLib = null;
+async function loadXLSX() {
+  if (xlsxLib) return xlsxLib;
+  await new Promise((ok, fail) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; sc.onload = ok; sc.onerror = () => fail(new Error('엑셀 읽기 도구를 불러오지 못했습니다. CSV로 저장해서 올려 주세요.')); document.head.append(sc); });
+  return (xlsxLib = window.XLSX);
+}
+export async function readRows(file) {
+  const buf = await file.arrayBuffer();
+  if (/\.xlsx?$/i.test(file.name)) {
+    const X = await loadXLSX(), wb = X.read(buf, { type: 'array' });
+    return X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' }).map(r => r.map(c => String(c ?? '').trim())).filter(r => r.some(c => c !== ''));
+  }
+  return SC.parseCSV(SC.decodeText(buf));
+}
+
 // 여러 단계 창
 export function box(title, body, foot = '') {
   const w = document.createElement('div'); w.className = 'g-modal';
