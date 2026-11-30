@@ -170,6 +170,8 @@ try {
   await tp.keyboard.press('r');
   ok('R 다시 = 닫기', !(await tp.isVisible('.kans')));
   // 보기 코드·연습 칸(§8.24)
+  ok('발표 장 실행 버튼은 크게(높이 48px)', await tp.evaluate(() => getComputedStyle(document.querySelector('.kdeck .kslide.is-on .kd-runbox [data-krun]')).height === '48px'));
+  if (process.env.SHOT_DIR) await tp.locator('.kdeck .kslide.is-on .kd-runbox').first().screenshot({ path: process.env.SHOT_DIR + '/run-btn.png' });
   await tp.click('.kdeck .kslide.is-on .kd-runbox[data-kind="show"] [data-krun]');
   ok('선생님 발표: 보기 코드 [실행] → 출력, 장은 그대로', !!await until(async () => (await tp.textContent('.kdeck .kslide.is-on .kd-runbox[data-kind="show"] .kd-q__out')).includes('OUT:print("보기")')) && (await tp.textContent('.kdeck__count')) === '3 / 3');
   ok('보기 코드: 고르기 막음(user-select none)·복사 단추 없음', await sp.evaluate(() => { const p = document.querySelector('.kdeck .kslide.is-on .kd-runbox[data-kind="show"] pre'); return getComputedStyle(p).userSelect === 'none' && !p.closest('.kd-runbox').querySelector('.kd-code__copy'); }));

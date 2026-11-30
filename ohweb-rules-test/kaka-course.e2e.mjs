@@ -207,7 +207,34 @@ try {
   ok('가져오기: 이미 옮긴 차시(문서 있음)는 건드리지 않음', (await rd('docs/keep')).blocks[0].data.text === '선생님이 고친 글');
   ok('가져오기: 다 옮기면 버튼이 없어짐', !(await page.$('#nt-all')));
 
+  // 시험 시간을 교시로(§8.37): 시간표가 있으면 "시간표대로" — 1학년 1반은 그날 1교시, 수업 없는 1학년 2반은 뺌
+  await env.withSecurityRulesDisabled(async c => { const db = c.firestore();
+    await setDoc(doc(db, 'exams/EXP'), { title: '교시 시험', createdAt: new Date() });
+    await setDoc(doc(db, 'exam_assignments/ASP1'), { examId: 'EXP', schoolName: 'S중', grade: '1', class: '1', status: 'OFF', createdAt: new Date() });
+    await setDoc(doc(db, 'exam_assignments/ASP2'), { examId: 'EXP', schoolName: 'S중', grade: '1', class: '2', status: 'OFF', createdAt: new Date() });
+  });
+  await page.goto("http://localhost:8098/admin.html"); await page.waitForSelector('#section-exam.active #examTab-list:not(.hidden)');
+  for (let i = 0; i < 30; i++) { await page.click('#examSubTab-assign'); await page.waitForTimeout(500); if (await page.evaluate(() => !!document.querySelector('.ag-h button[onclick^="openLockModal"]')?.offsetParent)) break; }
+  await page.waitForTimeout(800);
+  await page.click('.ag-h button[onclick^="openLockModal"]');
+  await page.waitForFunction(() => document.getElementById('lk_perRow')?.style.display === '', null, { timeout: 15000 });
+  ok('시험 시간 창: 교시 고르기(수업 없는 반이 있으면 "시간표대로"를 미리 고르지 않음)', await page.evaluate(() => document.getElementById('lk_per').value === '' && document.getElementById('lk_per').options.length === 3));
+  await page.selectOption('#lk_per', 'tt');
+  const prev = await page.textContent('#lk_prev');
+  ok('"시간표대로": 반마다 그날 교시, 수업 없는 반은 뺀다고 표시', /1학년 1반 · 1교시/.test(prev) && /수업 없음/.test(prev), prev);
+  await page.click('#lockModal .btn.accent');
+  const asp = async id => (await rd('exam_assignments/' + id)) || {};
+  await page.waitForTimeout(1500);
+  const a1 = await asp('ASP1'), a2 = await asp('ASP2');
+  ok('시간표대로 저장: 1반 = 1교시(45분), 수업 없는 2반은 안 걸림', a1.lockStart && a1.lockEnd && a1.lockEnd.toMillis() - a1.lockStart.toMillis() === 45 * 60000 && !a2.lockStart, JSON.stringify({ a1, a2 }));
+  await page.click('.ag-r button[onclick^="openLockModal"]');
+  await page.waitForFunction(() => document.getElementById('lk_perRow')?.style.display === '', null, { timeout: 15000 });
+  await page.selectOption('#lk_per', '1');
+  ok('교시 하나 고르면 시작·끝 시각이 채워짐', await page.evaluate(() => /^\d\d:\d\d$/.test(document.getElementById('lk_s').value) && document.getElementById('lk_s').value !== document.getElementById('lk_e').value && !document.getElementById('lk_s').disabled));
+  await page.click('#lockModal button:has-text("닫기")');
+
   await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto("http://localhost:8098/k/course.html?id=mig"); await page.waitForTimeout(1500);
   const wide = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
   ok('폰 너비에서 가로 스크롤 없음', !wide);
   ok('화면 오류 없음', errors.length === 0, errors.join(' / '));

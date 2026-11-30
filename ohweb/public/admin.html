@@ -977,6 +977,7 @@
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <input class="inp" type="date" id="as_lkDate" style="flex:0 1 170px;">
             <input class="inp" type="time" id="as_lkS" style="width:120px;"><span>~</span><input class="inp" type="time" id="as_lkE" style="width:120px;">
+            <select class="inp" id="as_lkPer" style="display:none;width:auto;" onchange="onAsPeriod()"></select>
           </div>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:10px;margin-bottom:12px;">
@@ -1152,6 +1153,7 @@
     query, where, orderBy, setDoc, getDoc, serverTimestamp, writeBatch, updateDoc, deleteField, onSnapshot
   } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
   import * as QCSV from './exam-qcsv.js?v=20261104a';
+  import { COMCI, periodTimes, hm as hmMin } from './k/now-class.js';
   import { syncExamToScore, examWarn } from './exam-score-sync.js?v=20261127a';
 
   // 인증 확인
@@ -2219,7 +2221,7 @@
     document.getElementById('examCtxBar').classList.toggle('hidden', tab === 'list' || tab === 'legacy');
     renderExamCtx();
     if (tab === 'questions') populateExamSelects().then(applyExamCtx);
-    if (tab === 'assign') { populateExamSelects().then(applyExamCtx); loadAssignList(); onAsGradeChange(); }
+    if (tab === 'assign') { populateExamSelects().then(applyExamCtx); loadAssignList(); onAsGradeChange(); fillAsPeriods(); }
     if (tab === 'results') { loadAssignSelect().then(() => window.loadResults()); }
   };
 
@@ -3274,6 +3276,67 @@
   // ── 시험 시간(§8.32): lockStart~lockEnd 사이에는 ON 스위치를 안 켜도 열리고,
   // 대상 학생은 학생 사이트 어느 화면을 열어도 시험 화면으로 간다(제출 뒤에도).
   const idList = ids => String(ids).split(',').filter(Boolean); // jsArg는 문자열만 넘긴다
+  // ── 교시로 시험 시간 넣기(§8.37): 수업일지(classnote) 시간표 = 교시 시각 + 내 수업(날짜·교시·반).
+  // k.js loadNowClass와 같은 캐시(localStorage kaka_tt, 2시간). 시간표가 없으면 교시 칸을 안 보인다(직접 입력만).
+  var _tt = null; // var: 시험 관리가 처음 탭을 그릴 때(이 줄보다 먼저) 불릴 수 있다
+  async function loadTimetable() {
+    if (_tt) return _tt;
+    try {
+      const uid = auth.currentUser?.uid; if (!uid) return null;
+      const p = await getDoc(doc(db, 'classlog_users', uid));
+      const { schoolCode, teacherId } = p.exists() ? p.data() : {};
+      if (!schoolCode || !teacherId) return null;
+      const KEY = 'kaka_tt', id = `${schoolCode}:${teacherId}`, now = Date.now(), today = new Date(now + 9 * 3600000).toISOString().slice(0, 10);
+      let tt = null; try { tt = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch {}
+      if (!tt || tt.id !== id || now - tt.at > 2 * 3600000 || !tt.lessons.some(l => l.date >= today)) {
+        const r = await fetch(`${COMCI}?code=${encodeURIComponent(schoolCode)}&teacher=${encodeURIComponent(teacherId)}`, { signal: AbortSignal.timeout(5000) });
+        const d = await r.json();
+        if (r.ok && d.lessons) {
+          tt = { id, at: now, times: d.times || [], lessons: d.lessons.map(l => ({ date: l.date, period: l.period, grade: l.grade, class: l.class, subjectName: l.subjectName })) };
+          try { localStorage.setItem(KEY, JSON.stringify(tt)); } catch {}
+        }
+      }
+      if (!tt || tt.id !== id) return null;
+      _tt = { periods: periodTimes(tt.times), lessons: tt.lessons };
+      return _tt;
+    } catch { return null; }
+  }
+  function nvGC(v) { return String(v ?? '').replace(/학년|반/g, '').trim(); }
+  // 그날 그 반 수업 교시(내 시간표). 여러 번이면 첫 교시.
+  function ttSlot(tt, a, day) {
+    const ls = tt.lessons.filter(l => l.date === day && nvGC(l.grade) === nvGC(a.grade) && nvGC(l.class) === nvGC(a.class)).sort((x, y) => x.period - y.period);
+    const per = ls.length && tt.periods.find(p => p.p === ls[0].period);
+    return per ? { p: per.p, start: per.start, end: per.end } : null;
+  }
+  function periodOpts(tt) { return tt.periods.map(p => `<option value="${p.p}">${p.p}교시 ${hmMin(p.start)}~${hmMin(p.end)}</option>`).join(''); }
+  window.onLockPeriod = (ids) => {
+    ids = idList(ids);
+    const sel = document.getElementById('lk_per'), v = sel?.value || '', tt = _tt;
+    const sEl = document.getElementById('lk_s'), eEl = document.getElementById('lk_e'), prev = document.getElementById('lk_prev');
+    sEl.disabled = eEl.disabled = v === 'tt';
+    if (!tt) return;
+    if (v === 'tt') {
+      const day = document.getElementById('lk_date').value;
+      prev.innerHTML = ids.map(id => _assignCache[id]).filter(Boolean).map(a => { const t = ttSlot(tt, a, day);
+        return `<div>${escHtml(AG.classLabel(a.grade, a.class))} · ${t ? `${t.p}교시 ${hmMin(t.start)}~${hmMin(t.end)}` : '<span style="color:#ef4444;">이날 시간표에 수업 없음 — 빼고 저장</span>'}</div>`; }).join('');
+    } else {
+      prev.innerHTML = '';
+      const per = tt.periods.find(p => String(p.p) === v);
+      if (per) { sEl.value = hmMin(per.start); eEl.value = hmMin(per.end); }
+    }
+  };
+  // 배정 만들기 칸의 교시 고르기 — 고르면 시각을 채운다(날짜가 비었으면 오늘)
+  async function fillAsPeriods() {
+    const sel = document.getElementById('as_lkPer'); if (!sel || sel.dataset.done) return;
+    const tt = await loadTimetable(); if (!tt || !tt.periods.length) return;
+    sel.innerHTML = `<option value="">교시</option>${periodOpts(tt)}`; sel.style.display = ''; sel.dataset.done = '1';
+  }
+  window.onAsPeriod = () => {
+    const v = document.getElementById('as_lkPer').value, per = _tt?.periods.find(p => String(p.p) === v); if (!per) return;
+    const d = document.getElementById('as_lkDate');
+    if (!d.value) { const n = new Date(); d.value = `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`; }
+    document.getElementById('as_lkS').value = hmMin(per.start); document.getElementById('as_lkE').value = hmMin(per.end);
+  };
   window.openLockModal = (ids) => {
     ids = idList(ids);
     const a0 = _assignCache[ids[0]] || {};
@@ -3297,16 +3360,47 @@
         <span>~</span>
         <input class="inp" type="time" id="lk_e" value="${hm(e0.getTime())}" style="width:110px;">
       </div>
+      <div id="lk_perRow" style="display:none;margin-top:10px;">
+        <select class="inp" id="lk_per" onchange="onLockPeriod(${jsArg(ids)})" style="width:100%;"></select>
+        <div id="lk_prev" style="font-size:0.8rem;color:var(--sub);margin-top:6px;line-height:1.6;"></div>
+      </div>
       <div style="display:flex;justify-content:space-between;margin-top:14px;">
         ${l ? `<button class="btn ghost sm" onclick="saveLockModal(${jsArg(ids)}, true)">시간 지우기</button>` : '<span></span>'}
         <button class="btn accent sm" onclick="saveLockModal(${jsArg(ids)})">저장</button>
       </div>
     </div>`;
     document.body.appendChild(m);
+    document.getElementById('lk_date').addEventListener('change', () => { if (document.getElementById('lk_per')?.value === 'tt') window.onLockPeriod(ids.join(',')); });
+    loadTimetable().then(tt => {
+      const row = document.getElementById('lk_perRow'); if (!tt || !row || !tt.periods.length) return;
+      document.getElementById('lk_per').innerHTML = `<option value="">교시 고르기 (아니면 위에 직접)</option><option value="tt">시간표대로 — 반마다 그날 그 반 수업 교시</option>${periodOpts(tt)}`;
+      row.style.display = '';
+      // 새로 거는 거면: 그날 모든 반이 시간표에 있으면 "시간표대로"를 미리 골라 둔다
+      const day = document.getElementById('lk_date').value;
+      if (!l && ids.every(id => _assignCache[id] && ttSlot(tt, _assignCache[id], day))) { document.getElementById('lk_per').value = 'tt'; window.onLockPeriod(ids.join(',')); }
+    });
   };
   window.saveLockModal = async (ids, clear = false) => {
     ids = idList(ids);
     let data;
+    if (!clear && document.getElementById('lk_per')?.value === 'tt' && _tt) {
+      // 시간표대로: 반마다 그날 그 반 수업 교시
+      const day = document.getElementById('lk_date').value, per = {};
+      ids.forEach(id => { const a = _assignCache[id], t = a && ttSlot(_tt, a, day);
+        if (t) per[id] = { lockStart: new Date(`${day}T${hmMin(t.start)}`), lockEnd: new Date(`${day}T${hmMin(t.end)}`), status: 'OFF' }; });
+      const ok = Object.keys(per);
+      if (!ok.length) { toast('이날 시간표에 이 반들 수업이 없습니다. 교시나 시각을 직접 고르세요.', 'error'); return; }
+      if (ok.every(id => per[id].lockEnd <= new Date())) { toast('끝 시각이 이미 지났습니다.', 'error'); return; }
+      showLoading(true);
+      try {
+        await Promise.all(ok.map(id => updateDoc(doc(db, 'exam_assignments', id), per[id])));
+        ok.forEach(id => { const a = _assignCache[id]; if (a) Object.assign(a, per[id]); });
+        document.getElementById('lockModal')?.remove();
+        toast(`시간표대로 ${ok.length}개 반 저장${ok.length < ids.length ? ` · ${ids.length - ok.length}개 반은 수업이 없어 뺐습니다` : ''}`, ok.length < ids.length ? 'error' : 'success');
+      } catch (e) { toast('저장 오류: ' + e.message, 'error'); }
+      renderAssignList(); showLoading(false);
+      return;
+    }
     if (clear) data = { lockStart: deleteField(), lockEnd: deleteField(), status: 'OFF' };
     else {
       const day = document.getElementById('lk_date').value, s = document.getElementById('lk_s').value, e = document.getElementById('lk_e').value;
@@ -3489,7 +3583,7 @@
     document.getElementById('as_code').value='';
     document.getElementById('as_duration').value='45';
     document.getElementById('as_entryMinutes').value='0';
-    ['as_lkDate','as_lkS','as_lkE'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    ['as_lkDate','as_lkS','as_lkE','as_lkPer'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
     const asSchEl = document.getElementById('as_schoolName'); if(asSchEl) asSchEl.value='';
     document.getElementById('as_grade').value='';
     onAsGradeChange();

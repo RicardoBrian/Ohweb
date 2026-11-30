@@ -93,7 +93,7 @@ const watch = page => {
   page.on('dialog', d => d.accept());
 };
 const obsDocs = async () => { let l; await env.withSecurityRulesDisabled(async c => { l = (await getDocs(collection(c.firestore(), 'observations'))).docs.map(d => ({ id: d.id, ...d.data() })); }); return l; };
-const until = async (f, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = await f(); if (v) return v; await new Promise(r => setTimeout(r, 250)); } return null; };
+const until = async (f, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = await f(); if (v) return v; await new Promise(r => setTimeout(r, 250)); } return null; };
 const URL_ = `http://localhost:8098/k/obs.html?class=${encodeURIComponent(KEY)}`;
 
 try {
@@ -121,7 +121,9 @@ try {
   await page.click('[data-act="next"]');
   ok('[다음 학생 →] 번호 순 다음 학생', (await page.textContent('#panel h2')).includes('4번 최학생'));
   await page.click('#tags [data-tag="좋은 질문"]'); await page.uncheck('#aff'); await page.click('[data-act="save"]');
-  const o2 = await until(async () => (await obsDocs()).find(o => o.studentId === 'StuC'));
+  // 저장은 기기 대기열(obs_queue)을 거쳐 올라간다 — 대기열이 빌 때까지 넉넉히 기다린다(가끔 8초를 넘겼다)
+  await until(() => page.evaluate(() => !(JSON.parse(localStorage.getItem('obs_queue') || '[]')).length), 20000);
+  const o2 = await until(async () => (await obsDocs()).find(o => o.studentId === 'StuC'), 20000);
   ok('빠른 문구만, 기간으로 안 묶기', o2 && o2.text === '' && o2.tags.join() === '좋은 질문' && o2.periodId === null);
   // 반 전체 목록(학생 고르기 풀기) → 고치기·지우기
   await page.click('[data-act="close"]');
