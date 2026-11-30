@@ -28,6 +28,8 @@ await env.withSecurityRulesDisabled(async c => {
   await setDoc(doc(db, 'score_assessments/SA1'), { title: '보고서 평가', subject: '정보', term: '2027-1', maxScore: 10, classKeys: [CK2, CK3], publishedClasses: [], plan: { courseId: 'C1', areaId: 'ar1' },
     criteria: [{ label: '내용', max: 10, levels: [{ score: 10, desc: '잘함' }, { score: 5, desc: '보통' }] }], sources: [] });
   await setDoc(doc(db, 'course_lessons/L1'), { courseId: 'C1', unitId: 'u1', order: 1, name: '보고서 쓰기', docId: 'D1', openTo: ['2', '3'], updatedAt: '2027-03-02' });
+  await setDoc(doc(db, 'course_lessons/L0'), { courseId: 'C1', unitId: 'u1', order: 0, name: '최근에 고친 차시', docId: 'D0', openTo: ['2', '3'], updatedAt: '2027-12-01' });
+  await setDoc(doc(db, 'docs/D0'), { kind: 'lesson', blocks: [{ id: 'q1', type: 'paragraph', data: { text: '다른 차시' } }], tr: {} });
   await setDoc(doc(db, 'docs/D1'), { kind: 'lesson', blocks: [
     { id: 'wr1', type: 'tool', data: { tool: 'write', title: 'AI 윤리 보고서', desc: '세 문단으로 쓰세요.' } },
     { id: 'py1', type: 'tool', data: { tool: 'python', title: '합 구하기', desc: '', starter: '', assess: { areaId: 'ar2', scoreId: '', due: { 2: '2026-01-01T09:00', 3: '2099-12-31T23:00' } } } },
@@ -134,6 +136,7 @@ try {
   ok('서버 doc: 블록·번역에 assess(반별 마감) 안 보냄', !JSON.stringify(d.doc.blocks).includes('"assess"') && !JSON.stringify(d.doc.tr).includes('"assess"'));
   ok('서버 doc: 이 학생 반 마감만(3반)', d.assess?.py1?.due === '2099-12-31T23:00' && d.assess.wr1?.due === '' && d.assess.cb1?.due === '' && !d.assess.py2, JSON.stringify(d.assess));
   const t0 = await call('StuB', { action: 'today' });
+  ok('서버 today: 마감 남은 안 낸 수행평가 차시가 첫 화면(더 최근에 고친 차시보다 먼저)', t0.current === 'L1', t0.current);
   ok('서버 today: 해야 할 수행평가 3개, 마감 있는 것 먼저', JSON.stringify(t0.todo?.map(x => x.blockId)) === JSON.stringify(['py1', 'wr1', 'cb1']) && t0.todo[0].late === false, JSON.stringify(t0.todo));
   const e0 = await call('StuB', { action: 'submit', lessonId: 'L1', blockId: 'wr1' });
   ok('서버 submit: 아무것도 안 썼으면 거절(empty)', e0.empty === true);
@@ -168,8 +171,9 @@ try {
   ok('서버 doc: 글쓰기 칸에 쓴 글', (await call('StuB', { action: 'doc', lessonId: 'L1' })).texts?.wr1?.text === ww.text);
   ok('서버 write-save: 너무 긴 글 거절', /너무 깁니다/.test((await call('StuB', { action: 'write-save', lessonId: 'L1', blockId: 'wr1', text: 'x'.repeat(30001) })).error || ''));
   const t1 = await call('StuB', { action: 'today' });
+  ok('서버 today: 2반 학생은 마감 남은 칸(글쓰기)이 있어 L1', (await call('StuA', { action: 'today' })).current === 'L1');
   ok('서버 today: 낸 것은 빠짐(글쓰기만 남음)', JSON.stringify(t1.todo?.map(x => x.blockId)) === JSON.stringify(['wr1']), JSON.stringify(t1.todo));
-  ok('진행 표시: 낸 칸은 끝', t1.courses[0].lessons[0].progress === 'doing');
+  ok('진행 표시: 낸 칸은 끝', t1.courses[0].lessons.find(l => l.id === 'L1').progress === 'doing');
 
   // ── 학생 화면(StuA, 2반) ──
   const sp = await ctx.newPage(); watchErr(sp, '학생: ');
