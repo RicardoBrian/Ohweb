@@ -358,6 +358,11 @@ export const DOC_CSS = `
 .kd-run__bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .kd-run__bar .k-btn svg { margin-right: 4px; }
 .kd-run__bar .kd-q__stdin { flex: 1 1 200px; }
+/* 발표 장(TV·교실 화면)에선 실행 버튼·되돌리기를 크게 — 뒤에서도 보이고 터치로 누르기 쉽게(§8.37) */
+.kslide .kd-run__bar .k-btn { height: 48px; padding: 0 22px; font-size: 19px; border-radius: 12px; }
+.kslide .kd-run__bar .k-btn svg { width: 20px; height: 20px; margin-right: 6px; }
+.kslide .kd-run__bar .k-ibtn { width: 48px; height: 48px; }
+.kslide .kd-run__bar .k-ibtn svg { width: 22px; height: 22px; }
 .kd-code:hover .kd-code__copy, .kd-code__copy:focus-visible { opacity: 1; }
 .kd-code code { font: inherit; background: none; padding: 0; color: inherit; }
 .kd-code .token.comment, .kd-code .token.prolog { color: #8b9490; font-style: italic; } .kd-code .token.string, .kd-code .token.attr-value { color: #b5d68e; }

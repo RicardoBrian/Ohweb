@@ -285,6 +285,7 @@ try {
   ok('코랩: 다시 열면 낸 노트북이 보이고 버튼은 다시 제출', (await sp.getAttribute('#mine a', 'href')) === U2 && (await sp.textContent('#send')) === '다시 제출');
   await tp.goto('http://localhost:8098/k/work.html?lesson=L3');
   await tp.waitForSelector('[data-stu="StuA"]', { timeout: 20000 });
+  await tp.waitForFunction(() => /제출함/.test(document.querySelector('[data-stu="StuA"]')?.textContent || ''), null, { timeout: 15000 }).catch(() => {}); // 줄이 먼저 그려지고 작업은 나중에 채워진다
   ok('선생님 학생 작업: 코랩 제출함 표시', /제출함/.test(await tp.textContent('[data-stu="StuA"]')));
   await tp.click('[data-stu="StuA"]');
   await tp.waitForSelector('#view a.k-btn--primary', { timeout: 10000 });
@@ -334,6 +335,7 @@ try {
   ok('앱 인벤터: 다시 열면 마지막 제출을 실행, 기록 2개, 버튼은 다시 제출', (await sp.$$('.hist li button')).length === 2 && (await sp.textContent('#send')) === '다시 제출' && (await sp.frameLocator('#run').locator('#phone-screen button').count()) > 0);
   await tp.goto('http://localhost:8098/k/work.html?lesson=L4');
   await tp.waitForSelector('[data-stu="StuA"]', { timeout: 20000 });
+  await tp.waitForFunction(() => /컴포넌트/.test(document.querySelector('[data-stu="StuA"]')?.textContent || ''), null, { timeout: 15000 }).catch(() => {});
   ok('선생님 학생 작업: 컴포넌트·센서 수', /컴포넌트 0 · 센서 2/.test(await tp.textContent('[data-stu="StuA"]')), await tp.textContent('[data-stu="StuA"]'));
   await tp.click('[data-stu="StuA"]');
   await tp.waitForFunction(() => /실행 중/.test(document.getElementById('astate')?.textContent || ''), null, { timeout: 20000 });
