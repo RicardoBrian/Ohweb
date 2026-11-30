@@ -29,7 +29,7 @@ await env.withSecurityRulesDisabled(async c => {
   await S('score_assessments/SA1', { title: '스크래치 수행평가', subject: '정보', term: '2026-2', maxScore: 20, baseScore: 4, classKeys: [CK1, CK2], publishedClasses: [], plan: { courseId: 'C1', areaId: 'a1' },
     criteria: [{ label: '변수 사용', max: 10, levels: [{ score: 10, desc: '변수를 두 가지 이상 씀' }, { score: 6, desc: '변수를 한 가지 씀' }, { score: 2, desc: '변수를 쓰지 않음' }] }, { label: '설명', max: 10 }],
     sources: [{ type: 'work', lessonId: 'L1', blockId: 'b1', label: '스크래치' }] });
-  await S('score_results/SA1_S1', { assessmentId: 'SA1', studentId: 'S1', classKey: CK1, title: '스크래치 수행평가', subject: '정보', term: '2026-2', maxScore: 20, score: 18, status: 'normal', deductions: [], memo: '', published: false,
+  await S('score_results/SA1_S1', { assessmentId: 'SA1', studentId: 'S1', classKey: CK1, title: '스크래치 수행평가', subject: '정보', term: '2026-2', maxScore: 20, score: 18, status: 'normal', deductions: [], memo: '', published: false, dispute: { text: '설명 점수가 왜 8점인지 궁금해요', at: new Date('2026-11-30T05:00:00Z'), checked: false },
     items: [{ label: '변수 사용', max: 10, score: 10, reason: '변수를 두 가지 이상 씀' }, { label: '설명', max: 10, score: 8, reason: '설명이 분명함' }] });
   await S('score_ai/SA1', { sugs: { S2: { 0: { level: 1, reason: '점수 변수 하나만 만듦', flag: false } } } });
   // 시험에서 온 평가
@@ -74,12 +74,19 @@ const coursesInDb = () => readAll('courses');
 
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: SHOT ? 2 : 1 });
+const gasCalls = [];
 await ctx.route('**/*', route => {
   const u = route.request().url();
   const m = u.match(/^https:\/\/www\.gstatic\.com\/firebasejs\/10\.12\.2\/([A-Za-z0-9_-]+\.js)$/);
   if (m) return route.fulfill({ status: 200, contentType: 'text/javascript', body: readFileSync(path.join(FB, m[1])) });
   const k = u.match(/^https:\/\/kakainfo\.com\/kaka\/([a-z-]+\.(css|svg|js))(?:\?v=\w+)?$/);
   if (k) return route.fulfill({ status: 200, contentType: type(k[1]), body: readFileSync(path.join(KAKA, k[1])) });
+  if (u.startsWith('https://script.google.com/macros/')) { // 제출물 드라이브(Apps Script) 대신
+    const body = JSON.parse(route.request().postData()); gasCalls.push(body.action);
+    if (body.action === 'list') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ folders: [{ name: '스크래치 제출' }], truncated: false,
+      files: [{ id: 'f1', name: '20261130_10102_이도윤.txt', mimeType: 'text/plain', size: 2048, path: '1반' }, { id: 'f2', name: '메모.txt', mimeType: 'text/plain', size: 10, path: '1반' }] }) });
+    if (body.action === 'file') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ name: '20261130_10102_이도윤.txt', mimeType: 'text/plain', text: '변수로 점수를 셉니다' }) });
+  }
   if (u.endsWith('/api/translate')) {
     const { texts, targetLang } = JSON.parse(route.request().postData());
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ translations: texts.map(t => ({ text: `[${targetLang}] ${t}` })) }) });
@@ -120,6 +127,37 @@ try {
   ok('표: 빈 칸에 AI 제안(점선)', await page.isVisible('#tb tr[data-sid="S2"] td.c.sug') && (await cell('S2', 0)).trim() === '6');
   ok('반 탭: 1반 채점 1/2', /1반\s*1\/2/.test(await page.textContent('#cls')), await page.textContent('#cls'));
   ok('옛 화면 링크', (await page.getAttribute('#old', 'href')) === '../score.html#a=SA1&c=' + encodeURIComponent(CK1));
+  // ①-2 이의신청: 반 탭 수, 표 표시, [이의신청만], 옆 칸 [확인함]
+  ok('이의신청: 반 탭에 확인 안 한 수·표에 표시', (await page.textContent('[data-cls="' + CK1 + '"] .g-disp')).trim() === '1' && /이의신청/.test(await page.textContent('#tb tr[data-sid="S1"]')));
+  await page.click('#b-disp');
+  await page.waitForFunction(() => document.querySelectorAll('#tb tr[data-sid]').length === 1);
+  ok('이의신청만: 그 학생만', (await page.locator('#tb tr[data-sid="S1"]').count()) === 1);
+  await page.click('#tb tr[data-sid="S1"]');
+  await page.waitForSelector('#side .g-dispute.open');
+  if (SHOT) await page.screenshot({ path: SHOT + '/k-grade-disp.png', clip: { x: 0, y: 0, width: 1280, height: 620 } });
+  ok('옆 칸: 이의 내용', /설명 점수가 왜 8점인지/.test(await page.textContent('#side .g-dispute')));
+  await page.click('#b-dispok');
+  const dd = await waitDoc('score_results/SA1_S1', d => d.dispute?.checked === true);
+  ok('확인함 → dispute.checked(내용은 그대로)', dd?.dispute?.text === '설명 점수가 왜 8점인지 궁금해요' && dd.score === 18);
+  await page.waitForFunction(() => !document.querySelector('[data-cls] .g-disp') && /이의 확인함/.test(document.querySelector('#tb tr[data-sid="S1"]')?.textContent));
+  ok('확인 뒤: 탭 수 사라지고 표 = 이의 확인함', true);
+  await page.click('#b-disp');
+  await page.waitForFunction(() => document.querySelectorAll('#tb tr[data-sid]').length === 2);
+  // ①-3 제출물 연결(드라이브 폴더 → 학번으로)
+  await page.click('#b-drive');
+  await page.fill('.g-modal #drv', 'https://drive.google.com/drive/folders/abc');
+  await page.click('.g-modal #drvGo');
+  await page.waitForFunction(() => /1명에게 연결/.test(document.querySelector('.g-modal #drvGo')?.textContent || ''));
+  ok('제출물: 미리보기(붙인 학생·못 붙인 파일)', /학생 1명 · 파일 1개/.test(await page.textContent('.g-modal')) && /못 붙인 파일 1/.test(await page.textContent('.g-modal')));
+  await page.click('.g-modal #drvGo');
+  const fr = await waitDoc('score_results/SA1_S2', d => d.files?.length === 1);
+  ok('제출물 연결 → 결과에 파일·평가에 폴더', fr.files[0].id === 'f1' && fr.score == null && (await readDoc('score_assessments/SA1')).driveFolders?.[0] === 'https://drive.google.com/drive/folders/abc');
+  await page.waitForSelector('.g-modal', { state: 'detached' });
+  await page.click('#tb tr[data-sid="S2"]');
+  await page.click('#side [data-src="1"]');
+  await page.waitForFunction(() => /변수로 점수를 셉니다/.test(document.querySelector('#srcbody')?.textContent || ''));
+  ok('옆 칸 [제출 파일] 탭: 그 자리에서 보기', true);
+  await page.click('#side [data-src="0"]');
   // ② S2: 제안 수준 고르기 + 점수·사유 → 저장
   await page.click('#tb tr[data-sid="S2"]');
   await page.waitForSelector('#side .g-lv');
@@ -167,6 +205,21 @@ try {
   ok('이 반 공개 → 평가·결과', a1.publishedClasses.join() === CK1 && p1.published && (await readDoc('score_results/SA1_S3')).published === false);
   await page.waitForFunction(() => /공개 취소/.test(document.querySelector('#b-pub')?.textContent));
   ok('공개 뒤 단추 = 공개 취소', true);
+  // ⑥-2 점수 파일: 양식 내려받기 → 고쳐 올리기(미리보기·오류 줄·이력)
+  await page.click('#b-file');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('.g-modal #f-form')]);
+  const form = readFileSync(await dl.path(), 'utf8');
+  ok('양식: 대상 반 명단 + 지금 점수', /① 변수 사용\(10\)/.test(form) && /김하늘,10,9/.test(form) && /박새봄/.test(form), form.split('\n').slice(0, 3).join(' | '));
+  const csv = '학교,학년,반,번호,이름,① 변수 사용(10),② 설명(10),① 감점 사유,② 감점 사유,상태,감점코드,메모,비고\n'
+    + 'S중,1,2,1,박새봄,8,9,변수를 두 가지 씀,잘 설명함,,,,파일 비고\nS중,1,1,9,없는학생,5,5,,,,,,\n';
+  await page.setInputFiles('.g-modal #f-up', { name: '점수.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await page.waitForSelector('.g-modal #f-ok');
+  const pv = await page.textContent('.g-modal');
+  ok('올리기 미리보기: 바뀜 1·오류 1', /바뀜 1/.test(pv) && /오류 1/.test(pv) && /학생을 찾을 수 없습니다/.test(pv), pv.slice(0, 200));
+  await page.click('.g-modal #f-ok');
+  const up = await waitDoc('score_results/SA1_S3', d => d.score === 17);
+  let h3 = []; await env.withSecurityRulesDisabled(async c => { h3 = (await getDocs(collection(c.firestore(), 'score_results/SA1_S3/history'))).docs.map(d => d.data()); });
+  ok('파일 저장: 점수·사유·상태·비고·이력', up.status === 'normal' && up.items[1].reason === '잘 설명함' && (await readDoc('score_notes/SA1')).notes.S3 === '파일 비고' && h3.some(h => /파일/.test(h.summary)));
 
   // ⑦ 시험에서 온 평가
   await page.goto(`http://localhost:8094/k/grade.html?a=SA2&c=${encodeURIComponent(CK1)}`);
@@ -194,6 +247,56 @@ try {
   await page.click('#b-save');
   const sr2 = await waitDoc('score_results/SA2_S1', d => d.score === 9);
   ok('공개 뒤 고치면 점수 확인도', sr2?.items?.[1]?.score === 7 && (await readDoc('exam_progress/AS1_S1')).totalScore === 9);
+  // ⑨ 시험 관리에서 다시 채점 → [다시 맞추기]
+  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'exam_results/AS1_S1_1'), { score: 5, feedback: '근거가 부족함' }, { merge: true }));
+  await page.click('#b-resync');
+  const sr3 = await waitDoc('score_results/SA2_S1', d => d.score === 7);
+  let h2 = []; await env.withSecurityRulesDisabled(async c => { h2 = (await getDocs(collection(c.firestore(), 'score_results/SA2_S1/history'))).docs.map(d => d.data()); });
+  ok('다시 맞추기: 시험 값 → 점수 확인(이력)', sr3?.items?.[1]?.score === 5 && sr3.items[1].reason === '근거가 부족함' && h2.some(h => /시험에서/.test(h.summary)), JSON.stringify(h2.map(h => h.summary)));
+  // ⑩ 채점 목록(grades.html): 목록 → 학기 성적 → 새 평가·고치기·지우기 → 시험에서 가져오기
+  await page.goto('http://localhost:8094/k/grades.html?term=2026-2');
+  await page.waitForSelector('#body tr[data-aid="SA1"]', { timeout: 15000 });
+  ok('목록: 이 학기 평가(시험 표시)', (await page.locator('#body tr[data-aid]').count()) === 2 && /시험/.test(await page.textContent('#body tr[data-aid="SA2"]')));
+  ok('목록 → 채점 화면 링크', (await page.getAttribute('#body tr[data-aid="SA1"] a', 'href')) === 'grade.html?a=SA1');
+  await page.click('[data-tab="sem"]');
+  await page.waitForSelector('#body table');
+  const semT = await page.textContent('#body');
+  const s1row = await page.textContent('#body tr:has-text("김하늘")');
+  ok('학기 성적: 두 평가 합계·등급', /만점 합계 30/.test(semT) && /19\s*7\s*26\s*B/.test(s1row), s1row);
+  if (SHOT) await page.screenshot({ path: SHOT + '/k-grades-sem.png', clip: { x: 0, y: 0, width: 1280, height: 560 } });
+  const [sdl] = await Promise.all([page.waitForEvent('download'), page.click('#b-semcsv')]);
+  ok('학기 성적 CSV', /김하늘,19,7,26,B/.test(readFileSync(await sdl.path(), 'utf8')));
+  await page.click('[data-tab="list"]');
+  await page.click('#b-new');
+  await page.fill('.g-modal #af-title', '포트폴리오');
+  await page.click('.g-modal #af-add'); await page.fill('.g-modal .r [data-c=label]', '완성도'); await page.fill('.g-modal .r [data-c=max]', '5');
+  await page.check(`.g-modal .af-cls input[value="${CK1}"]`);
+  await page.click('.g-modal #af-ok');
+  await page.waitForURL(/grade\.html\?a=/);
+  const nid = new URL(page.url()).searchParams.get('a'), na = await readDoc('score_assessments/' + nid);
+  ok('새 평가 → 채점 화면', na?.title === '포트폴리오' && na.maxScore === 5 && na.classKeys.join() === CK1 && na.criteria[0].label === '완성도');
+  await page.waitForSelector('#tb tr[data-sid="S1"]');
+  await page.click('#b-edit');
+  await page.fill('.g-modal #af-title', '포트폴리오 1차'); await page.fill('.g-modal #af-base', '1');
+  await page.click('.g-modal #af-ok');
+  await waitDoc('score_assessments/' + nid, d => d.title === '포트폴리오 1차' && d.baseScore === 1);
+  await page.waitForSelector('#tb tr[data-sid="S1"]');
+  ok('평가 고치기 → 다시 그림', /포트폴리오 1차/.test(await page.textContent('h1')));
+  await page.click('#b-edit'); await page.click('.g-modal #af-del');
+  await page.waitForURL(/grades\.html/);
+  ok('평가 지우기 → 목록', !(await readDoc('score_assessments/' + nid)));
+  await env.withSecurityRulesDisabled(async c => { const db = c.firestore();
+    await setDoc(doc(db, 'exams/E2'), { title: '2반 퀴즈' });
+    await setDoc(doc(db, 'exam_questions/Q3'), { examId: 'E2', order: 1, type: 'mc', points: 5, title: '정보란', options: ['가', '나'] });
+    await setDoc(doc(db, 'exam_assignments/AS2'), { examId: 'E2', schoolName: 'S중', grade: '1', class: '2' }); });
+  await page.reload(); await page.waitForSelector('#b-exam');
+  await page.click('#b-exam');
+  await page.waitForSelector('.g-modal #fe-ok');
+  ok('시험에서 가져오기: 이미 있는 시험은 못 고름', (await page.getAttribute('.g-modal #fe option[value="E1"]', 'disabled')) !== null);
+  await page.selectOption('.g-modal #fe', 'E2'); await page.click('.g-modal #fe-ok');
+  await page.waitForURL(/grade\.html\?a=/);
+  const ea = await readDoc('score_assessments/' + new URL(page.url()).searchParams.get('a'));
+  ok('시험 → 평가(문항 = 요소, 배정 반)', ea?.source?.examId === 'E2' && ea.classKeys.join() === CK2 && ea.criteria.length === 1 && ea.maxScore === 5, JSON.stringify(ea)?.slice(0, 300));
   ok('오류 없음', !errors.length, errors.join(' / '));
   if (SHOT) await page.screenshot({ path: SHOT + '/k-grade.png', fullPage: true });
 } catch (e) { fails++; console.log('❌ 진행 중 오류 — ' + e.message.split('\n')[0] + ' / 오류: ' + errors.join(' / ').replace(/\n/g, ' ')); if (SHOT) await page.screenshot({ path: SHOT + '/k-grade-error.png', fullPage: true }); }
