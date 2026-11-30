@@ -1148,6 +1148,18 @@ async function tryCloseLog() {
 }
 $('lmCancel').onclick = tryCloseLog;
 $('logModal').addEventListener('mousedown', (e) => { if (e.target === $('logModal')) tryCloseLog(); });
+// 진도로 kaká 차시를 고른 일지를 저장하면 그 반 학생에게 그 차시를 공개한다(관리자 계정만, PLATFORM-DESIGN §8.48).
+// 2026-11-30 사용자: 노트(차시)를 먼저 써서 저장 → 수업일지에서 그 차시를 고르면 그 반에 바로 보이게. 이미 연 반이면 그대로, 닫지는 않는다.
+async function openKaka(data) {
+  if (!S.admin || !String(data.planItem).startsWith('k:') || data.status === 'cancel') return '';
+  const l = S.kaka.lessons.find((x) => 'k:' + x.id === data.planItem), cls = nvGC(data.cls);
+  const c = l && S.kaka.courses.find((x) => x.id === l.courseId);
+  if (!l || !cls || (l.openTo || []).includes(cls) || !(c?.classes || []).map(nvGC).includes(cls)) return '';
+  try {
+    await updateDoc(doc(db, 'course_lessons', l.id), { openTo: [...new Set([...(l.openTo || []), cls])], updatedAt: serverTimestamp() });
+    return `저장했어요 · ${classLabel(data)} 학생에게 kaká 차시를 공개했어요`;
+  } catch (e) { return '저장했어요 · kaká 차시 공개 실패: ' + e.code; }
+}
 async function saveLog() {
   await sdkReady;
   if (!LM) return false;
@@ -1161,7 +1173,7 @@ async function saveLog() {
     updatedAt: serverTimestamp(),
   };
   $('lmSave').disabled = $('lmSaveNext').disabled = true;
-  try { await setDoc(doc(sub('logs'), logId(s)), data); toast('저장했어요'); track('save'); return true; }
+  try { await setDoc(doc(sub('logs'), logId(s)), data); toast((await openKaka(data)) || '저장했어요'); track('save'); return true; }
   catch (e) { toast('저장 실패: ' + e.code); return false; }
   finally { $('lmSave').disabled = $('lmSaveNext').disabled = false; }
 }
