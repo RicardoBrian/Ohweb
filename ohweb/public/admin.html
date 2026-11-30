@@ -332,6 +332,14 @@
     .live-card .lc-off { display:inline-block; padding:1px 7px; border-radius:50px; font-size:0.68rem; font-weight:800; background:rgba(239,68,68,0.15); color:#ef4444; }
     .live-card .lc-warn { color:#ef4444; font-weight:700; }
     .live-card.blink { animation: liveBlink 1s ease-in-out infinite; }
+    /* 자리판 모양(그 반 마지막 컴퓨터실 자리 배치) — 칸 = 교실 칸, 통로는 빈칸 */
+    .live-seatwrap { overflow-x:auto; padding-bottom:4px; }
+    .live-grid.is-seats { grid-template-columns:repeat(var(--cols),minmax(108px,1fr)); gap:8px; min-width:calc(var(--cols) * 116px); }
+    .live-grid.is-seats .live-card { padding:8px 9px; font-size:0.74rem; }
+    .live-gap { min-height:1px; }
+    .live-seat-empty { border:2px dashed rgba(148,163,184,0.35); border-radius:12px; min-height:60px; }
+    .live-front { text-align:center; font-size:0.78rem; font-weight:700; color:var(--sub); padding:6px; margin:6px 0; border-radius:8px; background:rgba(148,163,184,0.15); }
+    .live-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; margin:6px 0 10px; font-size:0.78rem; color:var(--sub); }
     @keyframes liveBlink { 50% { box-shadow:0 0 0 4px rgba(239,68,68,0.7); background:rgba(239,68,68,0.3); } }
     .live-legend { display:flex; gap:12px; flex-wrap:wrap; font-size:0.75rem; color:var(--sub); margin-bottom:10px; }
     .live-legend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:4px; vertical-align:-1px; }
@@ -1154,6 +1162,7 @@
   } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
   import * as QCSV from './exam-qcsv.js?v=20261104a';
   import { COMCI, periodTimes, hm as hmMin } from './k/now-class.js';
+  import { seatLayout } from './k/obs-core.js';
   import { syncExamToScore, examWarn } from './exam-score-sync.js?v=20261127a';
 
   // 인증 확인
@@ -3650,7 +3659,18 @@
   // (다른 탭·메뉴로 이동, 결과 표로 전환, 배정 변경) 구독을 끊는다.
   const LIVE_OFFLINE_MS = 90 * 1000;
   let _resultMode = 'table';
-  const live = { asId: '', unsub: null, ticker: null, progs: new Map(), targets: [], assignment: null, qTitles: {}, qOrder: [], prevAlert: new Map(), blinkUntil: new Map(), peekId: '' };
+  const live = { asId: '', unsub: null, ticker: null, progs: new Map(), targets: [], assignment: null, qTitles: {}, qOrder: [], qForm: {}, forms: [], plan: null, prevAlert: new Map(), blinkUntil: new Map(), peekId: '' };
+  // 자리판 보는 방향: 기본 = 교사 시점(교탁이 아래, 좌우 반대 — 앞에 서서 보는 모양). 자리 배치 화면의 flip 과 같은 뜻
+  let liveFlip = true; try { const v = localStorage.getItem('live_flip'); if (v != null) liveFlip = v === '1'; } catch (e) {}
+  window.toggleLiveFlip = () => { liveFlip = !liveFlip; try { localStorage.setItem('live_flip', liveFlip ? '1' : '0'); } catch (e) {} renderLive(); };
+  // 이 학생 시험지(A·B·C형)의 문항 수 — 형이 있는 시험은 공통 문항 + 그 형 문항만 센다
+  function liveTotal(sid, p) {
+    if (!live.forms.length) return live.qOrder.length;
+    const a = live.assignment || {};
+    const f = [p?.form, a.formMode, a.formByStudent?.[sid]].find(x => live.forms.includes(x));
+    if (!f) return live.qOrder.filter(id => !live.qForm[id]).length || live.qOrder.length;
+    return live.qOrder.filter(id => !live.qForm[id] || live.qForm[id] === f).length;
+  }
   function stopLive() {
     if (live.unsub) { try { live.unsub(); } catch (e) {} }
     clearInterval(live.ticker);
@@ -3679,9 +3699,12 @@
     try {
       const aSnap = await getDoc(doc(db, 'exam_assignments', asId));
       const a = aSnap.exists() ? aSnap.data() : {};
-      const [stSnap, qSnap] = await Promise.all([
+      const key = a.schoolName && a.grade && a.class ? appKey(a.schoolName, a.grade, a.class) : '';
+      const [stSnap, qSnap, eSnap, pSnap] = await Promise.all([
         getDocs(collection(db, 'students')),
         a.examId ? getDocs(query(collection(db, 'exam_questions'), where('examId', '==', a.examId))) : Promise.resolve({ docs: [] }),
+        a.examId ? getDoc(doc(db, 'exams', a.examId)) : Promise.resolve(null),
+        key ? getDocs(query(collection(db, 'seat_plans'), where('classKey', '==', key))).catch(() => ({ docs: [] })) : Promise.resolve({ docs: [] }),
       ]);
       if (live.asId !== asId) return;
       live.assignment = a;
@@ -3692,6 +3715,12 @@
       const qs = qSnap.docs.map(d => ({ id: d.id, ...d.data() }))
         .sort((x, y) => (x.order || 0) - (y.order || 0) || String(x.createdAt || '').localeCompare(String(y.createdAt || '')));
       live.qOrder = qs.map(q => q.id);
+      live.qForm = Object.fromEntries(qs.map(q => [q.id, q.form || '']));
+      live.forms = examFormsOf(eSnap?.exists?.() ? eSnap.data() : null);
+      // 자리판: 그 반의 마지막 컴퓨터실 자리 배치(교실 이름·제목에 '컴'), 없으면 마지막 자리 배치, 없으면 번호 순
+      const ms = v => v?.toMillis?.() ?? (typeof v === 'number' ? v : 0);
+      const plans = pSnap.docs.map(d => d.data()).filter(x => x.room?.cells).sort((x, y) => ms(y.createdAt) - ms(x.createdAt));
+      live.plan = plans.find(x => /컴/.test(`${x.room?.name || ''} ${x.title || ''}`)) || plans[0] || null;
       live.qTitles = Object.fromEntries(qs.map((q, i) => [q.id, `Q${i + 1}. ${q.title || ''}`]));
     } catch (e) {
       if (live.asId === asId) el.innerHTML = '<div style="color:#ef4444;padding:20px;">오류: ' + escHtml(e.message) + '</div>';
@@ -3736,14 +3765,13 @@
     rows.forEach(r => {
       const src = r.p || r.t || {};
       r.name = src.name || r.t?.name || '-';
-      r.num = src.num ?? r.t?.num ?? '';
+      r.num = src.num ?? r.t?.num ?? r.t?.number ?? ''; // 미입장 학생은 학생 문서(number)에서
       r.cls = src.class ?? r.t?.class ?? '';
       r.state = liveState(r.p);
     });
     rows.sort((x, y) => String(x.cls).localeCompare(String(y.cls), 'ko', { numeric: true }) || (parseInt(x.num) || 0) - (parseInt(y.num) || 0));
     const cnt = { none: 0, doing: 0, done: 0, fail: 0 };
     rows.forEach(r => cnt[r.state]++);
-    const total = live.qOrder.length;
     const dur = Number(a.duration) || 0;
     const card = r => {
       const p = r.p || {};
@@ -3751,7 +3779,8 @@
       let lines = '';
       if (r.state !== 'none') {
         const answered = typeof p.answeredCount === 'number' ? p.answeredCount : null;
-        lines += `<div>답 ${answered == null ? '-' : answered}${total ? '/' + total : ''}문항</div>`;
+        const total = liveTotal(r.id, p);
+        lines += `<div>답 ${answered == null ? '-' : answered}${total ? '/' + total : ''}문항${p.form ? ` · ${escHtml(p.form)}형` : ''}</div>`;
         if (r.state === 'doing' || r.state === 'fail') {
           if (dur > 0) {
             const st = tsMs(p.startTime);
@@ -3776,8 +3805,24 @@
         <span><i style="background:#ef4444"></i>제출 실패 ${cnt.fail}</span>
         <span>· 카드를 누르면 현재 답을 봅니다 · ${Math.round(LIVE_OFFLINE_MS / 1000)}초 넘게 소식이 없으면 '연결 끊김'</span>
       </div>
-      ${rows.length ? `<div class="live-grid">${rows.map(card).join('')}</div>` : '<div class="empty-state">대상 학생이 없습니다.</div>'}`;
+      ${rows.length ? liveBody(rows, card) : '<div class="empty-state">대상 학생이 없습니다.</div>'}`;
     live.blinkUntil.forEach((t, id) => { if (t <= now) live.blinkUntil.delete(id); });
+  }
+  // 자리판 모양으로(자리 배치가 있으면) — 자리에 없는 학생은 아래에 번호 순
+  function liveBody(rows, card) {
+    const byId = new Map(rows.map(r => [r.id, r]));
+    const lay = live.plan ? seatLayout(live.plan, rows.map(r => r.id)) : { cols: 0 };
+    if (!lay.cols || lay.cells.every(x => !x?.sid)) return `<div class="live-grid">${rows.map(card).join('')}</div>`;
+    const nRows = lay.cells.length / lay.cols, cells = [];
+    for (let dr = 0; dr < nRows; dr++) for (let dc = 0; dc < lay.cols; dc++) {
+      const r = liveFlip ? nRows - 1 - dr : dr, c = liveFlip ? lay.cols - 1 - dc : dc, x = lay.cells[r * lay.cols + c];
+      cells.push(!x ? '<div class="live-gap"></div>' : x.sid ? card(byId.get(x.sid)) : '<div class="live-seat-empty"></div>');
+    }
+    const front = '<div class="live-front">칠판 · 교탁</div>';
+    const rest = rows.filter(r => lay.rest.includes(r.id));
+    return `<div class="live-bar"><span>자리: ${escHtml(live.plan.title || '자리 배치')} · ${liveFlip ? '교사 시점' : '학생 시점'}</span><button class="btn ghost sm" onclick="toggleLiveFlip()">${liveFlip ? '학생 시점으로' : '교사 시점으로'}</button></div>`
+      + `<div class="live-seatwrap">${liveFlip ? '' : front}<div class="live-grid is-seats" style="--cols:${lay.cols}">${cells.join('')}</div>${liveFlip ? front : ''}</div>`
+      + (rest.length ? `<div class="live-bar"><span>자리 배치에 없는 학생</span></div><div class="live-grid">${rest.map(card).join('')}</div>` : '');
   }
   // 다른 화면에 갔다가 돌아와 현황판이 다시 보이면 구독을 다시 연다.
   new IntersectionObserver(ents => {

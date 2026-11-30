@@ -268,7 +268,11 @@
     .modal-msg.err { color:#ef4444; }
 
     /* 제출 영역 */
-    .submit-area { position: fixed; bottom: 0; left: 0; right: 0; z-index: 100; padding: 16px 24px; background: var(--glass-nav); backdrop-filter: var(--blur); border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    /* [제출하기]는 가운데, 이탈·붙여넣기는 왼쪽. 질문 단추는 이 줄 위로(오른쪽 아래에서 제출 단추를 가리지 않게) */
+    .submit-area { position: fixed; bottom: 0; left: 0; right: 0; z-index: 100; padding: 16px 24px; background: var(--glass-nav); backdrop-filter: var(--blur); border-top: 1px solid var(--border); display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; }
+    .submit-area__info { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+    body:has(#step2:not(.hidden)) .qna-fab { bottom: 96px; }
+    @media (max-width: 600px) { .submit-area { padding: 12px 14px; } body:has(#step2:not(.hidden)) .qna-fab { bottom: 84px; } }
 
     /* 반응형 */
     @media (max-width: 600px) {
@@ -392,9 +396,12 @@
     <div id="questionsWrap"></div>
   </div>
   <div class="submit-area">
-    <div style="font-size:0.82rem;color:var(--sub);" id="alertInfo">이탈 감지: <b id="alertCount">0</b>회</div>
-    <div style="font-size:0.82rem;color:var(--sub);" id="pasteBlockInfo" class="hidden">붙여넣기 차단: <b id="pasteBlockCountEl">0</b>회</div>
+    <div class="submit-area__info">
+      <div style="font-size:0.82rem;color:var(--sub);" id="alertInfo">이탈 감지: <b id="alertCount">0</b>회</div>
+      <div style="font-size:0.82rem;color:var(--sub);" id="pasteBlockInfo" class="hidden">붙여넣기 차단: <b id="pasteBlockCountEl">0</b>회</div>
+    </div>
     <button class="btn accent lg" id="ui-submit-btn" onclick="submitExam()">제출하기</button>
+    <div></div>
   </div>
 </div>
 
