@@ -155,6 +155,8 @@ try {
   await sp.goto('http://localhost:8099/k/#lesson=L1');
   // 게시판 = 결과물 벽: 차시 안 블록 바로 아래(kaká, k/board.js)
   await sp.waitForSelector('.kd-board .kb-tile', { timeout: 20000 });
+  { const bw = await sp.evaluate(() => [document.querySelector('.kd-board').getBoundingClientRect().width, document.querySelector('.page').clientWidth]);
+    ok('넓은 화면: 차시 안 게시판은 읽기 폭보다 넓게', bw[0] > bw[1] + 100, JSON.stringify(bw)); }
   const boardText = () => sp.textContent('.kd-board .kb-wall, .kd-board .kb-shelf');
   ok('학생 차시: 결과물 벽이 그 자리에 — 옛 ohdlet 글 보임, 남의 반·지운 글 안 보임', /옛 글/.test(await boardText()) && !/3반 글|지운 글/.test(await boardText()), await boardText());
   ok('학생 차시: [넓게 보기] → k/board.html', (await sp.getAttribute('.kd-tool__slot a', 'href')) === '/k/board.html?lesson=L1&block=bd1');
@@ -185,7 +187,7 @@ try {
   await sp.click('#kb-detail [data-close]');
   await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'posts/PN1'), { classTitle: '1-2 정보', boardKey: '1-2 정보__S중__g1__c2', grade: '1', group: '2', name: '친구', num: '9', studentId: 'StuY', subKo: '방금 쓴 글', msgKo: '', imgs: [], likes: 0, commentCount: 0, deleted: false, createdAt: new Date(), updatedAt: new Date() }); });
   await sp.waitForFunction(() => document.querySelector('.kd-board').textContent.includes('방금 쓴 글'), null, { timeout: 10000 });
-  const firstRow = await sp.$$eval('.kb-wall__col', cs => cs.map(c => c.querySelector('.kb-tile__sub')?.textContent || ''));
+  const firstRow = await sp.$$eval('.kb-wall__col', cs => cs.map(c => c.querySelector('.kb-tile__sub')?.textContent || '').filter(Boolean));
   ok('실시간: 친구 글이 새로고침 없이 · 새 글부터 가로로(첫 줄 방금 쓴 글 → 내 생각 → 옛 글) · 남의 글 크게 보기엔 고치기 없음', firstRow.length >= 2 && JSON.stringify(firstRow) === JSON.stringify(['방금 쓴 글', '내 생각', '옛 글'].slice(0, firstRow.length)), JSON.stringify(firstRow)); // 단 수는 폭 따라(왼쪽 차시 목록이 있으면 2단)
   if (SHOT) await sp.locator('.kd-board').screenshot({ path: SHOT + '/board-inline.png' });
   await sp.click('.kb-tile[data-post="PN1"] .kb-tile__open'); await sp.waitForSelector('#kb-detail[open] h2', { timeout: 5000 });

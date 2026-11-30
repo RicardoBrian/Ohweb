@@ -191,6 +191,7 @@ function fillTools(root, id, inDeck) {
     s.innerHTML = `<a class="k-ibtn" href="/k/board.html?lesson=${encodeURIComponent(id)}&block=${encodeURIComponent(s.dataset.block)}" aria-label="${esc(t().wide)}" data-tip="${esc(t().wide)}">${icon('expand')}</a>`;
     try { boards.push(mountBoard(box, { board: JSON.parse(s.dataset.board), me: session, lang })); } catch (e) { console.warn('board', e); }
   });
+  fitFrames();
   // AI 실험실: 카드에 우리 모둠 · 지금 단계, [열기]는 차시로 돌아올 수 있게 from= 을 붙인다
   root.querySelectorAll('.kd-tool__slot[data-tool="ailab"]').forEach(s => {
     s.dataset.href = `${s.dataset.href}&from=${encodeURIComponent(id)}`;
@@ -504,9 +505,9 @@ function frameAct(b) {
   if (!big) { fitFrames(); box.scrollIntoView({ block: 'nearest' }); }
 }
 const currentId = () => location.hash.startsWith('#lesson=') ? location.hash.slice(8) : today?.current;
-// 펼친 칸은 읽기 폭(720)보다 넓게: 본문 단(왼쪽 목록 오른쪽 전체)의 가운데, 최대 1200
+// 펼친 칸·게시판은 읽기 폭(720)보다 넓게: 본문 단(왼쪽 목록 오른쪽 전체)의 가운데, 최대 1200
 function fitFrames() {
-  for (const f of document.querySelectorAll('.kd-frame:not(.is-big)')) {
+  for (const f of document.querySelectorAll('.kd-frame:not(.is-big), .kd-board')) {
     f.style.width = ''; f.style.marginLeft = '';
     const side = document.querySelector('.side'), sr = side?.offsetWidth ? side.getBoundingClientRect().right : 0;
     const colL = sr + 24, colR = document.documentElement.clientWidth - 24, w = Math.min(1200, colR - colL);
