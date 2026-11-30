@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, setDoc, getDoc, getDocs, collection } from 'firebase/firestore';
+import { doc, setDoc, deleteDoc, getDoc, getDocs, collection } from 'firebase/firestore';
 
 const ADMIN_ROOT = new URL('../ohweb/public', import.meta.url).pathname;
 const KAKA = new URL('../ohinfo/public/kaka', import.meta.url).pathname;
@@ -49,7 +49,7 @@ const srv = http.createServer((req, res) => {
 
 let fails = 0;
 const ok = (label, cond, extra = '') => { if (cond) console.log('✅ ' + label); else { fails++; console.log('❌ ' + label + (extra ? ' — ' + extra : '')); } };
-const readAll = async name => { let out = []; await env.withSecurityRulesDisabled(async c => { out = (await getDocs(collection(c.firestore(), name))).docs.map(d => d.data()); }); return out; };
+const readAll = async name => { let out = []; await env.withSecurityRulesDisabled(async c => { out = (await getDocs(collection(c.firestore(), name))).docs.map(d => ({ id: d.id, ...d.data() })); }); return out; };
 const lessonsInDb = () => readAll('course_lessons');
 const coursesInDb = () => readAll('courses');
 
@@ -73,7 +73,8 @@ await ctx.route('**/*', route => {
   if (u.startsWith('https://classnote.gwansan.com/api/comci?')) { // 수업일지 시간표: 지금(10분 전 시작) 1교시 = 1학년 1반 정보(§8.26)
     const k = new Date(Date.now() + 9 * 3600000), s0 = Math.max(0, k.getUTCHours() * 60 + k.getUTCMinutes() - 10), hm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
     ttQs.push(new URL(u).search);
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ times: [`1(${hm(s0)})`], lessons: [{ date: k.toISOString().slice(0, 10), period: 1, grade: 1, class: 1, subjectName: '정보' }] }) });
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ times: [`1(${hm(s0)})`, `2(${hm(s0 + 55)})`], lessons: [{ date: k.toISOString().slice(0, 10), period: 1, grade: 1, class: 1, subjectName: '정보' },
+      { date: k.toISOString().slice(0, 10), period: 2, grade: 2, class: 3, subjectName: '과학' }] }) });
   }
   if (u.startsWith('http://localhost:') || u.startsWith('http://127.0.0.1')) return route.continue();
   return route.abort();
@@ -157,22 +158,52 @@ try {
   ok('학생 탭: 이 과목 반 학생만(2명)', rows.length === 2 && rows.some(r => r.includes('가입 전')), rows.join(' | '));
   if (SHOT) await page.screenshot({ path: SHOT + '/k-course-students.png' });
 
+  const hl = ls.find(l => l.name === '반복문');
+  // 확인할 것: 답 안 한 질문 · 열린 도움 요청 · 확인 안 한 이의신청(문장, 화면으로 가는 링크)
+  await env.withSecurityRulesDisabled(async c => {
+    const db = c.firestore();
+    await setDoc(doc(db, 'qna_threads/q1'), { studentName: '김질문', unreadByAdmin: true });
+    await setDoc(doc(db, 'qna_threads/q2'), { studentName: '이읽음', unreadByAdmin: false });
+    await setDoc(doc(db, 'help_requests/h1'), { studentId: 's1', name: '박도움', lessonId: hl.id, open: true });
+    await setDoc(doc(db, 'help_requests/h2'), { studentId: 's2', name: '최해결', lessonId: hl.id, open: false });
+    await setDoc(doc(db, 'score_assessments/SA9'), { title: '조건문 수행평가' });
+    await setDoc(doc(db, 'score_results/r1'), { assessmentId: 'SA9', dispute: { checked: false, text: '다시' } });
+  });
   await page.click('.k-nav a:first-child');
-  await page.waitForSelector('text=다음: 1-1 반복문');
-  ok('오늘: 1반 다음 = 1-1(순서 바꾼 뒤 안 연 첫 차시)', true);
-  await page.waitForSelector('[data-log]');
-  const logLines = await page.locator('.k-columns [data-log]').allTextContents();
-  ok('오늘: 수업일지의 그 반 마지막 일지(오늘까지)가 반 줄에 보임', logLines.length === 1 && logLines[0] === '일지 3/2 · 1-1 반복문', JSON.stringify(logLines));
+  await page.waitForSelector('#today .td-row');
+  const tRows = await page.locator('#today .td-row').allTextContents();
+  ok('오늘: 시간표 교시 순으로 한 줄씩(1교시 kaká 과목, 2교시 다른 과목)', tRows.length === 2 && /1교시/.test(tRows[0]) && tRows[0].includes('1학년 1반 정보')
+    && /2교시/.test(tRows[1]) && tRows[1].includes('2학년 3반 과학') && tRows[1].includes('kaká 과목 없음'), tRows.join(' | '));
   const nowTxt = await page.textContent('#now');
-  ok('오늘: 맨 위 "지금 수업" — 시간표(내 학교·교사 번호)의 지금 교시 반·다음 차시·일지·관찰 링크', /지금 수업 · 1교시/.test(nowTxt) && nowTxt.includes('1학년 정보') && nowTxt.includes('다음: 1-1 반복문') && nowTxt.includes('일지 3/2')
+  ok('오늘: 지금 교시 줄에 띠 · 다음 공개 차시 · 그 반 마지막 일지(오늘까지) · 관찰 링크', (await page.getAttribute('#now', 'class')).includes('is-now') && nowTxt.includes('지금')
+    && nowTxt.includes('다음 공개 1-1 반복문') && nowTxt.includes('일지 3/2 1-1 반복문') && !nowTxt.includes('미래 일지')
     && await page.locator('#now a[href^="obs.html?class=S%EC%A4%91__g1__c1"]').count() === 1 && ttQs[0] === '?code=99&teacher=7', nowTxt + ' ' + ttQs.join());
+  ok('오늘: 아이콘 단추(공개·현황판·관찰) — 글자 단추 없음', await page.locator('#now .td-acts .k-ibtn').count() >= 3 && await page.locator('#today .k-btn').count() === 0);
+  await page.waitForSelector('#checks');
+  const ck = await page.textContent('#checks');
+  ok('확인할 것: 답 안 한 질문 1개(이름) · 도움 요청 1명(차시) · 이의신청 1개(평가 이름), 해결한 것은 빠짐', ck.includes('답하지 않은 질문 1개') && ck.includes('김질문') && !ck.includes('이읽음')
+    && ck.includes('도움 요청 1명') && ck.includes('박도움') && !ck.includes('최해결') && ck.includes('확인 안 한 이의신청 1개') && ck.includes('조건문 수행평가')
+    && await page.locator(`#checks a[href="live.html?lesson=${hl.id}"]`).count() === 1 && await page.locator('#checks a[href="grade.html?a=SA9"]').count() === 1, ck);
+  ok('겹침 없음: "지금 수업" 칸·과목 블록이 따로 없다', await page.locator('.k-columns').count() === 0 && !(await page.textContent('main')).includes('지금 수업'));
   if (SHOT) await page.screenshot({ path: SHOT + '/k-today.png' });
-  await page.click('[data-cls="1"]');
-  await page.waitForSelector('text=다음: 1-3 조건 고르기');
-  await page.click('[data-cls="1"]');
-  await page.waitForSelector('text=모든 차시를 공개했습니다');
+  await page.click('#now [data-cls="1"]');
+  await page.waitForFunction(() => document.querySelector('#now')?.textContent.includes('다음 공개 1-3 조건 고르기'));
+  await page.click('#now [data-cls="1"]');
+  await page.waitForFunction(() => document.querySelector('#now')?.textContent.includes('모든 차시 공개함'));
   ls = await lessonsInDb();
   ok('오늘에서 공개 → 저장', ls.every(l => l.openTo.includes('1')));
+  await env.withSecurityRulesDisabled(async c => { const db = c.firestore(); for (const p of ['qna_threads/q1', 'help_requests/h1', 'score_results/r1']) await deleteDoc(doc(db, p)); });
+  await page.reload();
+  await page.waitForSelector('text=답할 질문·도움 요청·이의신청이 없습니다');
+  ok('확인할 것이 없으면 한 줄로', true);
+  // 시간표가 없으면(수업일지 안 씀) 반마다 다음 차시
+  await page.evaluate(() => localStorage.removeItem('kaka_tt'));
+  let clu; await env.withSecurityRulesDisabled(async c => { clu = (await getDoc(doc(c.firestore(), 'classlog_users/' + myUid))).data(); });
+  await env.withSecurityRulesDisabled(async c => { await deleteDoc(doc(c.firestore(), 'classlog_users/' + myUid)); });
+  await page.reload();
+  await page.waitForSelector('text=반마다 다음 차시');
+  ok('시간표 없음: 반마다 한 줄(1반·2반)', (await page.locator('.td-list .td-row').count()) === 2);
+  await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'classlog_users/' + myUid), clu); });
 
   await page.click('a[href^="course.html"] >> nth=0');
   await page.click('[data-tab="setup"]');
@@ -182,7 +213,7 @@ try {
   ok('지난 과목으로 옮기기', cs[0].status === 'archived');
   await page.goto('http://localhost:8098/k/index.html');
   await page.waitForSelector('text=지난 과목 1개');
-  ok('오늘 화면에서 빠지고 지난 과목에 보인다', !(await page.textContent('main')).includes('다음:'));
+  ok('오늘 화면에서 빠지고 지난 과목에 보인다', !(await page.textContent('main')).includes('다음 공개'));
 
   // ── 노션에서 모두 가져오기(tools/kaka-migrate 가 만든 차시) ──
   await env.withSecurityRulesDisabled(async c => {
@@ -218,7 +249,7 @@ try {
   await page.waitForTimeout(800);
   await page.click('.ag-h button[onclick^="openLockModal"]');
   await page.waitForFunction(() => document.getElementById('lk_perRow')?.style.display === '', null, { timeout: 15000 });
-  ok('시험 시간 창: 교시 고르기(수업 없는 반이 있으면 "시간표대로"를 미리 고르지 않음)', await page.evaluate(() => document.getElementById('lk_per').value === '' && document.getElementById('lk_per').options.length === 3));
+  ok('시험 시간 창: 교시 고르기(수업 없는 반이 있으면 "시간표대로"를 미리 고르지 않음)', await page.evaluate(() => document.getElementById('lk_per').value === '' && document.getElementById('lk_per').options.length === 4));
   await page.selectOption('#lk_per', 'tt');
   const prev = await page.textContent('#lk_prev');
   ok('"시간표대로": 반마다 그날 교시, 수업 없는 반은 뺀다고 표시', /1학년 1반 · 1교시/.test(prev) && /수업 없음/.test(prev), prev);
