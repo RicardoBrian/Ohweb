@@ -1,10 +1,11 @@
 // kaká 선생님 화면 공통 — 로그인 확인, 머리글, 알림, 대화창, 과목 자료 읽기·쓰기.
 // 자료 구조: PLATFORM-DESIGN.md §8 (courses, course_lessons). 스타일: kakainfo.com/kaka/kaka.css
 import { db, auth } from '../firebase-config.js';
+import { googleSignIn } from '../login.js';
 import {
   collection, doc, getDoc, getDocs, addDoc, setDoc, updateDoc, deleteDoc, query, where, serverTimestamp, writeBatch,
 } from '/vibe/shared/fake-firebase/firebase-firestore.js';
-import { onAuthStateChanged, GoogleAuthProvider, signInWithPopup } from '/vibe/shared/fake-firebase/firebase-auth.js';
+import { onAuthStateChanged } from '/vibe/shared/fake-firebase/firebase-auth.js';
 
 export { db, collection, doc, getDoc, getDocs, addDoc, setDoc, updateDoc, deleteDoc, query, where, serverTimestamp, writeBatch };
 
@@ -28,7 +29,7 @@ export function requireAdmin() {
       document.body.innerHTML = header('') + `<main class="k-page"><div class="k-page__head"><h1 class="t-display">선생님 로그인</h1>
         <p class="k-muted" style="margin:0">${user ? esc(user.email) + ' 계정은 선생님 계정이 아닙니다.' : '구글 계정으로 로그인하세요.'}</p></div>
         <button class="k-btn k-btn--primary" id="login">구글로 로그인</button></main>`;
-      $('#login').onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(e => toast('로그인하지 못했습니다: ' + e.code));
+      $('#login').onclick = () => googleSignIn().catch(e => toast('로그인하지 못했습니다: ' + e.code));
     });
   });
 }
