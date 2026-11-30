@@ -29,6 +29,7 @@ await env.withSecurityRulesDisabled(async c => {
   await A('A1', '가위바위보 AI', { kind: 'image' });
   await A('A2', '표로 예측하기', { kind: 'table' });
   await A('A3', '글 분류하기', { kind: 'text' });
+  await A('AOFF', '아직 안 연 수행평가', { kind: 'image', status: 'OFF' });
   const pair = (id, asId, extra = {}) => setDoc(doc(db, 'ai_pairs/' + id), { asId, no: 1, members: ['StuA', 'StuB'], memberEmails: [EM.StuA, EM.StuB], leaderId: 'StuA', memberNames: { StuA: '김학생', StuB: '박학생' }, ...extra });
   await pair('P1', 'A1', { round: 1, currentProjectId: 'P1_1' });
   await pair('P2', 'A2'); await pair('P3', 'A3');
@@ -229,6 +230,12 @@ try {
   ok('모둠 없음: AI 칸에 안내만', info && info.blocks.length === 1 && info.blocks[0] === 'status' && await f.evaluate(() => kScratch.vm.runtime._blockInfo.find(x => x.id === 'kakaAI').blocks[0].info.text) === '아직 AI 실험실 모둠이 없습니다', JSON.stringify(info));
   f = await openSc('s5');
   ok('AI 실험실 수업을 안 고른 스크래치: AI 칸 없음', !(await aiBlocks(f)));
+  // 차시에서 고른 수업이 꺼져 있으면: 다른(켜진) 수업으로 넘기지 않고 '아직 안 열었어요' + [다시 확인]
+  const q = await ctx.newPage(); watchErr(q, '꺼진 수업: ');
+  await q.goto('http://localhost:8099/ailab.html?as=AOFF&from=L1');
+  await q.waitForSelector('#recheck', { timeout: 20000 });
+  ok('꺼진 수업 ?as= → 다른 수업으로 안 넘기고 안내', /아직 안 열었어요/.test(await q.textContent('#main')) && !(await q.$('.stepper')));
+  await q.close();
   ok('화면 오류 없음', errors.length === 0, errors.join(' | '));
 } catch (e) { fails++; console.log('❌ 진행 중 오류 — ' + e.message.split('\n')[0]); }
 
