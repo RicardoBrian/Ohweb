@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, setDoc } from 'firebase/firestore';
+import { doc, setDoc, getDoc } from 'firebase/firestore';
 import { onRequest as lessonApi } from '../ohinfo/functions/api/lesson.js';
 
 const ROOT = new URL('../ohinfo/public', import.meta.url).pathname;
@@ -56,6 +56,16 @@ ok('내 과목만(다른 학교·지난 학기 빠짐)', a.courses?.map(c => c.i
 ok('내 반에 공개된 차시만, 번호는 선생님 화면과 같게', a.courses?.[0]?.lessons.map(l => `${l.id}:${l.no}`).join() === 'L1:1-1,L2:1-2');
 ok('지금 차시 = 가장 최근에 공개된 것', a.current === 'L2');
 ok('CORS 는 kakainfo.com', a.cors === 'https://kakainfo.com');
+// §8.48 수업일지에 이 반 진도로 적은 차시(logAt.{반})가 첫 화면 — 더 최근에 고친 차시·앞날 일지보다 먼저, 다른 반 일지는 상관없음
+await env.withSecurityRulesDisabled(async c => { const db = c.firestore();
+  await setDoc(doc(db, 'course_lessons/L1'), { logAt: { '2': '2026-03-01|02|1', '3': '2026-03-05|01|1' } }, { merge: true });
+  await setDoc(doc(db, 'course_lessons/L2'), { logAt: { '2': '2999-01-01|01|1' } }, { merge: true }); });
+ok('지금 차시 = 수업일지에 이 반 진도로 적은 차시(더 최근에 고친 차시·앞날 일지보다 먼저)', (await call({ action: 'today', idToken: tok.StuA, studentDocId: 'StuA' })).current === 'L1');
+await env.withSecurityRulesDisabled(async c => { const db = c.firestore();
+  await setDoc(doc(db, 'course_lessons/L2'), { logAt: { '2': '2026-03-02|03|1' } }, { merge: true }); });
+ok('같은 반 일지가 더 늦으면 그 차시', (await call({ action: 'today', idToken: tok.StuA, studentDocId: 'StuA' })).current === 'L2');
+await env.withSecurityRulesDisabled(async c => { const db = c.firestore();
+  for (const id of ['L1', 'L2']) { const { logAt, ...rest } = (await getDoc(doc(db, 'course_lessons/' + id))).data(); await setDoc(doc(db, 'course_lessons/' + id), rest); } });
 const d1 = await call({ action: 'doc', idToken: tok.StuA, studentDocId: 'StuA', lessonId: 'L1' });
 ok('차시 문서를 받는다', d1.doc?.blocks?.length === 2 && d1.lesson?.no === '1-1');
 ok('발표자 메모는 원문·번역 모두 빠진다', !JSON.stringify(d1).includes('메모비밀') && !JSON.stringify(d1).includes('secret note'));
