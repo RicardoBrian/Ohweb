@@ -15,11 +15,8 @@
       return !!_user && _user.email === ADMIN_EMAIL;
     },
     async login() {
-      const [{ auth }, { GoogleAuthProvider, signInWithPopup }] = await Promise.all([
-        import('./firebase-config.js'),
-        import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js'),
-      ]);
-      await signInWithPopup(auth, new GoogleAuthProvider());
+      const { googleSignIn } = await import('./login.js');
+      await googleSignIn();
     },
     async logout() {
       const [{ auth }, { signOut }] = await Promise.all([
