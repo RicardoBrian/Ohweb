@@ -195,15 +195,23 @@ try {
     });
     await sp.reload(); await sp.waitForSelector('.kd-tool[data-block="rp1"] .kd-tool__slot a');
     ok('5. 보고서 카드: [보고서] 표시 · [열기]', (await sp.textContent('.kd-tool[data-block="rp1"] .k-tag')) === '보고서');
+    // 넓은 화면: 오른쪽 "제출할 것"에 보고서 · 안 냄(2026-11-30 사용자: 설명 왼쪽, 낼 것 오른쪽)
+    await sp.waitForSelector('.rail .rail__it .kd-assess__st');
+    ok('5. 오른쪽 제출할 것: 보고서 칸 · 안 냄', await sp.evaluate(() => { const r = document.querySelector('.rail'), m = document.querySelector('.layout > main').getBoundingClientRect(); return r.offsetWidth >= 280 && r.getBoundingClientRect().left >= m.right - 1; })
+      && (await sp.textContent('.rail__it .rail__t')) === '보고서보고서 쓰기' && (await sp.textContent('.rail__it .kd-assess__st')) === '안 냄', await sp.evaluate(() => document.querySelector('.rail')?.outerHTML.slice(0, 400)));
     await sp.click('.kd-tool[data-block="rp1"] .kd-tool__slot a');
-    const rf = sp.frameLocator('.kd-tool[data-block="rp1"] + .kd-frame iframe');
+    const rf = sp.frameLocator('.rail__frame iframe');
     await rf.locator('textarea').waitFor({ timeout: 15000 });
     const hdr = await sp.frames().find(f => f.url().includes('form.html')).evaluate(() => getComputedStyle(document.querySelector('.k-header')).display);
-    ok('5. 보고서: 차시 안에 펼쳐 열림(주소 그대로, 머리 막대 숨김)', sp.url().endsWith('/k/') && hdr === 'none', hdr);
+    ok('5. 본문 [열기] → 오른쪽 칸 안에 열림(카드 아래 아님, 주소 그대로, 머리 막대 숨김)', sp.url().endsWith('/k/') && hdr === 'none' && !(await sp.$('.kd-tool[data-block="rp1"] + .kd-frame')), hdr);
+    ok('5. 오른쪽에 열면 넓어지고 왼쪽 목록은 접힘, 본문은 왼쪽에 그대로', await sp.evaluate(() => { const r = document.querySelector('.rail').getBoundingClientRect(), m = document.querySelector('.layout > main').getBoundingClientRect(); return r.width >= 440 && !document.querySelector('.side').offsetWidth && m.right <= r.left + 1 && m.width >= 560; }),
+      await sp.evaluate(() => JSON.stringify([document.querySelector('.rail').offsetWidth, document.querySelector('.layout > main').offsetWidth])));
+    if (SHOT) await sp.screenshot({ path: SHOT + '/flow-rail.png' });
     await rf.locator('textarea').fill('펭귄 종류를 맞히는 문제');
     await sp.waitForTimeout(900);
-    await sp.click('.kd-tool[data-block="rp1"] + .kd-frame [data-frame="close"]');
-    await sp.click('.kd-tool[data-block="rp1"] .kd-tool__slot a');
+    await sp.click('.rail__bar [data-rail-open]');
+    ok('5. 오른쪽 칸 닫기 → 좁아지고 [열기]', await sp.evaluate(() => !document.querySelector('.rail__frame') && document.querySelector('.rail').offsetWidth < 400) && (await sp.textContent('.rail__it [data-rail-open]')) === '열기');
+    await sp.click('.rail__it [data-rail-open]');
     await rf.locator('textarea').waitFor({ timeout: 15000 });
     ok('5. 보고서: 쓰던 답이 닫았다 열어도 남음', (await rf.locator('textarea').inputValue()) === '펭귄 종류를 맞히는 문제');
     await rf.locator('input.k-input').fill('결정트리');
@@ -211,11 +219,20 @@ try {
     await rf.locator('text=냈습니다').waitFor({ timeout: 10000 });
     const rs = (await all('student_form_responses')).filter(r => r.formId === 'RF');
     ok('5. 보고서 [내기] → 설문 응답 한 건(학생·답)', rs.length === 1 && rs[0].respondentId === 'StuA' && rs[0].answers[0].answer === '펭귄 종류를 맞히는 문제' && rs[0].answers[1].answer === '결정트리', JSON.stringify(rs));
-    await sp.click('.kd-tool[data-block="rp1"] + .kd-frame [data-frame="close"]');
-    await sp.click('.kd-tool[data-block="rp1"] .kd-tool__slot a');
+    await sp.click('.rail__bar [data-rail-open]');
+    await sp.waitForFunction(() => /^냄 /.test(document.querySelector('.rail__it .kd-assess__st')?.textContent || ''), null, { timeout: 10000 }).catch(() => {});
+    ok('5. 닫으면 오른쪽에 "냄 ○시"', /^냄 /.test(await sp.textContent('.rail__it .kd-assess__st')), await sp.textContent('.rail__it'));
+    await sp.click('.rail__it [data-rail-open]');
     await rf.locator('text=낸 응답을 고치는 중').waitFor({ timeout: 15000 });
     ok('5. 보고서: 다시 열면 낸 답을 불러와 고칠 수 있음', (await rf.locator('textarea').inputValue()) === '펭귄 종류를 맞히는 문제');
+    await sp.click('.rail__bar [data-rail-open]');
+    // 좁은 화면(1100 미만): 오른쪽 칸 없이 전처럼 카드 아래에 펼침
+    await sp.setViewportSize({ width: 1000, height: 860 }); await sp.reload(); await sp.waitForSelector('.kd-tool[data-block="rp1"] .kd-tool__slot a');
+    await sp.click('.kd-tool[data-block="rp1"] .kd-tool__slot a');
+    await sp.frameLocator('.kd-tool[data-block="rp1"] + .kd-frame iframe').locator('textarea').waitFor({ timeout: 15000 });
+    ok('5. 좁은 화면: 오른쪽 칸 없음, 카드 아래에 펼침', await sp.evaluate(() => !document.querySelector('.rail')?.offsetWidth && document.documentElement.scrollWidth <= innerWidth));
     await sp.click('.kd-tool[data-block="rp1"] + .kd-frame [data-frame="close"]');
+    await sp.setViewportSize({ width: 1280, height: 860 });
     await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'docs/' + L0.docId), D0); });
     await sp.reload(); await sp.waitForSelector('.kd-tool__slot a');
   }
