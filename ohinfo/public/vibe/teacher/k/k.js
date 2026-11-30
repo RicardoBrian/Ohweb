@@ -18,7 +18,7 @@ export const chip = (cls, text) => `<span class="k-chip ${cls ? 'k-chip--' + cls
 import { LOGO_SVG } from 'https://kakainfo.com/kaka/logo.js?v=1128';
 import { COMCI, nowSlot, courseFor } from './now-class.js?v=1';
 export { nowSlot, courseFor, periodTimes, hm } from './now-class.js?v=1';
-import { captionHub } from 'https://kakainfo.com/kaka/caption.js?v=2';
+import { captionHub } from 'https://kakainfo.com/kaka/caption.js?v=3';
 
 // 로그인: 선생님 계정이 아니면 로그인 버튼만 보여 주고 멈춘다.
 export function requireAdmin() {
@@ -159,12 +159,8 @@ export function lastOpenFor(ordered, cls) {
 }
 
 // 실시간 자막(kakainfo.com/kaka/caption.js, PLATFORM-DESIGN §8.45): 선생님 화면 어디서나 왼쪽 아래 [자막].
-// 과목은 지금 시간표 수업, 없으면 고르기. 켜 두면 화면을 옮겨도 이어 간다. 작은 창(pop)·액자 안에서는 안 띄움.
+// 켤 때 과목·반을 고른다(시간표 안 봄). 켜 두면 화면을 옮겨도 이어 간다. 작은 창(pop)·액자 안에서는 안 띄움.
 export function captions() {
   if (window.top !== window || new URLSearchParams(location.search).has('pop')) return null;
-  return captionHub({
-    db, idToken: () => auth.currentUser.getIdToken(),
-    courses: loadCourses,
-    nowCourse: async cs => (await loadNowClass(cs))?.course?.id || null,
-  });
+  return captionHub({ db, idToken: () => auth.currentUser.getIdToken(), courses: loadCourses });
 }
