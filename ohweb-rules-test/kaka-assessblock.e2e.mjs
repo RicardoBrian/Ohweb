@@ -52,7 +52,14 @@ const piston = http.createServer((req, res) => {
     const j = JSON.parse(b || '{}'), r = pyRun(j.files?.[0]?.content || '', j.stdin); res.end(JSON.stringify({ run: { stdout: r.stdout, stderr: r.stderr, code: 0 } }));
   });
 }).listen(8097);
-const apiEnv = { FIRESTORE_EMULATOR_HOST: '127.0.0.1:8181', FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099', FIREBASE_PROJECT_ID: 'ohweb-93062', PISTON_URL: 'http://127.0.0.1:8097' };
+// 가짜 구글 드라이브 보기 화면: 아이디로 노트북·권한 없음·CSV·없음을 흉내
+const drive = http.createServer((req, res) => {
+  const id = (req.url.match(/\/file\/d\/([\w-]+)\/view/) || [])[1] || '';
+  if (id.startsWith('private')) { res.writeHead(302, { location: 'https://accounts.google.com/ServiceLogin?continue=x' }); return res.end(); }
+  if (id.startsWith('missing')) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { 'content-type': 'text/html' }); res.end(`<html><head><title>${id.startsWith('csv') ? 'data.csv' : '내 과제.ipynb'} - Google Drive</title></head></html>`);
+}).listen(8096);
+const apiEnv = { FIRESTORE_EMULATOR_HOST: '127.0.0.1:8181', FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099', FIREBASE_PROJECT_ID: 'ohweb-93062', PISTON_URL: 'http://127.0.0.1:8097', DRIVE_VIEW_BASE: 'http://127.0.0.1:8096' };
 const call = async (who, body) => { const res = await lessonApi({ request: new Request('http://x/api/lesson', { method: 'POST', body: JSON.stringify({ idToken: tok[who], studentDocId: who, ...body }) }), env: apiEnv }); return res.json(); };
 const read = async p => { let v; await env.withSecurityRulesDisabled(async c => { v = (await getDoc(doc(c.firestore(), p))).data(); }); return v; };
 let fails = 0;
@@ -146,9 +153,15 @@ try {
   await call('StuA', { action: 'work-save', lessonId: 'L1', blockId: 'py1', code: 'print(2)' });
   const s3 = await call('StuA', { action: 'submit', lessonId: 'L1', blockId: 'py1' });
   ok('서버: 2반은 마감(2026-01-01) 지남 → 그래도 내지고 늦음', s3.assess?.late === true && (await read('work/StuA_L1_py1')).late === true);
-  await call('StuB', { action: 'colab-submit', lessonId: 'L1', blockId: 'cb1', url: 'https://colab.research.google.com/drive/abcdefghijk123' });
+  const cs = u => call('StuB', { action: 'colab-submit', lessonId: 'L1', blockId: 'cb1', url: u });
+  const c1 = await cs('https://colab.research.google.com/drive/privatexxxx123');
+  ok('코랩: 공유 권한 안 연 링크는 거절(일반 액세스 안내)', c1.noShare === true && /링크가 있는 모든 사용자/.test(c1.error) && !(await read('work/StuB_L1_cb1')), JSON.stringify(c1));
+  const c2 = await cs('https://drive.google.com/file/d/csvfilexxxx123/view?usp=sharing');
+  ok('코랩: 노트북 아닌 파일(CSV)은 거절, 파일 이름 알려 줌', c2.notNotebook === true && c2.name === 'data.csv', JSON.stringify(c2));
+  ok('코랩: 없는 파일은 거절', (await cs('https://drive.google.com/file/d/missingxxxx123/view')).notFound === true);
+  await cs('https://colab.research.google.com/drive/abcdefghijk123');
   const wc = await read('work/StuB_L1_cb1');
-  ok('서버: 수행평가 코랩은 제출이 곧 냄', !!wc?.submittedAt && wc.submitCount === 1 && wc.late === false);
+  ok('서버: 볼 수 있는 노트북만 받음 — 수행평가 코랩은 제출이 곧 냄', !!wc?.submittedAt && wc.submitCount === 1 && wc.late === false && wc.name === '내 과제.ipynb', JSON.stringify(wc));
   const ws = await call('StuB', { action: 'write-save', lessonId: 'L1', blockId: 'wr1', text: '인공지능은 편리하지만 책임이 필요하다.' });
   const ww = await read('work/StuB_L1_wr1');
   ok('서버 write-save: 글·글자 수 저장', ws.updatedAt && ww?.text === '인공지능은 편리하지만 책임이 필요하다.' && ww.chars === 18 && ww.tool === 'write', JSON.stringify(ww));
@@ -214,5 +227,5 @@ try {
   ok('화면 오류 없음', errors.length === 0, errors.join(' | '));
 } catch (e) { fails++; console.log('❌ 진행 중 오류 — ' + e.message.split('\n')[0]); }
 
-await browser.close(); sv1.close(); sv2.close(); piston.close(); await env.cleanup();
+await browser.close(); sv1.close(); sv2.close(); piston.close(); drive.close(); await env.cleanup();
 console.log(fails ? `\n실패 ${fails}건` : '\n전부 통과'); process.exit(fails ? 1 : 0);

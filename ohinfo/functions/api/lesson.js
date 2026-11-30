@@ -11,7 +11,8 @@
  *   aia-open / aia-submit / aia-file — 앱 인벤터 도구 블록. .aia 를 scratch_assets 에 {MD5}.aia 로, 제출 기록은 work·work_history.
  *   quiz-check — 확인 문제 한 문제 채점(연습: 정답·해설 바로, 다시 풀기 됨). doc 에는 정답·해설을 빼고 이 학생 결과(quiz)를 붙인다.
  *   help — [도움 요청] ask·cancel·state. help_requests/{학생ID_차시ID} 하나(open), 선생님 현황판이 실시간으로 보고 해결한다.
- *   colab-open / colab-submit — 코랩 도구 블록. 학생이 만든 노트북 공유 링크를 제출(work·work_history 에 url).
+ *   colab-open / colab-submit — 코랩 도구 블록. 학생이 만든 노트북 공유 링크를 제출(work·work_history 에 url). 링크가 공개·노트북인지 드라이브로 확인.
+ *   write-save — 글쓰기 칸(work.text). submit — 수행평가 칸 [제출](§8.40).
  *   scratch-open / scratch-load / scratch-save / scratch-asset — 스크래치 도구 블록. 작품은 Firestore
  *     scratch_projects(project.json) + scratch_assets(그림·소리, MD5 이름으로 한 벌만) — lib/scratch-store.js
  * 마스터 계정(isMaster)은 선생님 확인용이라 학교·반과 공개 여부를 따지지 않는다.
@@ -302,7 +303,29 @@ async function actionScratch(db, student, studentId, body) {
 
 // ── 학생 작업(코랩): 학생이 자기 구글 계정에서 만든 노트북의 공유 링크를 제출한다 ──
 const COLAB_RE = /^https:\/\/(colab\.research\.google\.com\/drive\/[\w-]{10,}|drive\.google\.com\/file\/d\/[\w-]{10,})[^\s<>"']{0,300}$/;
-async function actionColab(db, student, studentId, body) {
+// 낸 링크가 정말 볼 수 있는 노트북인지: 로그인 없이 드라이브 보기 화면을 열어 본다(2026-11-30 사용자: 권한 안 연 링크는 제출 안 되게).
+//   찾을 수 없음 → 404 · 권한 없음 → 로그인 화면으로 넘김(401·403 포함) · 노트북 아님(.ipynb 아닌 파일 — 실제로 CSV 를 낸 학생이 있었음)
+//   구글이 답을 안 주면(시간 초과 등) 막지 않는다. 에뮬레이터 테스트는 DRIVE_VIEW_BASE 를 줄 때만 확인한다.
+const driveId = url => (url.match(/\/(?:drive|file\/d)\/([\w-]{10,})/) || [])[1] || '';
+async function checkColab(env, url) {
+  const base = env.DRIVE_VIEW_BASE || (env.FIRESTORE_EMULATOR_HOST ? '' : 'https://drive.google.com');
+  const id = driveId(url);
+  if (!base || !id) return { ok: true };
+  let res;
+  try { res = await fetch(`${base}/file/d/${id}/view`, { redirect: 'manual', signal: AbortSignal.timeout(6000), headers: { 'user-agent': 'Mozilla/5.0 kakainfo', 'accept-language': 'en' } }); }
+  catch { return { ok: true, unknown: true }; }
+  const loc = res.headers.get('location') || '';
+  if (res.status === 404) return { error: '링크의 파일을 찾을 수 없습니다. 링크를 다시 복사해 붙여 넣으세요.', notFound: true };
+  if (res.status === 401 || res.status === 403 || (res.status >= 300 && res.status < 400 && /accounts\.google\.com|ServiceLogin/.test(loc))) return { error: SHARE_MSG, noShare: true };
+  if (res.status !== 200) return { ok: true, unknown: true };
+  const html = (await res.text()).slice(0, 200000), title = (html.match(/<title>([^<]*)<\/title>/) || [])[1] || '';
+  if (/accounts\.google\.com\/(ServiceLogin|v3\/signin)/.test(html) && !/ - Google Drive$/.test(title.trim())) return { error: SHARE_MSG, noShare: true };
+  const name = title.replace(/\s*-\s*Google Drive\s*$/, '').trim();
+  if (name && /\.[a-z0-9]{1,5}$/i.test(name) && !/\.ipynb$/i.test(name)) return { error: `코랩 노트북(.ipynb)이 아닙니다 — 낸 파일: ${name}. 코랩에서 [공유]를 눌러 노트북 링크를 복사하세요.`, notNotebook: true, name };
+  return { ok: true, name };
+}
+const SHARE_MSG = '선생님이 열 수 없는 링크입니다. 코랩 [공유] → 일반 액세스를 "링크가 있는 모든 사용자"로 바꾼 뒤 링크를 다시 복사해 내세요.';
+async function actionColab(db, student, studentId, body, env = {}) {
   const { action, lessonId, blockId } = body;
   const t = await openTool(db, student, lessonId, blockId, 'colab');
   if (!t) return json(CLOSED);
@@ -315,10 +338,12 @@ async function actionColab(db, student, studentId, body) {
   }
   const url = String(body.url || '').trim();
   if (!COLAB_RE.test(url)) return json({ error: '코랩 노트북 공유 링크가 아닙니다.', badUrl: true }, 400);
+  const chk = await checkColab(env, url);
+  if (chk.error) return json({ ...chk, badUrl: true }, 400);
   const at = new Date().toISOString(), w = await db.get(`work/${workId}`);
   await db.add('work_history', { workId, studentId, lessonId, blockId, tool: 'colab', url, at, reason: 'submit' });
   await db.set(`work/${workId}`, { studentId, schoolName: student.schoolName || '', grade: normGC(student.grade), class: normGC(student.class),
-    number: Number(student.number) || 0, courseId: t.course.id, lessonId, blockId, tool: 'colab', url, updatedAt: at, createdAt: w?.createdAt || at, saves: (Number(w?.saves) || 0) + 1,
+    number: Number(student.number) || 0, courseId: t.course.id, lessonId, blockId, tool: 'colab', url, ...(chk.name ? { name: chk.name } : {}), updatedAt: at, createdAt: w?.createdAt || at, saves: (Number(w?.saves) || 0) + 1,
     ...(t.block.data.assess ? submitted(w, dueFor(t.block.data.assess.due, student), at) : keepSub(w)) });
   return json({ submittedAt: at, history: await hist() });
 }
@@ -493,7 +518,7 @@ async function handle(request, env) {
     if (action === 'write-save') return await actionWrite(db, student, studentDocId, body);
     if (action === 'submit') return await actionSubmit(db, student, studentDocId, body);
     if (action === 'quiz-check') return await actionQuiz(db, student, studentDocId, body, env);
-    if (action.startsWith('colab-')) return await actionColab(db, student, studentDocId, body);
+    if (action.startsWith('colab-')) return await actionColab(db, student, studentDocId, body, env);
     if (action.startsWith('aia-') || action === 'aicode-set') return await actionAia(db, student, studentDocId, body);
     return await actionWork(db, student, studentDocId, body);
   } catch (e) {
