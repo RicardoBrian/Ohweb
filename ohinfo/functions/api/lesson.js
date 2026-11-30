@@ -81,6 +81,9 @@ async function actionToday(db, student, studentId = '') {
     }
   }
   todo.sort((a, b) => (a.due ? 0 : 1) - (b.due ? 0 : 1) || String(a.due).localeCompare(String(b.due)));
+  // 첫 화면: 마감이 남은 안 낸 수행평가가 있으면 그 차시(마감 가까운 것)부터 — 다른 차시를 고쳐도 평가 차시가 먼저 보이게
+  const urgent = todo.find(x => x.due && !x.late);
+  if (urgent) current = urgent.lessonId;
   return json({ courses: out, current, todo });
 }
 
