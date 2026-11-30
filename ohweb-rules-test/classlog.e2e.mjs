@@ -787,6 +787,13 @@ await shot(P, '10-week-dark');
     if (!saved) await new Promise((r) => setTimeout(r, 200));
   }
   ok('kaká: 고른 차시가 일지 진도로 저장(planItem=k:차시ID, 진도 글 = "1-2 반복")', saved?.unit === '1-2 반복' && saved.grade === 3 && saved.cls === 1, JSON.stringify(saved));
+  // §8.48: 그 반(3-1) 학생에게 그 kaká 차시를 공개(다른 차시·다른 반은 그대로)
+  let kl = {};
+  for (let i = 0; i < 30 && !(kl.K2?.openTo || []).includes('1'); i++) {
+    await env.withSecurityRulesDisabled(async (c) => { for (const id of ['K2', 'K3']) kl[id] = (await c.firestore().doc('course_lessons/' + id).get()).data(); });
+    if (!(kl.K2?.openTo || []).includes('1')) await new Promise((r) => setTimeout(r, 200));
+  }
+  ok('kaká: 일지 저장 → 그 반에 그 차시 공개(openTo 에 1), 다른 차시는 그대로', JSON.stringify(kl.K2?.openTo) === '["1"]' && JSON.stringify(kl.K3?.openTo) === '[]', JSON.stringify(kl));
   // 다른 선생님(관리자 아님)은 kaká 를 못 읽고, 목록에도 없다
   await p.click('.side-item[data-go="week"]');
   await p.selectOption('#weekSel', '1');
