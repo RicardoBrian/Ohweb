@@ -1,6 +1,7 @@
-// 설문 e2e — 실제 학생 화면(ohinfo/public formlab.html·formfill.html)을 띄우고 Firebase 만
-// 에뮬레이터로 바꿔서, 실제 규칙으로 "제출 후 응답 수정" 흐름을 돌려 본다.
-// 만든 학생: formlab 에서 '응답 수정 허용' 켜고 저장
+// 설문 e2e — 실제 학생 화면(kaká k/forms.html·k/form.html, 옛 formlab·formfill 은 여기로 넘어감 #203)을 띄우고
+// Firebase 만 에뮬레이터로 바꿔서, 실제 규칙으로 "제출 후 응답 수정" 흐름을 돌려 본다.
+// (만들기·쪽 넘기기·익명·영어 등 나머지는 kaka-move 4번이 본다. 여기는 응답 고치기의 세부만.)
+// 만든 학생: k/forms.html 에서 '응답 고치기 허용' 켜고 저장
 // 응답자: 로그인 → 제출(파일 포함) → 다시 들어오면 이전 답이 채워짐 → 고쳐서 제출(문서 1개 유지, 파일 유지)
 // 수정 허용 안 한 설문·비로그인 응답은 예전처럼 새 응답으로 들어간다.
 import { chromium } from 'playwright-core';
@@ -47,9 +48,9 @@ export const db = getFirestore(app); connectFirestoreEmulator(db, '127.0.0.1', 8
 export const auth = getAuth(app); connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });`;
 const srv = http.createServer((req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-  if (p === '/') p = '/index.html';
+  if (p.endsWith('/')) p += 'index.html';
   if (p === '/firebase-config.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(conf); }
-  try { const body = readFileSync(path.join(STU_ROOT, p)); res.writeHead(200, { 'content-type': p.endsWith('.js') ? 'text/javascript' : p.endsWith('.css') ? 'text/css' : 'text/html; charset=utf-8' }); res.end(body); }
+  try { const body = readFileSync(path.join(STU_ROOT, p)); res.writeHead(200, { 'content-type': p.endsWith('.js') ? 'text/javascript' : p.endsWith('.css') ? 'text/css' : p.endsWith('.svg') ? 'image/svg+xml' : 'text/html; charset=utf-8' }); res.end(body); }
   catch { res.writeHead(404); res.end(); }
 }).listen(8097);
 const BASE = 'http://localhost:8097';
@@ -87,90 +88,87 @@ async function login(page, number) {
   await page.selectOption('#loginNumber', String(number));
   await page.fill('#loginPw', 'pass99');
   await page.evaluate(() => window.doLogin());
-  await page.waitForURL(/home\.html/, { timeout: 15000 });
+  await page.waitForURL(/\/k\//, { timeout: 15000 });   // 로그인 뒤 kaká 첫 화면(#203)
 }
-const openFill = async (page, id) => { await page.goto(`${BASE}/formfill.html?id=${id}`); await page.waitForSelector('#pageFill:not(.hidden), #pageError:not(.hidden)', { timeout: 15000 }); };
-const submit = async page => { await page.click('#btnNext'); await page.waitForSelector('#pageDone:not(.hidden)', { timeout: 15000 }); };
+const openFill = async (page, id) => { await page.goto(`${BASE}/k/form.html?id=${id}`); await page.waitForSelector('#fill, .state h1', { timeout: 15000 }); };
+const submit = async page => { await page.click('#next'); await page.waitForSelector('.state h1', { timeout: 15000 }); };
+const Q = gi => `.q[data-gi="${gi}"]`;
 
 try {
-  // ── 만든 학생: 응답 수정 허용 켜기 ──
+  // ── 만든 학생: 응답 고치기 허용 켜기 ──
   const A = await newPage();
   await login(A, 3);
-  await A.goto(BASE + '/formlab.html');
-  await A.waitForFunction(() => typeof window.initBuilder === 'function', null, { timeout: 15000 });
-  await A.evaluate(() => window.initBuilder('FE'));
-  await A.waitForFunction(() => document.getElementById('bTitle').value === '수정 되는 설문', null, { timeout: 10000 });
-  ok(!(await A.isChecked('#bAllowEdit')), 'formlab: 기존 설문은 응답 수정 허용 꺼짐');
-  await A.check('#bAllowEdit');
-  await shot(A, '1-formlab-setting');
-  await A.evaluate(() => window.saveForm());
-  await A.waitForFunction(() => /저장되었습니다/.test(document.getElementById('bSaveMsg').innerText), null, { timeout: 15000 });
+  await A.goto(BASE + '/k/forms.html#edit=FE');
+  await A.waitForFunction(() => document.getElementById('f-title')?.value === '수정 되는 설문', null, { timeout: 15000 });
+  ok(!(await A.isChecked('[data-k="allowEdit"]')), '만들기: 기존 설문은 응답 고치기 허용 꺼짐');
+  await A.check('[data-k="allowEdit"]');
+  await shot(A, '1-forms-setting');
+  await A.click('#save'); await A.waitForSelector('.titlerow', { timeout: 15000 });
   const fe = await read(async db => (await getDoc(doc(db, 'student_forms/FE'))).data());
-  ok(fe.allowEdit === true && fe.questions.length === 3, 'formlab: 저장하면 allowEdit=true');
-  await A.waitForFunction(() => /응답 수정 허용/.test(document.getElementById('resMeta')?.innerText || ''), null, { timeout: 10000 });
-  ok(true, 'formlab: 결과 화면에 "응답 수정 허용" 표시');
+  ok(fe.allowEdit === true && fe.questions.length === 3, '저장하면 allowEdit=true');
+  ok((await A.textContent('.meta')).includes('응답 고치기 허용'), '결과 화면에 "응답 고치기 허용" 표시');
 
   // ── 응답자: 첫 제출 ──
   const B = await newPage();
   await login(B, 4);
   await openFill(B, 'FE');
-  ok(!(await B.innerText('#fillMeta')).includes('수정 중'), '처음 들어오면 수정 표시 없음');
-  await B.fill('#questionsArea input.inp[type=text]', '첫 답');
-  await B.check('input[name=q1][value="빨강"]');
-  await B.evaluate(() => { const dt = new DataTransfer(); dt.items.add(new File(['hello'], 'a.png', { type: 'image/png' })); window._ffDrop({ preventDefault() {}, dataTransfer: dt }, 2); });
+  ok(!(await B.$('.meta')) || !(await B.textContent('.meta')).includes('고치는 중'), '처음 들어오면 고치는 중 표시 없음');
+  await B.fill(`${Q(0)} input`, '첫 답');
+  await B.click(`${Q(1)} .k-choice:has-text("빨강")`);
+  await B.setInputFiles(`${Q(2)} input[type=file]`, { name: 'a.png', mimeType: 'image/png', buffer: Buffer.from('hello') });
+  await B.waitForSelector(`${Q(2)} .k-chip:has-text("a.png")`);
   await submit(B);
-  ok(await B.isVisible('#editAgainWrap'), '제출 완료 화면에 "응답 수정하기" 버튼');
+  ok((await B.textContent('.state h1')) === '냈습니다' && await B.isVisible('.state .k-btn'), '제출 완료 화면에 "응답 고치기" 버튼');
   let rs = await responsesOf('FE', 'StuB');
   ok(rs.length === 1 && rs[0].answers[0].answer === '첫 답' && rs[0].answers[2].answer?.[0]?.url, '첫 제출 저장(파일 포함)');
   const firstSubmittedAt = rs[0].submittedAt?.toMillis?.();
 
   // ── 다시 들어오면 이전 답이 채워짐 → 고쳐서 제출 ──
-  await B.click('#editAgainWrap button');
-  await B.waitForSelector('#pageFill:not(.hidden)', { timeout: 15000 });
-  ok((await B.inputValue('#questionsArea input.inp[type=text]')) === '첫 답', '다시 열면 단답이 채워짐');
-  ok(await B.isChecked('input[name=q1][value="빨강"]'), '다시 열면 객관식 선택이 채워짐');
-  ok((await B.innerText('#filelist_2')).includes('a.png'), '다시 열면 올린 파일이 보임');
-  ok((await B.innerText('#fillMeta')).includes('이전 응답 수정 중'), '수정 중 표시');
-  ok((await B.innerText('#btnNextTxt')) === '수정 제출', '버튼이 "수정 제출"');
-  await shot(B, '2-formfill-edit');
-  await B.fill('#questionsArea input.inp[type=text]', '고친 답');
-  await B.check('input[name=q1][value="파랑"]');
+  await B.click('.state .k-btn');
+  await B.waitForSelector('#fill', { timeout: 15000 });
+  ok((await B.inputValue(`${Q(0)} input`)) === '첫 답', '다시 열면 단답이 채워짐');
+  ok(await B.isChecked(`${Q(1)} input[value="빨강"]`), '다시 열면 객관식 선택이 채워짐');
+  ok((await B.textContent(`${Q(2)} .drop__files`)).includes('a.png'), '다시 열면 올린 파일이 보임');
+  ok((await B.textContent('.meta')).includes('낸 응답을 고치는 중'), '고치는 중 표시');
+  ok((await B.textContent('#next')) === '고친 것 내기', '버튼이 "고친 것 내기"');
+  await shot(B, '2-form-edit');
+  await B.fill(`${Q(0)} input`, '고친 답');
+  await B.click(`${Q(1)} .k-choice:has-text("파랑")`);
   const uploadsBefore = uploads;
   await submit(B);
-  ok((await B.innerText('#doneTitle')) === '수정 완료!', '수정 완료 화면');
+  ok((await B.textContent('.state h1')) === '고쳤습니다', '고친 뒤 완료 화면');
   rs = await responsesOf('FE', 'StuB');
-  ok(rs.length === 1, '수정해도 응답은 1개');
+  ok(rs.length === 1, '고쳐도 응답은 1개');
   ok(rs[0].answers[0].answer === '고친 답' && rs[0].answers[1].answer === '파랑', '답이 고쳐짐');
   ok(rs[0].answers[2].answer?.[0]?.name === 'a.png' && uploads === uploadsBefore, '예전 파일 유지, 다시 올리지 않음');
-  ok(rs[0].editedAt && rs[0].submittedAt?.toMillis?.() === firstSubmittedAt, '수정 시각 기록, 처음 제출 시각 그대로');
+  ok(rs[0].editedAt && rs[0].submittedAt?.toMillis?.() === firstSubmittedAt, '고친 시각 기록, 처음 제출 시각 그대로');
   const cnt = await read(async db => (await getDoc(doc(db, 'student_forms/FE'))).data().responseCount);
   ok(cnt === 1, '응답 수는 1 그대로');
 
-  // ── 만든 학생 결과 화면: (수정됨) ──
-  await A.evaluate(() => window.openResults('FE'));
-  await A.click('.res-tab:has-text("개별 응답")');
-  await A.waitForSelector('#resContent .resp-row', { timeout: 10000 });
-  const ind = await A.innerText('#pageResults');
-  ok(/수정됨/.test(ind), '결과(개별 응답)에 "(수정됨)" 표시');
+  // ── 만든 학생 결과 화면: (고침) ──
+  await A.goto(BASE + '/k/forms.html#res=FE'); await A.reload();
+  await A.waitForSelector('[data-tab="each"]', { timeout: 15000 });
+  await A.click('[data-tab="each"]'); await A.waitForSelector('.resps li', { timeout: 10000 });
+  ok((await A.textContent('.resps')).includes('고침'), '결과(한 명씩)에 "고침" 표시');
 
-  // ── 수정 허용 안 한 설문: 예전처럼 매번 새 응답 ──
+  // ── 고치기 허용 안 한 설문: 예전처럼 매번 새 응답 ──
   await openFill(B, 'FN');
-  await B.fill('#questionsArea input.inp[type=text]', '하나');
+  await B.fill(`${Q(0)} input`, '하나');
   await submit(B);
-  ok(!(await B.isVisible('#editAgainWrap')), '수정 허용 안 한 설문: 수정 버튼 없음');
+  ok(!(await B.$('.state .k-btn')), '고치기 허용 안 한 설문: 고치기 버튼 없음');
   await openFill(B, 'FN');
-  ok((await B.inputValue('#questionsArea input.inp[type=text]')) === '', '수정 허용 안 한 설문: 다시 열면 빈 칸');
-  await B.fill('#questionsArea input.inp[type=text]', '둘');
+  ok((await B.inputValue(`${Q(0)} input`)) === '', '고치기 허용 안 한 설문: 다시 열면 빈 칸');
+  await B.fill(`${Q(0)} input`, '둘');
   await submit(B);
-  ok((await responsesOf('FN', 'StuB')).length === 2, '수정 허용 안 한 설문: 새 응답으로 쌓임');
+  ok((await responsesOf('FN', 'StuB')).length === 2, '고치기 허용 안 한 설문: 새 응답으로 쌓임');
 
-  // ── 비로그인: 수정 허용 설문이어도 새 익명 응답 ──
+  // ── 비로그인: 고치기 허용 설문이어도 새 익명 응답 ──
   const N = await newPage();
   await openFill(N, 'FE');
-  ok((await N.inputValue('#questionsArea input.inp[type=text]')) === '', '비로그인: 빈 칸으로 시작');
-  await N.fill('#questionsArea input.inp[type=text]', '익명 답');
+  ok((await N.inputValue(`${Q(0)} input`)) === '', '비로그인: 빈 칸으로 시작');
+  await N.fill(`${Q(0)} input`, '익명 답');
   await submit(N);
-  ok(!(await N.isVisible('#editAgainWrap')), '비로그인: 수정 버튼 없음');
+  ok(!(await N.$('.state .k-btn')), '비로그인: 고치기 버튼 없음');
   ok((await responsesOf('FE', 'anonymous')).length === 1, '비로그인: 익명 응답 저장');
 
   ok(errors.length === 0, '페이지 오류 없음' + (errors.length ? ' — ' + errors.join(' | ') : ''));
