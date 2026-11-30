@@ -16,7 +16,7 @@ export const nv = v => String(v ?? '').replace(/학년|반/g, '').trim();
 export const skel = (n = 4) => `<div class="sk-list" aria-busy="true">${'<div class="sk-item"><span class="sk" style="height:14px;margin-top:4px"></span><div><span class="sk" style="width:55%;height:18px"></span><span class="sk" style="width:35%;height:12px;margin-top:8px"></span></div></div>'.repeat(n)}</div>`;
 export const chip = (cls, text) => `<span class="k-chip ${cls ? 'k-chip--' + cls : ''}">${esc(text)}</span>`;
 import { LOGO_SVG } from 'https://kakainfo.com/kaka/logo.js?v=1128';
-import { COMCI, nowSlot, courseFor } from './now-class.js?v=1';
+import { COMCI, nowSlot, courseFor, periodTimes } from './now-class.js?v=1';
 export { nowSlot, courseFor, periodTimes, hm } from './now-class.js?v=1';
 import { captionHub } from 'https://kakainfo.com/kaka/caption.js?v=3';
 
@@ -120,28 +120,45 @@ export async function loadClassLogs() {
 }
 // 지금 수업하는 반(§8.26): 수업일지 계정(classlog_users)의 학교·컴시간 교사 번호로 이번 주 시간표를 받아(2시간 이 기기에 둠)
 // 지금 교시 수업 → kaká 과목·반. 수업일지를 안 쓰거나, 쉬는 시간·수업 없음·못 받으면 null(그때는 화면마다 지금처럼).
+// 시간표(이 기기에 2시간 둠). 수업일지를 안 쓰거나 못 받으면 null.
+async function loadTimetable(ms = Date.now()) {
+  const uid = auth.currentUser?.uid; if (!uid) return null;
+  const p = await getDoc(doc(db, 'classlog_users', uid));
+  const { schoolCode, teacherId, schoolName } = p.exists() ? p.data() : {};
+  if (!schoolCode || !teacherId) return null;
+  const KEY = 'kaka_tt', id = `${schoolCode}:${teacherId}`, today = new Date(ms + 9 * 3600000).toISOString().slice(0, 10);
+  let tt = null; try { tt = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch {}
+  if (!tt || tt.id !== id || ms - tt.at > 2 * 3600000 || !tt.lessons.some(l => l.date >= today)) {
+    try {
+      const r = await fetch(`${COMCI}?code=${encodeURIComponent(schoolCode)}&teacher=${encodeURIComponent(teacherId)}`, { signal: AbortSignal.timeout(4000) });
+      const d = await r.json();
+      if (r.ok && d.lessons) {
+        tt = { id, at: ms, times: d.times || [], lessons: d.lessons.map(l => ({ date: l.date, period: l.period, grade: l.grade, class: l.class, subjectName: l.subjectName })) };
+        try { localStorage.setItem(KEY, JSON.stringify(tt)); } catch {}
+      }
+    } catch {}
+  }
+  return tt && tt.id === id ? { tt, schoolName, today } : null;
+}
 export async function loadNowClass(courses, ms = Date.now()) {
   try {
-    const uid = auth.currentUser?.uid; if (!uid) return null;
-    const p = await getDoc(doc(db, 'classlog_users', uid));
-    const { schoolCode, teacherId, schoolName } = p.exists() ? p.data() : {};
-    if (!schoolCode || !teacherId) return null;
-    const KEY = 'kaka_tt', id = `${schoolCode}:${teacherId}`, today = new Date(ms + 9 * 3600000).toISOString().slice(0, 10);
-    let tt = null; try { tt = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch {}
-    if (!tt || tt.id !== id || ms - tt.at > 2 * 3600000 || !tt.lessons.some(l => l.date >= today)) {
-      try {
-        const r = await fetch(`${COMCI}?code=${encodeURIComponent(schoolCode)}&teacher=${encodeURIComponent(teacherId)}`, { signal: AbortSignal.timeout(4000) });
-        const d = await r.json();
-        if (r.ok && d.lessons) {
-          tt = { id, at: ms, times: d.times || [], lessons: d.lessons.map(l => ({ date: l.date, period: l.period, grade: l.grade, class: l.class, subjectName: l.subjectName })) };
-          try { localStorage.setItem(KEY, JSON.stringify(tt)); } catch {}
-        }
-      } catch {}
-    }
-    if (!tt || tt.id !== id) return null;
-    const slot = nowSlot(tt.lessons, tt.times, ms);
-    const m = courseFor(courses, schoolName, slot);
+    const t = await loadTimetable(ms); if (!t) return null;
+    const slot = nowSlot(t.tt.lessons, t.tt.times, ms);
+    const m = courseFor(courses, t.schoolName, slot);
     return m ? { ...slot, ...m } : null;
+  } catch { return null; }
+}
+// 오늘 내 수업 전부(교시 순) — 오늘 화면 왼쪽 단. { period, start, end, grade, class, subjectName, course?, cls?, now, past }.
+// 시간표를 못 받으면 null, 오늘 수업이 없으면 [].
+export async function loadToday(courses, ms = Date.now()) {
+  try {
+    const t = await loadTimetable(ms); if (!t) return null;
+    const pt = periodTimes(t.tt.times), d = new Date(ms + 9 * 3600000), min = d.getUTCHours() * 60 + d.getUTCMinutes();
+    return t.tt.lessons.filter(l => l.date === t.today).sort((a, b) => a.period - b.period).map(l => {
+      const tm = pt.find(x => x.p === l.period);
+      const slot = { grade: l.grade, class: l.class, period: l.period, subjectName: l.subjectName || '', start: tm?.start, end: tm?.end };
+      return { ...slot, ...(courseFor(courses, t.schoolName, slot) || {}), now: !!tm && min >= tm.start - 5 && min < tm.end, past: !!tm && min >= tm.end };
+    });
   } catch { return null; }
 }
 // 그 과목 반의 가장 최근(오늘까지) 일지. 학교·학년·반이 같은 것만.

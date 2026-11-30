@@ -9,8 +9,31 @@
 <link rel="stylesheet" href="https://kakainfo.com/kaka/kaka.css?v=1128">
 <link rel="stylesheet" href="k.css?v=1128">
 <style>
-  .k-lesson { align-items: start; }
-  .k-lesson .k-btn { margin-top: 6px; }
+  /* 오늘(PLATFORM-DESIGN §7.2·§8.46): 왼쪽 = 오늘 시간표 한 줄씩, 오른쪽 = 확인할 것(문장). 카드·숫자 타일 없음 */
+  .td { display: grid; grid-template-columns: minmax(0, 640px) minmax(0, 380px); column-gap: var(--space-8, 56px); align-items: start; }
+  @media (max-width: 1060px) { .td { grid-template-columns: minmax(0, 640px); } }
+  .td h2 { font: 600 13px/20px var(--font-sans); color: var(--ink-3); margin: 0 0 var(--space-2); letter-spacing: .02em; }
+  .td-list { list-style: none; margin: 0 0 var(--space-6); padding: 0; }
+  .td-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: var(--space-3); align-items: start; padding: 10px 8px; border-radius: var(--radius-md); }
+  .td-row + .td-row { border-top: 1px solid var(--line); }
+  .td-row.is-now { background: var(--accent-soft, #e8f5ee); border-top-color: transparent; box-shadow: inset 3px 0 0 var(--accent); }
+  .td-row.is-now + .td-row { border-top-color: transparent; }
+  .td-row.is-past { opacity: .55; }
+  .td-p { font: 600 14px/22px var(--font-sans); color: var(--ink-2); white-space: nowrap; }
+  .td-p small { display: block; font: 400 12px/18px var(--font-sans); color: var(--ink-3); }
+  .is-now .td-p { color: var(--accent-ink); }
+  .td-t { font: 600 16px/22px var(--font-sans); color: var(--ink); text-decoration: none; }
+  a.td-t:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .td-m { display: block; font: 400 13px/20px var(--font-sans); color: var(--ink-2); margin-top: 2px; }
+  .td-acts { display: flex; gap: 2px; margin-top: -6px; }
+  .td-chk { list-style: none; margin: 0 0 var(--space-6); padding: 0; }
+  .td-chk li + li { border-top: 1px solid var(--line); }
+  .td-chk a { display: block; padding: 10px 0; color: var(--ink); text-decoration: none; font: 400 15px/22px var(--font-sans); }
+  .td-chk a:hover b { text-decoration: underline; text-underline-offset: 3px; }
+  .td-chk .td-m { margin: 0; }
+  .td-courses { list-style: none; margin: 0 0 var(--space-3); padding: 0; font: 400 14px/24px var(--font-sans); }
+  .td-courses a { color: var(--ink); }
+  .td-courses span { color: var(--ink-3); font-size: 13px; }
   details summary { cursor: pointer; color: var(--ink-2); font: 500 14px/22px var(--font-sans); }
 </style>
 </head>
@@ -18,15 +41,15 @@
 <div class="sk-head" aria-hidden="true"><span class="sk" style="width:92px;height:22px"></span><span class="sk" style="width:96px;height:16px"></span></div><main class="k-page" aria-busy="true" aria-label="불러오는 중"><div class="k-page__head"><span class="sk" style="width:150px;height:14px"></span><span class="sk" style="width:240px;height:30px;margin-top:6px"></span></div><div class="sk-list"><div class="sk-item"><span class="sk" style="height:14px;margin-top:4px"></span><div><span class="sk" style="width:55%;height:18px"></span><span class="sk" style="width:35%;height:12px;margin-top:8px"></span></div></div><div class="sk-item"><span class="sk" style="height:14px;margin-top:4px"></span><div><span class="sk" style="width:55%;height:18px"></span><span class="sk" style="width:35%;height:12px;margin-top:8px"></span></div></div><div class="sk-item"><span class="sk" style="height:14px;margin-top:4px"></span><div><span class="sk" style="width:55%;height:18px"></span><span class="sk" style="width:35%;height:12px;margin-top:8px"></span></div></div><div class="sk-item"><span class="sk" style="height:14px;margin-top:4px"></span><div><span class="sk" style="width:55%;height:18px"></span><span class="sk" style="width:35%;height:12px;margin-top:8px"></span></div></div></div></main>
 <script type="module">
 import {
-  $, esc, chip, header, toast, dialog, requireAdmin, translateName, loadCourses, loadLessons, orderLessons, nextFor, loadClassLogs, lastLogFor, loadNowClass, hm,
-  courseLabel, termLabel, classLabel, nv, db, collection, getDocs, addDoc, doc, updateDoc, serverTimestamp,
+  $, esc, header, toast, dialog, requireAdmin, translateName, loadCourses, loadLessons, orderLessons, nextFor, lastOpenFor, loadClassLogs, lastLogFor, loadToday, hm,
+  courseLabel, classLabel, nv, db, collection, getDocs, getDoc, addDoc, doc, updateDoc, query, where, serverTimestamp,
 } from './k.js?v=1201';
 import { pendingNotion, importAll } from './notion-batch.js?v=1132';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import { classKey } from '../score-core.js';
 
 await requireAdmin();
-let courses = [], lessonsBy = {}, classLogs = null, nowClass = null;
+let courses = [], lessonsBy = {}, classLogs = null, todayList = undefined, checks = null;
 
 async function load() {
   courses = await loadCourses();
@@ -35,10 +58,27 @@ async function load() {
   lessonsBy = Object.fromEntries(active.map((c, i) => [c.id, orderLessons(c, all[i])]));
   render();
   autoImport();
-  // 수업일지(견본 선생님 계정) — 반마다 마지막 일지, 시간표로 지금 수업(§8.26)
-  [classLogs, nowClass] = await Promise.all([loadClassLogs(), loadNowClass(active)]);
-  if (classLogs || nowClass) render();
+  // 수업일지(견본 선생님 계정) — 반마다 마지막 일지, 오늘 시간표(§8.26). 확인할 것은 따로 늦게 와도 된다.
+  loadChecks().then(c => { checks = c; render(); });
+  [classLogs, todayList] = await Promise.all([loadClassLogs(), loadToday(active)]);
+  render();
+  setInterval(() => { if (!importing) render(); }, 5 * 60000); // 지금 교시 띠가 옮겨 가게
 }
+
+// 확인할 것 — 답 안 한 질문 · 열린 도움 요청 · 확인 안 한 이의신청. 하나가 실패해도 나머지는 보인다.
+async function loadChecks() {
+  const get = q => getDocs(q).then(s => s.docs.map(d => ({ id: d.id, ...d.data() }))).catch(() => []);
+  const [qna, helps, disputes] = await Promise.all([
+    get(query(collection(db, 'qna_threads'), where('unreadByAdmin', '==', true))),
+    get(query(collection(db, 'help_requests'), where('open', '==', true))),
+    get(query(collection(db, 'score_results'), where('dispute.checked', '==', false))),
+  ]);
+  const aIds = [...new Set(disputes.map(d => d.assessmentId).filter(Boolean))];
+  const titles = Object.fromEntries(await Promise.all(aIds.map(id => getDoc(doc(db, 'score_assessments', id)).then(d => [id, d.data()?.title || '평가'], () => [id, '평가']))));
+  return { qna, helps, disputes, titles };
+}
+const names = (list, key = 'name', n = 3) => { const ns = list.map(x => x[key]).filter(Boolean); return ns.slice(0, n).join(', ') + (ns.length > n ? ` 외 ${ns.length - n}명` : ''); };
+function lessonById(id) { for (const c of courses) { const l = (lessonsBy[c.id] || []).find(x => x.id === id); if (l) return { c, l }; } return null; }
 
 // 노션에서 옮기는 중인 차시(tools/kaka-migrate)의 본문을 선생님이 들어올 때 저절로 가져온다(PLATFORM-DESIGN §8.18)
 let importing = false;
@@ -62,39 +102,53 @@ function render() {
   const active = courses.filter(c => c.status !== 'archived');
   const old = courses.filter(c => c.status === 'archived');
   const today = new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
-  const row = (c, cls, extra = '') => {
-      const ls = lessonsBy[c.id] || [];
-      const next = nextFor(ls, cls), opened = ls.filter(l => (l.openTo || []).includes(cls));
-      const meta = !opened.length ? '아직 공개한 차시가 없습니다'
-        : opened.length <= 5 ? `공개함: ${opened.map(l => l.no).join(', ')}` : `${opened.length}개 공개함, 마지막 ${opened.at(-1).no}차시`;
-      return `<li><div class="k-lesson"><span class="k-lesson__no">${classLabel(cls)}</span><span>
-        <span class="k-lesson__head">${next
-          ? `<span class="k-lesson__title">다음: ${next.no} ${esc(next.name)}</span>`
-          : `<span class="k-lesson__title">${ls.length ? '모든 차시를 공개했습니다' : '차시가 없습니다'}</span>${ls.length ? chip('done', '모두 공개') : ''}`}</span>
-        <span class="k-lesson__meta">${meta}</span>
-        ${(lg => lg ? `<span class="k-lesson__meta" data-log>일지 ${Number(lg.date.slice(5, 7))}/${Number(lg.date.slice(8))} · ${esc(lg.unit || lg.content.split('\n')[0])}</span>` : '')(lastLogFor(classLogs, c, cls))}
-        ${next ? `<button class="k-btn k-btn--sm" data-open="${c.id}" data-lesson="${next.id}" data-cls="${esc(cls)}">${next.no} 공개</button>` : ''}${extra}
-      </span></div></li>`;
+  const ib = (href, ic, tip, attrs = '') => `<a class="k-ibtn" href="${href}" data-tip="${tip}" aria-label="${tip}"${attrs}>${icon(ic, 18)}</a>`;
+  // 한 반 한 줄: 제목 = 반·과목, 설명 = 다음 공개할 차시 · 마지막 공개 · 일지. 단추 = 공개 · 발표 · 현황판 · 관찰 · 일지
+  const classRow = (c, cls, p = null) => {
+    const ls = lessonsBy[c.id] || [], next = nextFor(ls, cls), last = lastOpenFor(ls, cls), lg = lastLogFor(classLogs, c, cls), cur = last || next;
+    const meta = [next ? `다음 공개 ${next.no} ${esc(next.name)}` : ls.length ? '모든 차시 공개함' : '차시 없음',
+      last ? `지금까지 ${last.no} ${esc(last.name)}` : '',
+      lg ? `일지 ${Number(lg.date.slice(5, 7))}/${Number(lg.date.slice(8))} ${esc(lg.unit || lg.content.split('\n')[0])}` : ''].filter(Boolean).join(' · ');
+    const acts = [
+      next ? `<button class="k-ibtn k-ibtn--primary" data-open="${c.id}" data-lesson="${next.id}" data-cls="${esc(cls)}" data-tip="${next.no} 공개" aria-label="${classLabel(cls)}에 ${next.no} 공개">${icon('unlock', 18)}</button>` : '',
+      cur?.docId ? ib(`present.html?doc=${encodeURIComponent(cur.docId)}&lang=ko`, 'present', `${cur.no} 발표`, ' target="_blank"') : '',
+      cur ? ib(`live.html?lesson=${encodeURIComponent(cur.id)}&cls=${encodeURIComponent(cls)}`, 'board', `${cur.no} 현황판`) : '',
+      ib(`obs.html?class=${encodeURIComponent(classKey(c.schoolName, c.grade, cls))}`, 'eye', '관찰 기록'),
+      classLogs ? ib('https://classnote.gwansan.com/', 'note', '수업일지', ' target="_blank" rel="noopener"') : '',
+    ].join('');
+    return `<li class="td-row${p?.now ? ' is-now' : ''}${p?.past ? ' is-past' : ''}"${p?.now ? ' id="now" aria-current="time"' : ''}>
+      <span class="td-p">${p ? `${p.period}교시${p.start != null ? `<small>${p.now ? '지금' : hm(p.start)}</small>` : ''}` : esc(classLabel(cls))}</span>
+      <span><a class="td-t" href="course.html?id=${c.id}">${p ? `${esc(nv(c.grade))}학년 ${esc(classLabel(cls))} ${esc(c.name)}` : esc(courseLabel(c))}</a><span class="td-m">${meta}</span></span>
+      <span class="td-acts">${acts}</span></li>`;
   };
-  const courseBlock = c => {
-    const ls = lessonsBy[c.id] || [];
-    const rows = (c.classes || []).map(cls => row(c, cls)).join('');
-    return `<section class="k-section"><h2 class="k-section__title"><a href="course.html?id=${c.id}" style="color:inherit">${esc(courseLabel(c))}</a></h2>
-      <p class="k-muted t-small" style="margin:0">${esc(termLabel(c))} · ${esc(c.schoolName)} · 차시 ${ls.length}개</p>
-      ${rows ? `<ol class="k-lessons">${rows}</ol>` : '<p class="k-muted" style="margin:0">듣는 반이 없습니다. 과목 설정에서 반을 넣으세요.</p>'}</section>`;
-  };
+  const otherRow = p => `<li class="td-row is-other${p.now ? ' is-now' : ''}${p.past ? ' is-past' : ''}"><span class="td-p">${p.period}교시${p.start != null ? `<small>${hm(p.start)}</small>` : ''}</span>
+    <span><span class="td-t">${esc(p.grade)}학년 ${esc(p.class)}반 ${esc(p.subjectName)}</span><span class="td-m">kaká 과목 없음</span></span><span></span></li>`;
+  const tl = todayList;
+  const left = !active.length
+    ? `<p class="k-muted">아직 과목이 없습니다. 오른쪽 [새 과목]으로 만들고 단원과 차시를 넣으세요.</p>`
+    : tl?.length
+    ? `<h2>오늘 수업</h2><ol class="td-list" id="today">${tl.map(p => p.course && lessonsBy[p.course.id] ? classRow(p.course, p.cls, p) : otherRow(p)).join('')}</ol>`
+    : `<h2>${tl ? '오늘은 시간표에 수업이 없습니다 · 반마다 다음 차시' : '반마다 다음 차시'}</h2>${active.map(c => `<ol class="td-list" data-course="${c.id}">${(c.classes || []).map(cls => classRow(c, cls)).join('') || '<li class="td-row"><span></span><span class="td-m">듣는 반이 없습니다. 과목 설정에서 반을 넣으세요.</span></li>'}</ol>`).join('')}`;
+  const ck = checks, rows = [];
+  if (ck?.qna.length) rows.push(`<a href="qna.html"><b>답하지 않은 질문 ${ck.qna.length}개</b><span class="td-m">${esc(names(ck.qna, 'studentName'))}</span></a>`);
+  if (ck?.helps.length) {
+    const by = {}; ck.helps.forEach(h => (by[h.lessonId] ||= []).push(h));
+    Object.entries(by).forEach(([lid, hs]) => { const f = lessonById(lid);
+      rows.push(`<a href="live.html?lesson=${encodeURIComponent(lid)}"><b>도움 요청 ${hs.length}명</b>${f ? ` — ${esc(f.l.no)} ${esc(f.l.name)}` : ''}<span class="td-m">${esc(names(hs))}</span></a>`); });
+  }
+  if (ck?.disputes.length) {
+    const by = {}; ck.disputes.forEach(d => (by[d.assessmentId] ||= []).push(d));
+    Object.entries(by).forEach(([aid, ds]) => rows.push(`<a href="grade.html?a=${encodeURIComponent(aid)}"><b>확인 안 한 이의신청 ${ds.length}개</b> — ${esc(ck.titles[aid] || '평가')}</a>`));
+  }
+  const right = `<h2>확인할 것</h2>${!ck ? '<p class="k-muted t-small">살펴보는 중…</p>' : rows.length ? `<ul class="td-chk" id="checks">${rows.map(r => `<li>${r}</li>`).join('')}</ul>` : '<p class="k-muted" id="checks" style="margin:0 0 var(--space-6)">답할 질문·도움 요청·이의신청이 없습니다.</p>'}
+    <section id="courses"><h2>과목</h2>
+      ${active.length ? `<ul class="td-courses">${active.map(c => `<li><a href="course.html?id=${c.id}">${esc(courseLabel(c))}</a> <span>${c.year}-${c.semester} · ${(c.classes || []).map(nv).join('·') || '반 없음'}반</span></li>`).join('')}</ul>` : ''}
+      <div class="row"><button class="k-btn k-btn--sm" id="new-course">${icon('plus', 16)} 새 과목</button></div>
+      ${old.length ? `<details style="margin-top:var(--space-3)"><summary>지난 과목 ${old.length}개</summary><ul class="td-courses">${old.map(c => `<li><a href="course.html?id=${c.id}">${esc(courseLabel(c))}</a> <span>${c.year}-${c.semester} · ${esc(c.schoolName)}</span></li>`).join('')}</ul></details>` : ''}
+    </section>`;
   document.body.innerHTML = header('today') + `<main class="k-page">
     <div class="k-page__head"><span class="k-page__eyebrow">${esc(today)}</span><h1 class="t-display">오늘</h1></div>
-    ${(n => n && lessonsBy[n.course.id] ? `<section class="k-section" id="now"><h2 class="k-section__title">지금 수업 · ${n.period}교시 <span class="k-muted t-small">${hm(n.start)}~${hm(n.end)} · ${esc(courseLabel(n.course))}</span></h2>
-      <ol class="k-lessons">${row(n.course, n.cls, ` <a class="k-ibtn" href="obs.html?class=${encodeURIComponent(classKey(n.course.schoolName, n.course.grade, n.cls))}" data-tip="관찰 기록" aria-label="관찰 기록">${icon('eye', 18)}</a>`)}</ol></section>` : '')(nowClass)}
-    ${active.length ? `<div class="k-columns">${active.map(courseBlock).join('')}</div>` : `<div class="k-callout" style="margin-bottom:var(--space-6)"><span class="k-callout__label">아직 과목이 없습니다</span><span>새 과목을 만들고 단원과 차시를 넣으세요.</span></div>`}
-    <section class="k-section" id="courses"><h2 class="k-section__title">과목</h2>
-      ${active.length ? `<ol class="k-lessons">${active.map(c => `<li><a class="k-lesson" href="course.html?id=${c.id}"><span class="k-lesson__no">${c.year}-${c.semester}</span><span>
-        <span class="k-lesson__head"><span class="k-lesson__title">${esc(courseLabel(c))}</span></span>
-        <span class="k-lesson__meta">${esc(c.schoolName)} · ${(c.classes || []).map(classLabel).join(' ') || '반 없음'}</span></span></a></li>`).join('')}</ol>` : ''}
-      <div class="row"><button class="k-btn" id="new-course">새 과목</button></div>
-      ${old.length ? `<details><summary>지난 과목 ${old.length}개</summary><ol class="k-lessons">${old.map(c => `<li><a class="k-lesson k-lesson--done" href="course.html?id=${c.id}"><span class="k-lesson__no">${c.year}-${c.semester}</span><span><span class="k-lesson__head"><span class="k-lesson__title">${esc(courseLabel(c))}</span></span><span class="k-lesson__meta">${esc(c.schoolName)}</span></span></a></li>`).join('')}</ol></details>` : ''}
-    </section></main>`;
+    <div class="td"><div>${left}</div><aside>${right}</aside></div></main>`;
 }
 
 document.addEventListener('click', async e => {
