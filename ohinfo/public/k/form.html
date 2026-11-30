@@ -6,7 +6,11 @@
 <title>설문 · kaká</title>
 <link rel="icon" href="/kaka/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/kaka/kaka.css?v=1128">
+<script>if (/[?&]embed=1(&|$)/.test(location.search)) document.documentElement.classList.add('k-embed');</script>
 <style>
+  /* 차시 안 [보고서] 칸에 펼쳐 열 때(?embed=1): 머리 막대 없이 글만(언어는 차시 화면을 따른다) */
+  .k-embed .k-header, .k-embed .sk-head { display: none !important; }
+  .k-embed .page { padding-top: var(--space-5); }
   .k-header { position: sticky; top: 0; z-index: 10; }
   .back { font: 500 15px/20px var(--font-sans); color: var(--ink-2); text-decoration: none; white-space: nowrap; }
   .back:hover { color: var(--ink); }
@@ -145,6 +149,7 @@ async function init() {
     else s.qs.push(q);
   }
   sections.push(s);
+  loadDraft();
   state = 'fill'; paint();
 }
 // 낸 답 채우기: 같은 자리의 질문·유형이 맞으면 그대로, 아니면 같은 질문을 찾는다(설문을 고친 뒤)
@@ -159,6 +164,29 @@ function prefill(saved) {
   });
 }
 const allQ = () => (FORM.questions || []).filter(q => q.type !== 'section');
+
+// 쓰는 중인 답은 이 기기에 저장(파일 칸 빼고) — 차시 안 칸을 닫거나 화면을 떠나도 남는다. 내면 지운다.
+// 낸 응답(고치기 허용)이 더 최근이면 낸 것을 쓴다.
+const DRAFT_KEY = () => `kaka_form_draft:${formId}:${SESSION?.id || 'anon'}`;
+const msOf = v => v?.seconds ? v.seconds * 1000 : v?.toMillis ? v.toMillis() : Date.parse(v || '') || 0;
+let draftT = null;
+function saveDraft() {
+  clearTimeout(draftT); draftT = null;
+  if (state !== 'fill') return;
+  const qs = allQ(), a = {};
+  qs.forEach((q, i) => { if (q.type !== 'file' && answers[i] != null && answers[i] !== '') a[i] = answers[i]; });
+  try { localStorage.setItem(DRAFT_KEY(), JSON.stringify({ at: Date.now(), n: qs.length, a })); } catch {}
+}
+const draftSoon = () => { clearTimeout(draftT); draftT = setTimeout(saveDraft, 600); };
+function loadDraft() {
+  let d = null; try { d = JSON.parse(localStorage.getItem(DRAFT_KEY()) || 'null'); } catch {}
+  if (!d || d.n !== allQ().length) return;
+  if (EDIT && msOf(EDIT.editedAt || EDIT.submittedAt) > d.at) return;
+  Object.entries(d.a || {}).forEach(([i, v]) => { answers[+i] = v; });
+}
+const dropDraft = () => { try { localStorage.removeItem(DRAFT_KEY()); } catch {} };
+window.kForm = { save: async () => saveDraft() };
+addEventListener('pagehide', () => { if (draftT) saveDraft(); });
 const gIndex = (si, qi) => sections.slice(0, si).reduce((n, s) => n + s.qs.length, 0) + qi;
 
 // ── 그리기 ──
@@ -209,11 +237,11 @@ function read(gi) {
 }
 function bindFill() {
   const f = $('#fill');
-  f.addEventListener('input', e => { const q = e.target.closest('.q'); if (q) { read(+q.dataset.gi); $('#err' + q.dataset.gi).hidden = true; } });
+  f.addEventListener('input', e => { const q = e.target.closest('.q'); if (q) { read(+q.dataset.gi); $('#err' + q.dataset.gi).hidden = true; draftSoon(); } });
   f.addEventListener('change', e => {
     const q = e.target.closest('.q'); if (!q) return;
     if (e.target.dataset.file) { addFiles(+e.target.dataset.file, e.target.files); return; }
-    read(+q.dataset.gi); $('#err' + q.dataset.gi).hidden = true;
+    read(+q.dataset.gi); $('#err' + q.dataset.gi).hidden = true; draftSoon();
   });
   f.addEventListener('click', e => {
     const p = e.target.closest('[data-pick]'); if (p) { activeDrop = +p.dataset.pick; f.querySelector(`[data-file="${p.dataset.pick}"]`).click(); return; }
@@ -300,6 +328,7 @@ async function submit() {
       updateDoc(doc(db, 'student_forms', formId), { responseCount: increment(1) }).catch(() => {});
     }
   } catch (e) { back(); alert(t().subFail + e.message); return; }
+  clearTimeout(draftT); draftT = null; dropDraft();
   state = 'done'; stateArgs = [{ edited: !!EDIT, score, total, review, canEdit: FORM.allowEdit && me }]; paint();
 }
 function doneHtml({ edited, score, total, review, canEdit }) {

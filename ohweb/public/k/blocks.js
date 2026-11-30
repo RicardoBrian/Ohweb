@@ -317,7 +317,7 @@ export class Tool {
   static get toolbox() { return { title: '도구', icon: icon('tool') }; }
   static get isReadOnlySupported() { return true; }
   static get enableLineBreaks() { return true; }
-  constructor({ data, block, config }) { this.block = block; this.course = config?.course || null; this.data = { tool: data.tool || 'scratch', title: data.title || '', desc: data.desc || '', starter: data.starter || '', starterId: data.starterId || '', starterName: data.starterName || '', boards: data.boards || {}, labs: data.labs || {}, assess: data.assess ? { areaId: data.assess.areaId || '', scoreId: data.assess.scoreId || '', due: { ...(data.assess.due || {}) } } : null, questions: (data.questions || []).map(q => ({ ...q, options: [...(q.options || [])] })) }; }
+  constructor({ data, block, config }) { this.block = block; this.course = config?.course || null; this.data = { tool: data.tool || 'scratch', title: data.title || '', desc: data.desc || '', starter: data.starter || '', starterId: data.starterId || '', starterName: data.starterName || '', boards: data.boards || {}, labs: data.labs || {}, form: data.form?.id ? { id: data.form.id, title: data.form.title || '' } : null, assess: data.assess ? { areaId: data.assess.areaId || '', scoreId: data.assess.scoreId || '', due: { ...(data.assess.due || {}) } } : null, questions: (data.questions || []).map(q => ({ ...q, options: [...(q.options || [])] })) }; }
   render() {
     const w = el('div', 'kb-tool k-tool');
     const head = el('div', 'k-tool__head');
@@ -381,6 +381,29 @@ export class Tool {
     };
     // 확인 문제(연습): 객관식(보기 + 정답 하나)·단답형(정답 여러 개는 | 로)·코드(처음 코드 + 테스트: 입력 → 예상 출력). 해설은 학생이 [확인]한 뒤에 보인다.
     //   글은 HTML 로 저장(번역이 HTML 로 오므로) — 칸에는 글자로 보이게 풀어 둔다.
+    // 보고서: 설문지(student_forms) 하나를 고른다 → 학생은 차시 카드 아래에 펼쳐 바로 쓰고 낸다(응답은 설문 결과에 그대로)
+    const fm = el('label', 'k-field kb-tool__form'); fm.style.display = 'none';
+    const fsel = el('select', 'k-input'); fsel.setAttribute('aria-label', '보고서 양식(설문지)');
+    fm.append(el('span', 'k-label', '보고서 양식 — [도구] → 설문지에서 만든 것'), fsel);
+    const paintForms = async () => {
+      if (fsel.dataset.loaded) return; fsel.dataset.loaded = '1';
+      const cur = this.data.form;
+      fsel.innerHTML = cur ? `<option value="${cur.id}">${cur.title || cur.id}</option>` : '<option value="">불러오는 중…</option>';
+      try {
+        const { db, collection, getDocs } = await import('./k.js?v=1201');
+        const ms = v => v?.toMillis?.() || 0;
+        const list = (await getDocs(collection(db, 'student_forms'))).docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ms(b.updatedAt || b.createdAt) - ms(a.updatedAt || a.createdAt));
+        const opt = f => { const o = document.createElement('option'); o.value = f.id; o.textContent = (f.title || f.id) + (f.status === 'closed' ? ' (마감)' : f.status === 'draft' ? ' (준비 중)' : ''); return o; };
+        fsel.innerHTML = '<option value="">설문지를 고르세요</option>'; list.forEach(f => fsel.append(opt(f)));
+        if (cur && !list.some(f => f.id === cur.id)) fsel.append(opt({ id: cur.id, title: (cur.title || cur.id) + ' (지워짐)' }));
+        fsel.value = cur?.id || '';
+      } catch (e) { fsel.innerHTML = `<option value="">설문지 목록을 불러오지 못했습니다: ${e.code || e.message}</option>`; }
+    };
+    fsel.addEventListener('change', () => {
+      const o = fsel.selectedOptions[0];
+      this.data.form = fsel.value ? { id: fsel.value, title: o.textContent.replace(/ \((마감|준비 중|지워짐)\)$/, '') } : null;
+      if (this.data.form && !title.value.trim()) title.value = this.data.form.title;
+    });
     const qz = el('div', 'kb-quiz'); qz.style.cssText = 'display:grid;gap:var(--space-4)';
     ['keydown', 'paste', 'keyup'].forEach(ev => qz.addEventListener(ev, e => e.stopPropagation())); // Editor.js 가 Enter·붙여넣기를 가로채지 않게
     const qs = this.data.questions;
@@ -464,7 +487,7 @@ export class Tool {
       const py = sel.value === 'python', sc = sel.value === 'scratch', bo = sel.value === 'board', pk = !!PICK[sel.value];
       // .row·grid 의 display 가 hidden 속성을 이기므로 style 로 숨긴다
       as.style.display = ASSESSABLE.includes(sel.value) ? 'grid' : 'none'; if (ASSESSABLE.includes(sel.value) && !as.childElementCount) paintAs();
-      starter.hidden = !py; sb.style.display = sc ? '' : 'none'; bd.style.display = pk || sc ? 'grid' : 'none'; qz.style.display = sel.value === 'quiz' ? 'grid' : 'none';
+      starter.hidden = !py; sb.style.display = sc ? '' : 'none'; fm.style.display = sel.value === 'report' ? 'grid' : 'none'; if (sel.value === 'report') paintForms(); bd.style.display = pk || sc ? 'grid' : 'none'; qz.style.display = sel.value === 'quiz' ? 'grid' : 'none';
       if (pk || sc) { const k = sc ? 'ailab' : sel.value; paintPick(k).catch(e => { bd.textContent = `${PICK[k].what} 목록을 불러오지 못했습니다: ${e.message}`; }); }
       hint.innerHTML = py ? '학생은 차시 화면에서 [열기] → 코드를 쓰고 실행합니다. 학생 계정에 자동 저장됩니다.'
         : sc ? '학생은 [열기] → 사이트 안 스크래치에서 만들고, 학생 계정에 자동 저장됩니다.'
@@ -474,11 +497,12 @@ export class Tool {
         : sel.value === 'appinventor' ? '학생은 [열기] → MIT 앱 인벤터에서 만든 앱을 .aia 로 내보내 올리면, 사이트 안 실행기에서 바로 실행해 보고 제출합니다. 핸드폰 테스트를 대신합니다.'
         : sel.value === 'exam' ? '학생은 [열기] → 시험 화면으로 갑니다. 시험·배정은 [도구] → 시험에서 만듭니다(반별로 켠 시험만 보임).'
         : sel.value === 'write' ? '학생은 차시 화면 카드 안에서 바로 글을 씁니다(보고서·소감 등). 학생 계정에 자동 저장되고, 수행평가로 정하면 [제출]이 생깁니다.'
+        : sel.value === 'report' ? '학생은 [열기] → 카드 아래에 보고서(설문지 문항)가 펼쳐져 바로 쓰고 [내기]합니다. 쓰는 중인 답은 그 기기에 저장되고, 응답은 설문지 결과에 모입니다. 고칠 수 있게 하려면 설문지에서 "응답 고치기"를 켜세요.'
         : sel.value === 'colab' ? '학생은 [열기] → 새 노트북 열기로 자기 구글 계정에 노트북을 만들고, 공유 링크를 붙여 넣어 제출합니다. 선생님 노트북은 필요 없습니다.'
         : '이 도구 연결은 다음 단계에서 붙입니다.';
     };
     sel.addEventListener('change', sync); sync();
-    w.append(head, this.desc, starter, sb, file, bd, qz, as, hint);
+    w.append(head, this.desc, starter, sb, file, bd, fm, qz, as, hint);
     Object.assign(this, { sel, title, starter });
     return watch(this, w);
   }
@@ -488,6 +512,7 @@ export class Tool {
       ...(PICK[this.sel.value] ? { [PICK[this.sel.value].field]: { ...(this.data[PICK[this.sel.value].field] || {}) } } : {}),
       ...(sc && this.data.starterId ? { starterId: this.data.starterId, starterName: this.data.starterName } : {}),
       ...(sc && Object.keys(this.data.labs || {}).length ? { labs: { ...this.data.labs } } : {}),
+      ...(this.sel.value === 'report' && this.data.form ? { form: { ...this.data.form } } : {}),
       ...(ASSESSABLE.includes(this.sel.value) && this.data.assess ? { assess: { areaId: this.data.assess.areaId, scoreId: this.data.assess.scoreId, due: { ...this.data.assess.due } } } : {}),
       ...(this.sel.value === 'quiz' ? { questions: this.data.questions.filter(q => q.q.trim()).map(q => q.type === 'mc'
         ? { id: q.id, type: 'mc', q: q.q, options: q.options.map(o => o.trim()).filter(Boolean), answer: Number(q.answer) || 0, explain: q.explain || '' }
