@@ -189,6 +189,8 @@ try {
   ok('차시: 파이썬 띠 = 낸 것(늦음), 버튼 없음', /냄 .*늦음/.test(await sp.textContent('.kd-assess[data-assess="py1"]')) && !(await sp.$('[data-submit="py1"]')), await sp.textContent('.kd-assess[data-assess="py1"]'));
   ok('차시: 코랩 띠 = [열기]에서 제출 안내(버튼 없음)', /열기/.test(await sp.textContent('.kd-assess[data-assess="cb1"]')) && !(await sp.$('[data-submit="cb1"]')));
   ok('차시: 연습 칸엔 띠 없음', !(await sp.$('.kd-assess[data-assess="py2"]')));
+  const railRows = await sp.$$eval('.rail__it', e => e.map(x => x.textContent.replace(/\s+/g, ' ').trim()));
+  ok('차시: 오른쪽 "제출할 것" = 수행평가 칸 셋(연습 칸 빼고), 띠와 같은 상태', railRows.length === 3 && /AI 윤리 보고서.*안 냄/.test(railRows[0]) && /합 구하기.*냄 .*늦음/.test(railRows[1]) && /노트북 내기/.test(railRows[2]), JSON.stringify(railRows));
   await sp.click('[data-submit="wr1"]');
   await sp.waitForSelector('.kd-assess__err', { timeout: 10000 });
   ok('빈 글 [제출] → "낼 것이 없습니다"', /낼 것이 없습니다/.test(await sp.textContent('.kd-assess__err')));
