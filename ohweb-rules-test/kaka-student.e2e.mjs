@@ -20,6 +20,7 @@ await env.withSecurityRulesDisabled(async c => {
   const db = c.firestore();
   await setDoc(doc(db, 'students/StuA'), { name: '김학생', schoolName: 'S중', grade: '1', class: '2', number: 3, registered: true });
   await setDoc(doc(db, 'students/StuB'), { name: '이학생', schoolName: 'S중', grade: '1', class: '3', number: 4, registered: true });
+  await setDoc(doc(db, 'students/Tester'), { name: '오범석', schoolName: 'S중', grade: '1', class: '3', number: 30, isTester: true, registered: true });
   await setDoc(doc(db, 'students/Master'), { name: '선생님', schoolName: 'S중', grade: '', class: '', number: 0, isMaster: true, registered: true });
   await setDoc(doc(db, 'courses/C1'), { name: '정보', i18n: { en: 'Informatics' }, year: 2027, semester: 1, schoolName: 'S중', grade: '1', classes: ['2', '3'], units: [{ id: 'u1', name: '알고리즘', i18n: { en: 'Algorithms' } }, { id: 'u2', name: '데이터' }], status: 'active' });
   await setDoc(doc(db, 'courses/C2'), { name: '다른 학교 정보', schoolName: 'T중', grade: '1', classes: ['2'], units: [{ id: 'x', name: 'x' }], status: 'active' });
@@ -39,7 +40,7 @@ const signUp = async (email, password) => {
   const r = await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password, returnSecureToken: true }) });
   return (await r.json()).idToken;
 };
-const tok = { StuA: await signUp('stua@ohinfo.local', 'pass99'), StuB: await signUp('stub@ohinfo.local', 'pass99'), Master: await signUp('master@ohinfo.local', 'pass99') };
+const tok = { StuA: await signUp('stua@ohinfo.local', 'pass99'), StuB: await signUp('stub@ohinfo.local', 'pass99'), Master: await signUp('master@ohinfo.local', 'pass99'), Tester: await signUp('tester@ohinfo.local', 'pass99') };
 
 const apiEnv = { FIRESTORE_EMULATOR_HOST: '127.0.0.1:8181', FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099', FIREBASE_PROJECT_ID: 'ohweb-93062' };
 const call = async body => {
@@ -66,6 +67,9 @@ ok('3반은 2반에만 연 차시를 못 연다', (await call({ action: 'doc', i
 const spoof = await call({ action: 'today', idToken: tok.StuB, studentDocId: 'StuA' });
 ok('남의 학생 ID로 요청 → 403 다시 로그인', spoof.status === 403 && spoof.relogin === true);
 ok('엉터리 토큰 → 403', (await call({ action: 'today', idToken: 'bad', studentDocId: 'StuA' })).status === 403);
+// 깍두기(isTester, 1-3 30번): 자기 반 과목만, 그 안에서는 안 연 차시도(마스터처럼). 다른 학교·지난 학기는 안 보임
+const tt = await call({ action: 'today', idToken: tok.Tester, studentDocId: 'Tester' });
+ok('깍두기: 자기 반 과목만 · 안 연 차시도 보임', tt.courses?.map(c => c.id).join() === 'C1' && tt.courses[0].lessons.map(l => l.id).join() === 'L1,L2,L3', JSON.stringify(tt.courses?.map(c => [c.id, c.lessons?.map(l => l.id)])));
 const m = await call({ action: 'today', idToken: tok.Master, studentDocId: 'Master' });
 ok('마스터는 진행 중인 과목의 모든 차시', m.courses?.map(c => c.id).sort().join() === 'C1,C2' && m.courses.find(c => c.id === 'C1').lessons.length === 3);
 
