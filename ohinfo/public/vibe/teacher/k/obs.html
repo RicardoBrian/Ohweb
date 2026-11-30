@@ -85,7 +85,7 @@ let courses = [];
 try {
   const [stSnap, cfg, cs] = await Promise.all([getDocs(collection(db, 'students')), getDoc(doc(db, 'observation_settings', 'main')), loadCourses()]);
   stSnap.docs.forEach(d => {
-    const x = d.data(); if (!x.schoolName || !nv(x.grade) || !nv(x.class)) return;
+    const x = d.data(); if (x.isTester || !x.schoolName || !nv(x.grade) || !nv(x.class)) return;
     const k = classKey(x.schoolName, x.grade, x.class);
     (S.classes[k] ||= { key: k, label: classLabel(x.schoolName, x.grade, x.class), school: x.schoolName.trim(), grade: numOf(x.grade), cls: numOf(x.class), students: [] }).students.push({ id: d.id, number: x.number ?? '', name: x.name || '' });
   });

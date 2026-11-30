@@ -55,7 +55,7 @@ const [stSnap, aSnap, cfg] = await Promise.all([getDocs(collection(db, 'students
 let banned = (cfg.exists() && Array.isArray(cfg.data().banned) && cfg.data().banned.length) ? cfg.data().banned : DEFAULT_BANNED;
 const classByKey = {};
 stSnap.docs.forEach(d => {
-  const x = d.data(); if (!x.schoolName || !SC.nv(x.grade) || !SC.nv(x.class)) return;
+  const x = d.data(); if (x.isTester || !x.schoolName || !SC.nv(x.grade) || !SC.nv(x.class)) return;
   const k = SC.classKey(x.schoolName, x.grade, x.class);
   (classByKey[k] ||= { key: k, label: SC.classLabel(x.schoolName, x.grade, x.class), students: [] }).students.push({ id: d.id, number: x.number, name: x.name || '' });
 });

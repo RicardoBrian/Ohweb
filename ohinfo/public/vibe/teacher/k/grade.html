@@ -110,7 +110,7 @@ const viewSrcs = sourcesOf(A).filter(s => s.type !== 'exam'); // 시험 답은 �
 const classKeys = (A.classKeys || []).slice();
 const schools = [...new Set(classKeys.map(k => k.split('__')[0]))];
 const stuAll = (await Promise.all(schools.map(s => getDocs(query(collection(db, 'students'), where('schoolName', '==', s))))))
-  .flatMap(q => q.docs.map(d => ({ id: d.id, ...d.data() })));
+  .flatMap(q => q.docs.map(d => ({ id: d.id, ...d.data() }))).filter(s => !s.isTester); // 깍두기(isTester, 반마다 30번 — 선생님 테스트용)는 평가·기록 명단에서 뺀다
 const byClass = {};
 stuAll.forEach(s => { const k = SC.classKey(s.schoolName, s.grade, s.class); if (classKeys.includes(k)) (byClass[k] ||= []).push(s); });
 Object.values(byClass).forEach(l => l.sort((x, y) => (Number(x.number) || 0) - (Number(y.number) || 0)));
@@ -666,7 +666,7 @@ $('#acts').onclick = async e => {
 };
 $('#b-edit').onclick = async () => {
   if (dirtyAny()) return toast('저장 안 한 변경을 먼저 저장하세요.');
-  const all = (await getDocs(collection(db, 'students'))).docs.map(d => ({ id: d.id, ...d.data() }));
+  const all = (await getDocs(collection(db, 'students'))).docs.map(d => ({ id: d.id, ...d.data() })).filter(s => !s.isTester);
   const r = await assessForm(A, { classes: classesOf(all), results });
   if (r?.deleted) location.href = 'grades.html'; else if (r) location.reload();
 };

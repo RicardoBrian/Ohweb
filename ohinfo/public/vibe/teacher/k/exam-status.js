@@ -38,7 +38,7 @@ export async function examGradeRows(course) {
     Promise.all(examIds.map(id => getDocs(query(collection(db, 'score_assessments'), where('source.examId', '==', id))).catch(() => null))),
   ]);
   const total = {};
-  (stuSnap?.docs || []).forEach(d => { const s = d.data(); if (nv(s.grade) === nv(course.grade)) total[nv(s.class)] = (total[nv(s.class)] || 0) + 1; });
+  (stuSnap?.docs || []).forEach(d => { const s = d.data(); if (!s.isTester && nv(s.grade) === nv(course.grade)) total[nv(s.class)] = (total[nv(s.class)] || 0) + 1; });
   const ms = v => v?.toMillis ? v.toMillis() : (v ? Date.parse(v) || 0 : 0);
   return examIds.map((id, i) => {
     const mine = as.filter(a => a.examId === id).sort((x, y) => nv(x.class).localeCompare(nv(y.class), 'ko', { numeric: true }));

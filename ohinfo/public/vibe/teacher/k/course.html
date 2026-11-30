@@ -152,7 +152,7 @@ async function loadStudents() {
   try {
     const snap = await getDocs(query(collection(db, 'students'), where('schoolName', '==', course.schoolName)));
     students = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-      .filter(s => nv(s.grade) === nv(course.grade) && course.classes.includes(nv(s.class)))
+      .filter(s => !s.isTester && nv(s.grade) === nv(course.grade) && course.classes.includes(nv(s.class)))
       .sort((a, b) => nv(a.class).localeCompare(nv(b.class), 'ko', { numeric: true }) || (Number(a.number) - Number(b.number)));
   } catch (err) { students = []; toast('학생을 불러오지 못했습니다: ' + err.code); }
   render();

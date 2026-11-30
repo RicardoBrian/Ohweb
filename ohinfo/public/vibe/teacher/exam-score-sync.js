@@ -132,6 +132,7 @@ export async function syncExamToScore(db, { examId, studentIds, publish = false 
   const stuSnaps = new Map();
   const loadStu = async sid => { if (!stuSnaps.has(sid)) { const s = await getDoc(doc(db, 'students', sid)); stuSnaps.set(sid, s.exists() ? { id: sid, ...s.data() } : null); } return stuSnaps.get(sid); };
   await Promise.all([...ids].map(loadStu));
+  for (const sid of [...ids]) if (stuSnaps.get(sid)?.isTester) ids.delete(sid); // 깍두기(테스트용)는 점수 확인에 안 보냄
   const publishClasses = publish ? [...new Set([...ids].map(sid => stuSnaps.get(sid)).filter(Boolean).map(s => SC.classKey(s.schoolName, s.grade, s.class)))] : [];
   const missingClasses = publishClasses;
   const missing = [];
@@ -142,7 +143,7 @@ export async function syncExamToScore(db, { examId, studentIds, publish = false 
       const ss = await getDocs(query(collection(db, 'students'), where('schoolName', '==', x.schoolName)));
       ss.docs.forEach(d => {
         const s = { id: d.id, ...d.data() };
-        if (s.isMaster) return;
+        if (s.isMaster || s.isTester) return;
         if (x.grade && normGC(x.grade) !== normGC(s.grade)) return;
         if (x.class && normGC(x.class) !== normGC(s.class)) return;
         if (!want.has(SC.classKey(s.schoolName, s.grade, s.class))) return;

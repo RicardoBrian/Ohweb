@@ -50,7 +50,7 @@ const [stSnap, aSnap, dSnap, tSnap] = await Promise.all([
   getDocs(query(collection(db, 'score_results'), where('dispute.checked', '==', false))), getDocs(collection(db, 'score_templates')),
 ]);
 let templates = tSnap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.subject).localeCompare(String(b.subject), 'ko'));
-const students = stSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(s => s.schoolName && SC.nv(s.grade) && SC.nv(s.class) && !s.isMaster);
+const students = stSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(s => s.schoolName && SC.nv(s.grade) && SC.nv(s.class) && !s.isMaster && !s.isTester);
 const classes = classesOf(students);
 const classByKey = Object.fromEntries(classes.map(c => [c.key, { ...c, students: [] }]));
 students.forEach(s => classByKey[SC.classKey(s.schoolName, s.grade, s.class)]?.students.push(s));

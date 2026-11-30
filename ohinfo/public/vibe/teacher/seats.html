@@ -454,8 +454,8 @@ setSound(soundOn);
 
 async function loadBase() {
   const [stSnap, rSnap] = await Promise.all([getDocs(collection(db, 'students')), getDocs(collection(db, 'seat_rooms'))]);
-  students = stSnap.docs.map(d => { const x = d.data(); return { id: d.id, schoolName: x.schoolName || '', grade: x.grade, class: x.class, number: x.number, name: x.name || '' }; })
-    .filter(s => s.schoolName && nv(s.grade) && nv(s.class));
+  students = stSnap.docs.map(d => { const x = d.data(); return { id: d.id, schoolName: x.schoolName || '', grade: x.grade, class: x.class, number: x.number, name: x.name || '', tester: !!x.isTester }; })
+    .filter(s => !s.tester && s.schoolName && nv(s.grade) && nv(s.class)); // 깍두기(테스트용 30번)는 자리 안 줌
   classByKey = {};
   students.forEach(s => {
     const k = classKey(s.schoolName, s.grade, s.class);

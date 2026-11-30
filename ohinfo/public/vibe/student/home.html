@@ -570,7 +570,7 @@
 
   document.getElementById('loadingOverlay').style.display = 'flex';
   // 마스터 계정: 전체 앱 공개
-  if (student.isMaster) {
+  if (student.isMaster || student.isTester) {
     enabledApps = Object.keys(APP_META);
     window._renderApps();
     document.getElementById('loadingOverlay').style.display = 'none';

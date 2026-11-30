@@ -21,7 +21,7 @@ const termOf = c => `${c.year}-${c.semester}`;
 export async function loadScoreStatus(course, plan) {
   const all = (await getDocs(collection(db, 'score_assessments'))).docs.map(d => ({ id: d.id, ...d.data() }));
   const ids = [...new Set((plan?.areas || []).map(a => a.scoreId).filter(Boolean))];
-  const stu = (await getDocs(query(collection(db, 'students'), where('schoolName', '==', course.schoolName)))).docs.map(d => d.data());
+  const stu = (await getDocs(query(collection(db, 'students'), where('schoolName', '==', course.schoolName)))).docs.map(d => d.data()).filter(x => !x.isTester); // 깍두기(isTester, 반마다 30번 — 선생님 테스트용)는 평가·기록 명단에서 뺀다
   const total = key => stu.filter(x => classKey(x.schoolName, x.grade, x.class) === key).length;
   const byId = {};
   await Promise.all(ids.map(async aid => {
