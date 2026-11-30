@@ -36,6 +36,9 @@
   .line__tr { grid-template-columns: 34px 1fr 1fr; }
   .line__tr .hd { font-size: 12px; color: var(--ink-2); font-weight: 600; }
   .line__tr .ai { color: var(--accent-ink); }
+  .line__tr.line__tr--sub { grid-template-columns: 34px 1fr; font-size: 19px; }
+  .line__tr--sub .g-first { color: var(--ink-2); }
+  .line__tr--sub .ai { color: var(--ink); }
   .line__tr small { display: block; font-size: 11px; color: var(--ink-2); }
   .gloss { margin-top: 10px; font-size: 14px; }
   .gloss textarea { width: 100%; box-sizing: border-box; min-height: 64px; font: inherit; font-size: 14px; padding: 8px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--bg); color: var(--ink); }
@@ -57,6 +60,7 @@
     <span id="tgts"></span>
     <label title="말이 길게 이어져도 잠깐 쉬거나(0.7초) 60자가 넘으면 그 자리에서 문장을 끊어 번역합니다. 끊는 순간 한두 글자가 빠질 수 있어요."><input type="checkbox" id="cut" checked> 긴 말 끊기</label>
     <label title="문장이 끝나기 전에도 1초마다 번역해 봅니다(빠르지만 중간 번역은 틀릴 수 있음)"><input type="checkbox" id="partial"> 말하는 중에도 번역</label>
+    <label title="언어마다 한 줄. 구글 번역을 먼저(흐리게) 띄우고, AI 번역이 오기 시작하면 그 자리를 AI로 바꿉니다. 학생에게 보여 줄 모양이에요."><input type="checkbox" id="sub"> 자막 모드</label>
     <label><input type="checkbox" id="useG" checked> 구글</label>
     <label><input type="checkbox" id="useAI" checked> AI</label>
     <span class="state" id="state">꺼짐</span>
@@ -101,12 +105,38 @@ const recent = []; // 확정된 원문(AI 문맥용, 최근 2개)
 $('glossary').value = localStorage.getItem('lt_glossary') || '';
 $('glossary').oninput = () => localStorage.setItem('lt_glossary', $('glossary').value);
 const useG = () => $('useG').checked, useAI = () => $('useAI').checked && !!user;
-async function translateAI(text, tgts, context) {
+// 조각난 JSON({"en":"Fir...)에서 언어별로 지금까지 온 글자를 꺼낸다.
+function partialJSON(acc, keys) {
+  const o = {};
+  for (const k of keys) {
+    const m = acc.match(new RegExp('"' + k + '"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)'));
+    if (!m) continue;
+    const v = m[1].replace(/\\u[0-9a-fA-F]{0,3}$/, '').replace(/(^|[^\\])\\$/, '$1');
+    try { o[k] = JSON.parse('"' + v + '"'); } catch { o[k] = v; }
+  }
+  return o;
+}
+// AI 번역. onPartial 을 주면 스트리밍으로 받아 글자가 올 때마다 부른다.
+async function translateAI(text, tgts, context, onPartial) {
   const idToken = await user.getIdToken();
-  const r = await fetch('/api/translate-ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ idToken, text, sourceLang: src, targets: tgts, context, glossary: $('glossary').value }) });
-  const d = await r.json().catch(() => ({}));
-  if (d.error) throw new Error(d.error);
-  return d.translations || {};
+  const stream = !!onPartial;
+  const r = await fetch('/api/translate-ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ idToken, text, sourceLang: src, targets: tgts, context, glossary: $('glossary').value, stream }) });
+  if (!stream || (r.headers.get('content-type') || '').includes('application/json')) {
+    const d = await r.json().catch(() => ({}));
+    if (d.error) throw new Error(d.error);
+    return d.translations || {};
+  }
+  const rd = r.body.getReader(), dec = new TextDecoder();
+  let acc = '';
+  for (;;) {
+    const { done, value } = await rd.read();
+    if (done) break;
+    acc += dec.decode(value, { stream: true });
+    const bad = acc.indexOf('\u0000');
+    if (bad >= 0) throw new Error(acc.slice(bad + 1));
+    onPartial(partialJSON(acc, tgts));
+  }
+  try { return JSON.parse(acc); } catch { return partialJSON(acc, tgts); }
 }
 
 // 번역할 언어(원문 언어 빼고)
@@ -122,29 +152,44 @@ async function translate(text, to) {
   return d.translations?.[0]?.text || '';
 }
 
-// 확정된 문장 한 줄: 원문 → 구글(언어마다 동시에)·AI(한 번에 모든 언어)를 나란히, 걸린 시간 기록
+// 확정된 문장 한 줄.
+// - 비교 모드: 구글(언어마다 동시에)·AI(한 번에, 글자 오는 대로)를 나란히, 각각 걸린 시간.
+// - 자막 모드: 언어마다 한 줄. 구글이 먼저(흐리게) 뜨고, AI 글자가 오기 시작하면 그 자리를 AI로 바꾼다.
 async function addLine(text, sttMs) {
   const el = document.createElement('div'); el.className = 'line';
   const tg = targets(), t0 = performance.now(), context = recent.slice(-2);
   recent.push(text); if (recent.length > 5) recent.shift();
-  const g = useG(), ai = useAI();
-  el.innerHTML = `<div class="line__src">${esc(text)}</div><div class="line__tr"><span></span><span class="hd">${g ? '구글 <small data-t="g"></small>' : ''}</span><span class="hd">${ai ? 'AI <small data-t="ai"></small>' : ''}</span>${tg.map(l => `<b>${LANGS[l].short}</b><span data-g="${l}">${g ? '…' : ''}</span><span data-ai="${l}" class="ai">${ai ? '…' : ''}</span>`).join('')}</div><div class="line__t">${sttMs == null ? '글로 넣음' : '문장 확정 ' + sec(sttMs)}</div>`;
+  const sub = $('sub').checked, ai = useAI(), g = sub || useG();
+  const head = sttMs == null ? '글로 넣음' : '문장 확정 ' + sec(sttMs);
+  if (sub) el.innerHTML = `<div class="line__src">${esc(text)}</div><div class="line__tr line__tr--sub">${tg.map(l => `<b>${LANGS[l].short}</b><span data-s="${l}" class="g-first">…</span>`).join('')}</div><div class="line__t">${head}</div>`;
+  else el.innerHTML = `<div class="line__src">${esc(text)}</div><div class="line__tr"><span></span><span class="hd">${g ? '구글 <small data-t="g"></small>' : ''}</span><span class="hd">${ai ? 'AI <small data-t="ai"></small>' : ''}</span>${tg.map(l => `<b>${LANGS[l].short}</b><span data-g="${l}">${g ? '…' : ''}</span><span data-ai="${l}" class="ai">${ai ? '…' : ''}</span>`).join('')}</div><div class="line__t">${head}</div>`;
   $('lines').prepend(el);
-  const done = {};
+  const done = {}, aiStarted = new Set();
+  const mark = k => { if (done[k] == null) done[k] = performance.now() - t0; };
+  const show = (l, txt, who) => {
+    if (sub) {
+      if (who === 'g' && aiStarted.has(l)) return; // AI가 이미 왔으면 구글로 덮지 않는다
+      const sp = el.querySelector(`[data-s="${l}"]`);
+      sp.textContent = txt; sp.className = who === 'ai' ? 'ai' : 'g-first';
+    } else el.querySelector(`[data-${who}="${l}"]`).textContent = txt;
+    mark('first');
+  };
   const jobs = [];
   if (g) jobs.push(Promise.all(tg.map(async l => {
-    const span = el.querySelector(`[data-g="${l}"]`);
-    try { span.textContent = await translate(text, l); } catch (e) { span.textContent = '실패: ' + e.message; span.className = 'err'; }
-  })).then(() => { done.g = performance.now() - t0; el.querySelector('[data-t="g"]').textContent = sec(done.g); }));
-  if (ai && tg.length) jobs.push(translateAI(text, tg, context).then(out => {
-    tg.forEach(l => { el.querySelector(`[data-ai="${l}"]`).textContent = out[l] || ''; });
-  }).catch(e => { tg.forEach(l => { const sp = el.querySelector(`[data-ai="${l}"]`); sp.textContent = '실패: ' + e.message; sp.className = 'err'; }); })
-    .then(() => { done.ai = performance.now() - t0; el.querySelector('[data-t="ai"]').textContent = sec(done.ai); }));
+    try { show(l, await translate(text, l), 'g'); }
+    catch (e) { if (!sub) { const sp = el.querySelector(`[data-g="${l}"]`); sp.textContent = '실패: ' + e.message; sp.className = 'err'; } }
+  })).then(() => { mark('g'); if (!sub) el.querySelector('[data-t="g"]').textContent = sec(done.g); }));
+  if (ai && tg.length) jobs.push(translateAI(text, tg, context, part => {
+    for (const l of tg) if (part[l]) { aiStarted.add(l); mark('aiFirst'); show(l, part[l], 'ai'); }
+  }).then(out => { tg.forEach(l => { if (out[l]) { aiStarted.add(l); show(l, out[l], 'ai'); } }); })
+    .catch(e => { if (!sub) tg.forEach(l => { const sp = el.querySelector(`[data-ai="${l}"]`); sp.textContent = '실패: ' + e.message; sp.className = 'err'; }); })
+    .then(() => { mark('ai'); if (!sub) el.querySelector('[data-t="ai"]').textContent = `첫 글자 ${done.aiFirst != null ? sec(done.aiFirst) : '-'} · 끝 ${sec(done.ai)}`; }));
   await Promise.all(jobs);
+  if (sub) el.querySelector('.line__t').textContent = `${head} · 처음 보임 ${done.first != null ? sec(done.first) : '-'}${ai ? ' · AI ' + sec(done.ai) : ''}`;
   if (sttMs != null) {
-    stats.push({ stt: sttMs, g: done.g, ai: done.ai });
+    stats.push({ stt: sttMs, first: done.first, g: done.g, ai: done.ai, aiFirst: done.aiFirst });
     const avg = k => { const v = stats.map(x => x[k]).filter(x => x != null); return v.length ? sec(v.reduce((s, x) => s + x, 0) / v.length) : '-'; };
-    $('avg').textContent = `평균(${stats.length}문장): 문장 확정 ${avg('stt')} · 구글 ${avg('g')} · AI ${avg('ai')}`;
+    $('avg').textContent = `평균(${stats.length}문장): 문장 확정 ${avg('stt')} · 처음 보임 ${avg('first')} · 구글 ${avg('g')} · AI 첫 글자 ${avg('aiFirst')} · AI 끝 ${avg('ai')}`;
   }
 }
 
@@ -154,7 +199,7 @@ async function partialTranslate(text) {
   partialBusy = true; lastPartial = performance.now();
   try {
     const tg = targets(); let out;
-    if (useAI()) { const o = await translateAI(text, tg, recent.slice(-2)); out = tg.map(l => `<div><b>${LANGS[l].short}</b> ${esc(o[l] || '')}</div>`); }
+    if (useAI()) { const paint = o => { if (on) $('liveTr').innerHTML = tg.map(l => `<div><b>${LANGS[l].short}</b> ${esc(o[l] || '')}</div>`).join(''); }; const o = await translateAI(text, tg, recent.slice(-2), paint); out = tg.map(l => `<div><b>${LANGS[l].short}</b> ${esc(o[l] || '')}</div>`); }
     else out = await Promise.all(tg.map(async l => `<div><b>${LANGS[l].short}</b> ${esc(await translate(text, l))}</div>`));
     if (on) $('liveTr').innerHTML = out.join('');
   } catch {} finally { partialBusy = false; }
