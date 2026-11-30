@@ -1148,16 +1148,21 @@ async function tryCloseLog() {
 }
 $('lmCancel').onclick = tryCloseLog;
 $('logModal').addEventListener('mousedown', (e) => { if (e.target === $('logModal')) tryCloseLog(); });
-// 진도로 kaká 차시를 고른 일지를 저장하면 그 반 학생에게 그 차시를 공개한다(관리자 계정만, PLATFORM-DESIGN §8.48).
-// 2026-11-30 사용자: 노트(차시)를 먼저 써서 저장 → 수업일지에서 그 차시를 고르면 그 반에 바로 보이게. 이미 연 반이면 그대로, 닫지는 않는다.
+// 진도로 kaká 차시를 고른 일지를 저장하면(관리자 계정만, PLATFORM-DESIGN §8.48)
+//  ① 그 반에 그 차시를 공개(이미 열렸으면 그대로, 닫지는 않음)
+//  ② 그 반 학생 첫 화면 = 일지에 마지막으로 적은 차시: course_lessons.logAt.{반} = '날짜|교시|저장 시각'(학생 서버 today 가 가장 늦은 것을 고름)
+// 2026-11-30 사용자: 노트를 먼저 써 두고, 수업일지에서 고른 차시가 그 반 학생이 들어가자마자 보이게(미리 만든 다른 차시가 있어도).
 async function openKaka(data) {
   if (!S.admin || !String(data.planItem).startsWith('k:') || data.status === 'cancel') return '';
   const l = S.kaka.lessons.find((x) => 'k:' + x.id === data.planItem), cls = nvGC(data.cls);
   const c = l && S.kaka.courses.find((x) => x.id === l.courseId);
-  if (!l || !cls || (l.openTo || []).includes(cls) || !(c?.classes || []).map(nvGC).includes(cls)) return '';
+  if (!l || !cls || !(c?.classes || []).map(nvGC).includes(cls)) return '';
+  const opening = !(l.openTo || []).includes(cls);
+  const upd = { ['logAt.' + cls]: `${data.date}|${String(data.period).padStart(2, '0')}|${Date.now()}` };
+  if (opening) Object.assign(upd, { openTo: [...new Set([...(l.openTo || []), cls])], updatedAt: serverTimestamp() });
   try {
-    await updateDoc(doc(db, 'course_lessons', l.id), { openTo: [...new Set([...(l.openTo || []), cls])], updatedAt: serverTimestamp() });
-    return `저장했어요 · ${classLabel(data)} 학생에게 kaká 차시를 공개했어요`;
+    await updateDoc(doc(db, 'course_lessons', l.id), upd);
+    return opening ? `저장했어요 · ${classLabel(data)} 학생에게 kaká 차시를 공개했어요` : '';
   } catch (e) { return '저장했어요 · kaká 차시 공개 실패: ' + e.code; }
 }
 async function saveLog() {
