@@ -148,6 +148,13 @@ try {
   ok('학생 고정 화면: 확인 문제를 풀 수 있고 도구에 [열기](시험·파이썬은 그 화면으로)', await sp.isEnabled(`${on} .kd-q[data-q="q1"] input[value="1"]`) && await sp.isVisible(`${on} .kd-q[data-q="q1"] [data-check]`)
     && (await sp.getAttribute(`${on} .kd-tool[data-block="ex"] a.k-btn`, 'href')) === '/exam.html' && /\/k\/py\.html\?lesson=L1&block=py/.test(await sp.getAttribute(`${on} .kd-tool[data-block="py"] a.k-btn`, 'href'))
     && !(await sp.$(`${on} a[data-inline]`)));
+  // 도구로 갔다가 돌아오기(§8.36): 도구 화면 왼쪽 아래 큰 [발표 화면으로 돌아가기] → 다시 선생님 장
+  await sp.click(`${on} .kd-tool[data-block="py"] a.k-btn`); await sp.waitForURL(/\/k\/py\.html/);
+  await sp.waitForSelector('.k-back-fab', { timeout: 15000 });
+  ok('도구 화면: 왼쪽 아래 큰 [발표 화면으로 돌아가기]', (await sp.textContent('.k-back-fab')).includes('발표 화면으로 돌아가기') && (await sp.getAttribute('.k-back-fab', 'href')) === '/k/');
+  if (process.env.SHOT_DIR) { await sp.waitForTimeout(600); await sp.screenshot({ path: process.env.SHOT_DIR + '/back-fab.png' }); }
+  await sp.click('.k-back-fab'); await sp.waitForSelector('.kdeck.is-locked', { timeout: 15000 });
+  ok('[돌아가기] → 다시 고정 발표, 선생님 장(3)', !!await until(async () => (await sp.textContent('.kdeck__count')) === '3 / 3'));
   await sp.check(`${on} .kd-q[data-q="q1"] input[value="1"]`); await sp.click(`${on} .kd-q[data-q="q1"] [data-check]`);
   ok('고정 화면에서 [확인] → 맞음·저장(이 발표의 차시로)', !!await until(async () => /맞/.test(await sp.textContent(`${on} .kd-q[data-q="q1"] .kd-q__res`))));
   await sp.fill(`${on} .kd-q[data-q="q2"] .kd-q__in`, '타원'); await sp.press(`${on} .kd-q[data-q="q2"] .kd-q__in`, 'f'); await sp.press(`${on} .kd-q[data-q="q2"] .kd-q__in`, 'Backspace');

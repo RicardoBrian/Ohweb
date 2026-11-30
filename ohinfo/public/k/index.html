@@ -79,6 +79,15 @@ import { mountBoard, BOARD_CSS } from '/k/board.js?v=1128';
 import { LANGS, fsDecode, localized, renderBlocks, splitSlides, clean, DOC_CSS } from '/kaka/render.js?v=1141';
 import { openDeck, DECK_CSS } from '/kaka/deck.js?v=1141';
 import { studentLive, LIVE_CSS } from '/kaka/live.js?v=1134';
+import { markReturn, clearReturn } from '/k/back.js';
+// 도구 [열기]로 넘어가면 그 화면에 큰 [돌아가기]를 띄운다(§8.36). 여기로 돌아오면 지운다.
+clearReturn();
+document.addEventListener('click', e => {
+  const a = e.target.closest('.kd-tool__slot a[href], .kd-tool a.k-btn[href]');
+  if (!a || a.target === '_blank' || a.hasAttribute('data-inline') || /^https?:\/\/(?!kakainfo\.com)/.test(a.getAttribute('href'))) return;
+  const deck = a.closest('[data-lesson]');
+  markReturn({ lessonId: deck ? decodeURIComponent(deck.dataset.lesson) : (location.hash.startsWith('#lesson=') ? location.hash.slice(8) : ''), live: !!deck });
+}, true);
 
 document.head.insertAdjacentHTML('beforeend', `<style>${DOC_CSS}${BOARD_CSS}
 .kd-board { margin: var(--space-4) 0 var(--space-6); }</style>`);
