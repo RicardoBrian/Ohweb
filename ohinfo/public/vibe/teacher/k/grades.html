@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <script src="/vibe/shared/demo.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>채점 · kaká</title>
+<link rel="icon" href="https://kakainfo.com/kaka/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://kakainfo.com/kaka/kaka.css?v=1128">
+<link rel="stylesheet" href="k.css?v=1128">
+<style>
+  .k-page.wide { max-width: 1200px; }
+  .gs-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-3) 0 var(--space-4); }
+  .gs-bar .sp { flex: 1; }
+  .k-page__head a { color: inherit; }
+  input[type=checkbox] { accent-color: var(--accent); }
+  .gs-bar .k-tabs { border-bottom: 0; }
+  .gs-tbl td a { color: inherit; font-weight: 600; text-decoration: none; }
+  .gs-tbl td a:hover { text-decoration: underline; }
+  .gs-tbl .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .gs-tbl tbody tr:hover { background: var(--surface-2, rgba(0,0,0,.03)); }
+  .gs-meta { color: var(--ink-3); font: 400 13px/20px var(--font-sans); }
+  .gs-opts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 var(--space-3); }
+  .gs-opts label { display: inline-flex; gap: 6px; align-items: center; font: 400 14px/24px var(--font-sans); }
+  .gs-cuts { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: 0 0 var(--space-2); font: 400 14px/20px var(--font-sans); }
+  .gs-cuts input { width: 64px; }
+  .gs-h { margin: var(--space-4) 0 var(--space-2); font: 600 15px/22px var(--font-sans); }
+  .gs-note { color: var(--ink-2); font: 400 13px/20px var(--font-sans); margin: 0 0 var(--space-2); }
+</style>
+</head>
+<body>
+<script type="module">
+// 채점 목록(PLATFORM-DESIGN §8.38) — 옛 score.html 목록 화면을 kaká로: 평가 목록·새 평가·시험에서 가져오기·학기 성적.
+// 데이터는 그대로(score_assessments·score_results). 감점 사유 템플릿만 옛 화면에 남는다.
+import { header, requireAdmin, esc, toast, $, chip, db, collection, doc, getDocs, updateDoc, query, where, serverTimestamp } from './k.js?v=1151';
+import { arrayUnion } from '/vibe/shared/fake-firebase/firebase-firestore.js';
+import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
+import * as SC from '../score-core.js';
+import { syncExamToScore } from '../exam-score-sync.js';
+import { box, BOX_CSS, assessForm, classesOf, currentTerm } from './assess-form.js?v=1';
+document.head.insertAdjacentHTML('beforeend', `<style>${BOX_CSS}</style>`);
+
+await requireAdmin();
+const P = new URLSearchParams(location.search);
+const ms = t => !t ? 0 : t.toMillis ? t.toMillis() : t.seconds ? t.seconds * 1000 : (Date.parse(t) || 0);
+const termLabel = t => { const m = String(t || '').match(/^(\d+)-(\d)$/); return m ? `${m[1]}년 ${m[2]}학기` : (t || '학기 없음'); };
+
+const [stSnap, aSnap, dSnap] = await Promise.all([
+  getDocs(collection(db, 'students')), getDocs(collection(db, 'score_assessments')),
+  getDocs(query(collection(db, 'score_results'), where('dispute.checked', '==', false))),
+]);
+const students = stSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(s => s.schoolName && SC.nv(s.grade) && SC.nv(s.class) && !s.isMaster);
+const classes = classesOf(students);
+const classByKey = Object.fromEntries(classes.map(c => [c.key, { ...c, students: [] }]));
+students.forEach(s => classByKey[SC.classKey(s.schoolName, s.grade, s.class)]?.students.push(s));
+Object.values(classByKey).forEach(c => c.students.sort((a, b) => (Number(SC.nv(a.number)) || 0) - (Number(SC.nv(b.number)) || 0)));
+const assessments = aSnap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ms(b.createdAt) - ms(a.createdAt));
+const disputes = {}; dSnap.docs.forEach(d => { const a = d.data().assessmentId; disputes[a] = (disputes[a] || 0) + 1; });
+const subjects = [...new Set(assessments.map(a => a.subject).filter(Boolean))].sort();
+const terms = [...new Set([currentTerm(), ...assessments.map(a => a.term).filter(Boolean)])].sort().reverse();
+let tab = P.get('tab') === 'sem' ? 'sem' : 'list', term = terms.includes(P.get('term')) ? P.get('term') : currentTerm();
+const clsLabel = k => { const c = classByKey[k]; return c ? `${c.grade}학년 ${c.cls}반` : k; };
+
+document.body.innerHTML = header('tools') + `<main class="k-page wide"><div class="k-page__head"><h1 class="t-display">채점</h1>
+  <p class="k-muted" style="margin:0">평가를 고르면 채점 화면으로. 과목 평가 계획과 이은 평가는 과목 [평가] 탭에서도 열립니다. · <a href="../score.html">옛 화면</a>(감점 사유 템플릿)</p></div>
+  <div class="gs-bar"><div class="k-tabs" role="tablist" id="tabs"><button class="k-tab" role="tab" data-tab="list">평가</button><button class="k-tab" role="tab" data-tab="sem">학기 성적</button></div>
+    <select class="k-select" id="term" aria-label="학기">${terms.map(t => `<option value="${esc(t)}">${esc(termLabel(t))}</option>`).join('')}</select>
+    <span class="sp"></span><span id="acts"></span></div>
+  <div id="body"></div></main>`;
+
+function paint() {
+  $('#tabs').querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
+  $('#term').value = term;
+  $('#acts').innerHTML = tab === 'list'
+    ? `<button class="k-btn k-btn--ghost" id="b-exam">${icon('import', 16)} 시험에서 가져오기</button> <button class="k-btn k-btn--primary" id="b-new">${icon('plus', 16)} 새 평가</button>`
+    : `<button class="k-btn" id="b-semcsv">${icon('download', 16)} 성적 내려받기</button>`;
+  history.replaceState(null, '', `?tab=${tab}&term=${encodeURIComponent(term)}`);
+  if (tab === 'list') paintList(); else paintSem();
+}
+function paintList() {
+  const list = assessments.filter(a => (a.term || '') === term);
+  $('#body').innerHTML = list.length ? `<table class="k-table gs-tbl"><thead><tr><th>평가</th><th>과목</th><th class="num">만점</th><th>반</th><th></th></tr></thead><tbody>${list.map(a => {
+    const ks = a.classKeys || [], pub = (a.publishedClasses || []).filter(k => ks.includes(k)).length;
+    return `<tr data-aid="${esc(a.id)}"><td><a href="grade.html?a=${encodeURIComponent(a.id)}">${esc(a.title)}</a>${a.source?.type === 'exam' ? ' <span class="gs-meta">시험</span>' : ''}</td>
+      <td>${esc(a.subject || '—')}</td><td class="num">${esc(a.maxScore ?? '–')}</td><td class="gs-meta">${ks.map(clsLabel).map(esc).join(', ') || '없음'}</td>
+      <td>${disputes[a.id] ? chip('warn', `이의신청 ${disputes[a.id]}`) : ''} ${pub ? chip(pub === ks.length ? 'done' : '', pub === ks.length ? '공개' : `공개 ${pub}/${ks.length}`) : ''}</td></tr>`;
+  }).join('')}</tbody></table>` : `<p class="k-muted">${esc(termLabel(term))} 평가가 없습니다. [새 평가]로 만들거나 과목 평가 계획에서 잇습니다.</p>`;
+}
+$('#tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; paint(); } };
+$('#term').onchange = e => { term = e.target.value; sem.subject = ''; sem.gk = ''; paint(); };
+$('#body').addEventListener('click', e => { const tr = e.target.closest('tr[data-aid]'); if (tr && !e.target.closest('a')) location.href = 'grade.html?a=' + encodeURIComponent(tr.dataset.aid); });
+$('#acts').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'b-new') { const r = await assessForm(null, { classes, subjects }); if (r) location.href = 'grade.html?a=' + encodeURIComponent(r.id); }
+  if (b.id === 'b-exam') fromExam();
+  if (b.id === 'b-semcsv') semCsv();
+};
+
+// ── 시험에서 가져오기 — 시험 하나를 평가로(문항 = 요소). 채점·공개는 채점 화면에서 ──
+async function fromExam() {
+  const m = box('시험에서 가져오기', '<p class="g-note">불러오는 중…</p>');
+  try {
+    const [eSnap, asSnap] = await Promise.all([getDocs(collection(db, 'exams')), getDocs(collection(db, 'exam_assignments'))]);
+    const asg = asSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const used = new Set(assessments.map(a => a.source?.examId).filter(Boolean));
+    const exams = eSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(e => asg.some(a => a.examId === e.id)).sort((a, b) => String(a.title).localeCompare(String(b.title), 'ko'));
+    m.body.innerHTML = `<p class="g-note">시험 문항이 채점 요소가 되고, 배정된 반이 대상 반이 됩니다. 이미 채점·공개한 학생 점수는 같이 들어옵니다. 남은 채점·공개는 채점 화면에서 합니다.</p>
+      <label class="k-field"><span class="k-label">시험</span><select class="k-select" id="fe">${exams.map(e => `<option value="${esc(e.id)}" ${used.has(e.id) ? 'disabled' : ''}>${esc(e.title || e.id)}${used.has(e.id) ? ' (이미 있음)' : ''}</option>`).join('')}</select></label>`;
+    if (!exams.length) { m.body.innerHTML = '<p class="g-note">배정한 시험이 없습니다.</p>'; return; }
+    const sel = m.q('#fe'); sel.value = exams.find(e => !used.has(e.id))?.id || '';
+    m.foot.insertAdjacentHTML('beforeend', '<button class="k-btn k-btn--primary" id="fe-ok">평가 만들기</button>');
+    m.q('#fe-ok').onclick = async ev => {
+      const examId = sel.value; if (!examId || used.has(examId)) return toast('시험을 고르세요.');
+      ev.target.disabled = true;
+      try {
+        const pSnap = await getDocs(query(collection(db, 'exam_progress'), where('examId', '==', examId)));
+        const graded = pSnap.docs.map(d => d.data()).filter(p => p.status === 'submitted' && p.needsManual === false).map(p => p.studentId).filter(Boolean);
+        const r = await syncExamToScore(db, { examId, studentIds: graded });
+        // 배정 → 대상 반(반까지 정한 배정은 그 반, 학년만 정한 배정은 그 학년 모든 반)
+        const keys = new Set();
+        asg.filter(a => a.examId === examId && a.schoolName).forEach(a => classes.filter(c => c.school === String(a.schoolName).trim() && (!a.grade || c.grade === Number(SC.nv(a.grade))) && (!a.class || c.cls === Number(SC.nv(a.class)))).forEach(c => keys.add(c.key)));
+        if (keys.size) await updateDoc(doc(db, 'score_assessments', r.assessmentId), { classKeys: arrayUnion(...keys), ...(r.created ? { term } : {}), updatedAt: serverTimestamp() });
+        location.href = 'grade.html?a=' + encodeURIComponent(r.assessmentId);
+      } catch (err) { toast('실패: ' + err.message); ev.target.disabled = false; }
+    };
+  } catch (err) { m.body.innerHTML = `<p class="g-err">${esc(err.message)}</p>`; }
+}
+
+// ── 학기 성적 — 같은 학기·과목, 같은 학교·학년 평가를 합쳐 총점 → 등급(A~E). 옛 화면과 같은 계산(score-core semesterRows) ──
+const sem = { subject: '', gk: '', off: new Set(), cuts: [...SC.DEFAULT_CUTS], cache: {}, data: null };
+try { const c = JSON.parse(localStorage.getItem('scoreSemCuts') || 'null'); if (Array.isArray(c) && c.length === 4) sem.cuts = c.map(Number); } catch {}
+const gradeLabel = gk => { const c = classes.find(x => SC.gradeKeyOf(x.key) === gk); return c ? `${c.school} ${c.grade}학년` : gk; };
+async function semResults(ids) {
+  const need = ids.filter(id => !sem.cache[id]);
+  for (let i = 0; i < need.length; i += 30) {
+    const chunk = need.slice(i, i + 30);
+    const snap = await getDocs(query(collection(db, 'score_results'), where('assessmentId', 'in', chunk)));
+    chunk.forEach(id => { sem.cache[id] = {}; });
+    snap.docs.forEach(d => { const r = d.data(); sem.cache[r.assessmentId][r.studentId] = r; });
+  }
+  return sem.cache;
+}
+async function paintSem() {
+  const el = $('#body');
+  const inTerm = assessments.filter(a => a.term === term), subjOf = a => a.subject || '과목 없음';
+  const subs = [...new Set(inTerm.map(subjOf))].sort();
+  if (!subs.includes(sem.subject)) sem.subject = subs[0] || '';
+  const inSubj = inTerm.filter(a => subjOf(a) === sem.subject);
+  const gks = [...new Set(inSubj.flatMap(a => (a.classKeys || []).map(SC.gradeKeyOf)))].sort((a, b) => gradeLabel(a).localeCompare(gradeLabel(b), 'ko', { numeric: true }));
+  if (!gks.includes(sem.gk)) sem.gk = gks[0] || '';
+  const list = inSubj.filter(a => (a.classKeys || []).some(k => SC.gradeKeyOf(k) === sem.gk)).sort((a, b) => ms(a.createdAt) - ms(b.createdAt));
+  if (!list.length) { sem.data = null; el.innerHTML = `<p class="k-muted">${esc(termLabel(term))}에 과목이 있는 평가가 없습니다. 평가에 <b>과목</b>과 <b>학기</b>를 넣으면 여기서 합칩니다.</p>`; return; }
+  const use = list.filter(a => !sem.off.has(a.id));
+  const head = `<div class="gs-bar" style="margin-top:0"><select class="k-select" id="s-subj" aria-label="과목">${subs.map(x => `<option ${x === sem.subject ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
+    <select class="k-select" id="s-gk" aria-label="학년">${gks.map(x => `<option value="${esc(x)}" ${x === sem.gk ? 'selected' : ''}>${esc(gradeLabel(x))}</option>`).join('')}</select></div>
+    <p class="gs-h" style="margin-top:0">합칠 평가 ${use.length}/${list.length}</p>
+    <div class="gs-opts">${list.map(a => `<label><input type="checkbox" data-a="${esc(a.id)}" ${sem.off.has(a.id) ? '' : 'checked'}>${esc(a.title)} <span class="gs-meta">/${esc(a.maxScore ?? '-')}</span></label>`).join('')}</div>
+    <div class="gs-cuts">등급 기준(백분율 이상) ${['A', 'B', 'C', 'D'].map((L, i) => `<label>${L} <input class="k-input" data-cut="${i}" inputmode="decimal" value="${esc(sem.cuts[i])}"></label>`).join('')} <span class="gs-meta">E = 그 아래</span></div>`;
+  el.innerHTML = head + '<p class="k-muted">불러오는 중…</p>';
+  let cache; try { cache = await semResults(use.map(a => a.id)); } catch (e) { el.innerHTML = head + `<p class="g-err">점수를 불러오지 못했습니다: ${esc(e.message)}</p>`; return; }
+  const cls = classes.filter(c => SC.gradeKeyOf(c.key) === sem.gk).map(c => classByKey[c.key]);
+  const studs = cls.flatMap(c => c.students.map(s => ({ ...s, _ck: c.key })));
+  const { maxTotal, rows } = SC.semesterRows(studs, use, cache, sem.cuts);
+  sem.data = { use, rows, maxTotal };
+  const dist = { A: 0, B: 0, C: 0, D: 0, E: 0 }; rows.forEach(r => { if (r.grade) dist[r.grade]++; });
+  const blanks = rows.filter(r => r.blanks).length;
+  el.innerHTML = head + `<p class="gs-note">만점 합계 <b>${esc(maxTotal)}</b>점${maxTotal !== 100 ? ' — 100점이 아니라서 총점 ÷ 만점 × 100으로 등급을 냅니다' : ''}. 미제출은 평가의 기본점수, 결과가 없는 칸은 0점으로 더하고 —로 보입니다.</p>
+    <p class="gs-note">${Object.entries(dist).map(([g, n]) => `${g} ${n}명`).join(' · ')}${blanks ? ` · ${chip('warn', `빈 칸 있는 학생 ${blanks}명`)}` : ''}</p>
+    ${use.length ? cls.map(c => { const rs = rows.filter(r => r.student._ck === c.key); return `<p class="gs-h">${c.grade}학년 ${c.cls}반 · ${rs.length}명</p>
+      <table class="k-table gs-tbl"><thead><tr><th class="num">번호</th><th>이름</th>${use.map(a => `<th class="num">${esc(a.title)} <span class="gs-meta">/${esc(a.maxScore ?? '-')}</span></th>`).join('')}<th class="num">총점 /${esc(maxTotal)}</th><th>등급</th></tr></thead>
+      <tbody>${rs.map(r => `<tr><td class="num">${esc(r.student.number)}</td><td>${esc(r.student.name)}</td>${r.scores.map(v => `<td class="num">${v == null ? '<span class="gs-meta">—</span>' : esc(v)}</td>`).join('')}<td class="num"><b>${esc(r.total ?? '—')}</b></td><td><b>${esc(r.grade)}</b></td></tr>`).join('')}</tbody></table>`; }).join('') : '<p class="k-muted">합칠 평가를 하나 이상 고르세요.</p>'}`;
+}
+$('#body').addEventListener('change', e => {
+  const t = e.target;
+  if (t.id === 's-subj') { sem.subject = t.value; sem.gk = ''; paintSem(); }
+  if (t.id === 's-gk') { sem.gk = t.value; paintSem(); }
+  if (t.dataset.a) { t.checked ? sem.off.delete(t.dataset.a) : sem.off.add(t.dataset.a); paintSem(); }
+  if (t.dataset.cut != null) {
+    const n = Number(t.value);
+    if (t.value.trim() === '' || !Number.isFinite(n)) { t.value = sem.cuts[t.dataset.cut]; return; }
+    sem.cuts[t.dataset.cut] = n; try { localStorage.setItem('scoreSemCuts', JSON.stringify(sem.cuts)); } catch {}
+    paintSem();
+  }
+});
+function semCsv() {
+  if (!sem.data?.use.length) return toast('내려받을 성적이 없습니다.');
+  const { use, rows, maxTotal } = sem.data;
+  const out = [['학교', '학년', '반', '번호', '이름', ...use.map(a => `${a.title}(${a.maxScore ?? ''})`), `총점(${maxTotal})`, '등급']];
+  rows.forEach(r => { const s = r.student; out.push([s.schoolName, SC.nv(s.grade), SC.nv(s.class), s.number, s.name, ...r.scores.map(v => v ?? ''), r.total ?? '', r.grade]); });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([SC.toCSV(out)], { type: 'text/csv;charset=utf-8' }));
+  a.download = `학기성적_${term}_${sem.subject}_${gradeLabel(sem.gk)}.csv`.replace(/[\\/:*?"<>|]/g, '_'); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+paint();
+</script>
+</body>
+</html>
