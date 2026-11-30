@@ -27,6 +27,8 @@
   .view .k-code pre { max-height: 56vh; overflow: auto; }
   .out { margin: 0; white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow: auto; }
   .out .err { color: #f2a7a0; }
+  .repsec { display: grid; gap: var(--space-2); margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--line); }
+  .repsec .fc-block, .repsec .fc-ans { max-width: none; }
   .hist { display: flex; flex-wrap: wrap; gap: 6px; }
   /* 시험 점수 확인(score.html)의 제출물 창 안에 한 학생만: ?embed=1 — 머리·반·학생 목록을 숨긴다 */
   body.embed .k-header, body.embed .sk-head, body.embed .k-page__head, body.embed main.k-page > p, body.embed .bar, body.embed .split > div:first-child { display: none; }
@@ -66,10 +68,36 @@ const course = { id: lesson.courseId, ...(await getDoc(doc(db, 'courses', lesson
 const no = orderLessons(course, await loadLessons(course.id)).find(l => l.id === lessonId)?.no;
 const d = lesson.docId ? fsDecode((await getDoc(doc(db, 'docs', lesson.docId))).data() || {}) : {};
 // 보고서(설문 양식) 칸도 — 응답은 work 가 아니라 student_form_responses(2026-12-01 사용자: 보고서를 왜 학생 작업에서 못 보냐)
-const tools = (d.blocks || []).filter(b => b.type === 'tool' && (['python', 'scratch', 'colab', 'appinventor', 'quiz', 'write'].includes(b.data?.tool) || (b.data?.tool === 'report' && b.data.form?.id)));
+const allTools = (d.blocks || []).filter(b => b.type === 'tool' && (['python', 'scratch', 'colab', 'appinventor', 'quiz', 'write'].includes(b.data?.tool) || (b.data?.tool === 'report' && b.data.form?.id)));
+// 보고서는 다른 도구가 있으면 탭으로 따로 두지 않고, 학생을 고르면 그 작업 아래에 같이 보인다(2026-12-01 사용자: 따로 두면 두 번 봐야 한다).
+// 보고서만 있는 차시면 보고서가 탭.
+const repTools = allTools.filter(b => b.data.tool === 'report');
+const tools = allTools.length > repTools.length ? allTools.filter(b => b.data.tool !== 'report') : repTools;
+const withRep = tools[0]?.data.tool === 'report' ? [] : repTools;
+const reps = {}; // 설문 ID → { 학생 → 마지막 응답 }
 const TOOL_KO = { python: '파이썬', scratch: '스크래치', colab: '코랩', appinventor: '앱 인벤터', quiz: '확인 문제', write: '글쓰기', report: '보고서' };
 const forms = {}; // 설문 ID → 문항(student_forms)
 const tsIso = v => { const m = FC.ms(v); return m ? new Date(m).toISOString() : ''; };
+const loadForm = async fid => { if (!(fid in forms)) { const f = await getDoc(doc(db, 'student_forms', fid)).catch(() => null); forms[fid] = f?.exists() ? f.data() : null; } };
+// 설문 응답 → 학생마다 마지막 것(익명 뺌)
+function repMap(snap, fid) {
+  const m = {};
+  snap.docs.map(x => x.data()).filter(r => r.respondentId && r.respondentId !== 'anonymous')
+    .sort((a, b) => FC.ms(a.submittedAt) - FC.ms(b.submittedAt)).forEach(r => {
+      const n = (m[r.respondentId]?.count || 0) + 1;
+      m[r.respondentId] = { tool: 'report', studentId: r.respondentId, formId: fid, resp: r, count: n, submittedAt: tsIso(r.submittedAt), editedAt: tsIso(r.editedAt), updatedAt: tsIso(r.editedAt) || tsIso(r.submittedAt) };
+    });
+  return m;
+}
+const hasRep = id => withRep.some(t => reps[t.data.form.id]?.[id]);
+const repTag = id => withRep.length ? ` · 보고서 ${hasRep(id) ? '냄' : '없음'}` : '';
+const repWhen = r => `낸 시각 ${esc(when(r.submittedAt))}${r.editedAt ? ` · 고침 ${esc(when(r.editedAt))}` : ''}${r.count > 1 ? ` · 응답 ${r.count}개 중 마지막 것` : ''}`;
+const repAnswers = r => forms[r.formId] ? FC.answersHtml(forms[r.formId], r.resp, { noAns: '답 없음' }) : '<p class="k-hint">보고서 문항을 찾지 못했습니다(설문이 지워졌을 수 있음).</p>';
+function fillRep() {
+  const box = $('#repsec'); if (!box) return;
+  box.innerHTML = withRep.map(t => { const r = reps[t.data.form.id]?.[sel];
+    return `<span class="k-label">${esc(t.data.title || '보고서')}</span>${r ? `<p class="sum" style="margin:0">${repWhen(r)}</p>${repAnswers(r)}` : '<p class="k-hint" style="margin:0">아직 낸 보고서가 없습니다.</p>'}`; }).join('');
+}
 // 수행평가 칸(§8.40): 낸 시각·늦음·낸 뒤 고침
 const subLine = w => !w?.submittedAt ? '' : `냄 ${when(w.submittedAt)}${w.submitCount > 1 ? ` (${w.submitCount}번째)` : ''}${w.late ? ' · 늦음' : ''}${w.updatedAt > w.submittedAt ? ' · 낸 뒤 고침' : ''}`;
 const isAssess = () => !!tools.find(t => t.id === blockId)?.data.assess;
@@ -114,29 +142,30 @@ function paint() {
     </div>
     <div class="bar">${['all', ...classes].map(c => `<button class="k-btn k-btn--sm" data-cls="${c}" aria-pressed="${c === cls}" ${c === cls ? 'style="background:var(--surface-2);border-color:var(--line-strong)"' : ''}>${c === 'all' ? '모든 반' : classLabel(c)}</button>`).join('')}</div>
     <div class="split${kind() === 'scratch' ? ' is-scratch' : ''}"><div>
-      <p class="sum">${shown.length}명 중 ${done}명 ${kind() === 'report' ? '냄' : '저장함'}</p>
+      <p class="sum">${shown.length}명 중 ${done}명 ${kind() === 'report' ? '냄' : '저장함'}${withRep.length ? ` · 보고서 ${shown.filter(s => hasRep(s.id)).length}명 냄` : ''}</p>
       <ul class="who">${shown.map(s => row(s.id, stuNo(s), s.name)).join('')}${extra.map(w => row(w.studentId, w.grade ? `${w.class}${String(w.number || '').padStart(2, '0')}` : 'T', '확인용 계정')).join('')}</ul>
       ${!shown.length ? '<p class="k-hint">이 반 학생이 없습니다.</p>' : ''}
     </div><div class="view" id="view" data-key="${esc(viewKey())}">${keep ? '' : viewHtml()}</div></div>`;
   if (keep) { $('#view').replaceWith(keep); if (kind() === 'scratch') paintScratchSum(); else paintAiaSum(); }
   else if (kind() === 'scratch' && sel && works[sel]) showScratch();
   else if (kind() === 'appinventor' && sel && works[sel]) showAia();
+  fillRep();
 }
 const viewKey = () => `${blockId}|${sel}`;
 function row(id, no, name) {
   const w = works[id], fresh = w && Date.now() - Date.parse(w.updatedAt) < 5 * 60000;
   return `<li><button data-stu="${esc(id)}" aria-current="${sel === id}"><span class="no">${esc(no)}</span><span>${esc(name || '')}</span>
-    <span class="meta ${w ? (fresh ? 'fresh' : '') : 'none'}">${w ? `${w.tool === 'scratch' ? `블록 ${w.blocks || 0}개` : w.tool === 'quiz' ? `${w.right || 0}/${w.total || 0} 맞음` : w.tool === 'colab' ? '제출함' : w.tool === 'appinventor' ? `컴포넌트 ${w.stats?.components || 0} · 센서 ${w.stats?.sensors?.length || 0}` : w.tool === 'write' ? `${w.chars || 0}자` : w.tool === 'report' ? (w.editedAt ? '냄 · 고침' : '냄') : `${lines(w.code)}줄`} · ${isAssess() ? (w.submittedAt ? `냄${w.late ? ' 늦음' : ''}` : '안 냄') : when(w.updatedAt)}` : '아직 없음'}</span></button></li>`;
+    <span class="meta ${w ? (fresh ? 'fresh' : '') : 'none'}">${w ? `${w.tool === 'scratch' ? `블록 ${w.blocks || 0}개` : w.tool === 'quiz' ? `${w.right || 0}/${w.total || 0} 맞음` : w.tool === 'colab' ? '제출함' : w.tool === 'appinventor' ? `컴포넌트 ${w.stats?.components || 0} · 센서 ${w.stats?.sensors?.length || 0}` : w.tool === 'write' ? `${w.chars || 0}자` : w.tool === 'report' ? (w.editedAt ? '냄 · 고침' : '냄') : `${lines(w.code)}줄`} · ${isAssess() ? (w.submittedAt ? `냄${w.late ? ' 늦음' : ''}` : '안 냄') : when(w.updatedAt)}` : '아직 없음'}${repTag(id)}</span></button></li>`;
 }
-function viewHtml() {
+// 보고서가 같이 있으면 작업 아래에 보고서 칸(fillRep 이 채움)
+function viewHtml() { const h = toolView(); return sel && withRep.length ? h + '<div id="repsec" class="repsec"></div>' : h; }
+function toolView() {
   if (!sel) return `<p class="k-hint">왼쪽에서 학생을 고르면 코드가 보입니다. 학생이 저장하면 바로 바뀝니다.</p>`;
   const w = works[sel], s = stu.find(x => x.id === sel);
   const title = s ? `${stuNo(s)} ${s.name || ''}` : '확인용 계정';
   if (!w) return `<h2 class="t-title">${esc(title)}</h2>${kind() === 'appinventor' ? aiCodeHtml() : ''}<p class="k-hint">아직 ${kind() === 'quiz' ? '푼 문제가' : kind() === 'colab' ? '제출한 노트북이' : kind() === 'appinventor' ? '제출한 앱이' : kind() === 'scratch' ? '저장한 작품이' : kind() === 'write' ? '쓴 글이' : kind() === 'report' ? '낸 보고서가' : '저장한 코드가'} 없습니다.</p>`;
-  if (w.tool === 'report') { const f = forms[w.formId];
-    return `<h2 class="t-title">${esc(title)}</h2>
-    <p class="sum" style="margin:0">낸 시각 ${esc(when(w.submittedAt))}${w.editedAt ? ` · 고침 ${esc(when(w.editedAt))}` : ''}${w.count > 1 ? ` · 응답 ${w.count}개 중 마지막 것` : ''}</p>
-    ${f ? FC.answersHtml(f, w.resp, { noAns: '답 없음' }) : '<p class="k-hint">보고서 문항을 찾지 못했습니다(설문이 지워졌을 수 있음).</p>'}`; }
+  if (w.tool === 'report') return `<h2 class="t-title">${esc(title)}</h2>
+    <p class="sum" style="margin:0">${repWhen(w)}</p>${repAnswers(w)}`;
   if (w.tool === 'quiz') {
     const qs = tools.find(t => t.id === blockId)?.data.questions || [], a = w.answers || {};
     const txt = h => { const d = document.createElement('div'); d.innerHTML = h || ''; return d.textContent; };
@@ -277,18 +306,19 @@ function subscribe() {
 // 보고서: 이 설문의 응답 중 학생마다 마지막 것
 async function subscribeReport() {
   const fid = tools.find(t => t.id === blockId).data.form.id, bid = blockId;
-  if (!(fid in forms)) { const f = await getDoc(doc(db, 'student_forms', fid)).catch(() => null); forms[fid] = f?.exists() ? f.data() : null; }
+  await loadForm(fid);
   if (bid !== blockId) return;
   unsub = onSnapshot(query(collection(db, 'student_form_responses'), where('formId', '==', fid)), snap => {
-    works = {};
-    snap.docs.map(x => x.data()).filter(r => r.respondentId && r.respondentId !== 'anonymous')
-      .sort((a, b) => FC.ms(a.submittedAt) - FC.ms(b.submittedAt)).forEach(r => {
-        const n = (works[r.respondentId]?.count || 0) + 1;
-        works[r.respondentId] = { tool: 'report', studentId: r.respondentId, formId: fid, resp: r, count: n, submittedAt: tsIso(r.submittedAt), editedAt: tsIso(r.editedAt), updatedAt: tsIso(r.editedAt) || tsIso(r.submittedAt) };
-      });
+    works = repMap(snap, fid);
     const y = scrollY; paint(); scrollTo(0, y);
   }, e => toast('보고서를 불러오지 못했습니다: ' + e.code));
 }
+// 작업 탭에 같이 보이는 보고서: 탭과 상관없이 한 번 구독
+withRep.forEach(async t => { const fid = t.data.form.id; await loadForm(fid);
+  onSnapshot(query(collection(db, 'student_form_responses'), where('formId', '==', fid)), snap => {
+    reps[fid] = repMap(snap, fid);
+    const y = scrollY; paint(); scrollTo(0, y); if (sel) { if (selVer) paintHist(); loadHist(); }
+  }, e => toast('보고서를 불러오지 못했습니다: ' + e.code)); });
 document.head.insertAdjacentHTML('beforeend', `<style>${FC.CSS}</style>`);
 subscribe();
 if (sel) loadAiCode();
@@ -302,7 +332,7 @@ document.addEventListener('click', async e => {
     selVer = t.dataset.ver ? hist.find(h => h.id === t.dataset.ver) : null;
     if (kind() === 'scratch') { paintHist(); return loadScratch(); }
     if (kind() === 'appinventor') { paintHist(); return loadAia(); }
-    $('#view').innerHTML = viewHtml(); return paintHist();
+    $('#view').innerHTML = viewHtml(); fillRep(); return paintHist();
   }
   if (t.id === 'run') {
     const code = selVer ? selVer.code : works[sel]?.code;
