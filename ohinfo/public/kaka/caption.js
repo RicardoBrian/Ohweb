@@ -1,13 +1,15 @@
 // 실시간 자막 — 선생님 말 → 한국어 글(크롬 음성 인식) → 번역 → 학생 화면 아래 자막(PLATFORM-DESIGN §8.45).
 //
 // 상태(appSettings 규칙 그대로 — 누구나 읽기, 관리자만 쓰기):
-//   appSettings/kaka_caption_{과목} = { on, sid, line: { id, ko, en, zh, ru, ai }, at }
+//   appSettings/kaka_caption_{학교}_{학년}_{반} = { on, sid, label, line: { id, ko, en, zh, ru, ai }, at }
+//   - 반 단위: 선생님이 과목·반을 고르면 그 반 학생이 kaká 어느 화면에 있든 받는다(시간표 안 봄).
+//     학교 이름은 띄어쓰기·끝 "학교"를 뺀 것(학생 세션과 과목의 schoolName 이 조금 달라도 맞게).
 //   - 번역은 선생님 화면 한 곳에서만 한다(학생 30명이 각자 부르지 않음). 한 줄에 두 번 쓴다:
 //     구글 번역(약 0.5초)을 먼저, AI 번역(Claude Haiku, 문맥·용어집, 약 1.5초)이 오면 같은 줄을 덮어쓴다.
 //     AI 글자가 올 때마다 쓰지 않는다 — 같은 문서를 1초에 여러 번 쓰면 Firestore 가 밀린다.
 //   - 선생님: kaká 선생님 화면 어디서나 왼쪽 아래 [자막] 단추(captionHub, k.js 가 띄움), 발표 화면은 막대의 CC 단추.
 //     켜 두면 화면을 옮겨도 이어 간다(sessionStorage kaka-cc = 과목 ID, 새 화면에서 저절로 다시 듣기).
-//     과목은 지금 시간표 수업(loadNowClass)으로, 없으면 고르기.
+//     켤 때마다 과목·반을 고른다(지난번 고른 반이 맨 위).
 //   - 학생: 한국어가 아닌 언어로 보는 학생만 듣는다(읽기 비용). 자기 언어 한 줄 + 한국어 원문 작게.
 //     처음 받은 줄은 띄우지 않는다(들어오기 전에 한 말) — 그 뒤로 바뀐 줄만. 말이 끝나면 몇 초 뒤 사라진다.
 //   - 화면을 덜 가리게: 발표 화면은 슬라이드 아래 검은 띠에 들어가면 거기에, 아니면 맨 아래 얇게.
@@ -16,7 +18,9 @@ import { doc, onSnapshot, setDoc, serverTimestamp } from 'https://www.gstatic.co
 
 const LANGS = ['en', 'zh', 'ru'];
 const API = 'https://kakainfo.com';
-const capRef = (db, courseId) => doc(db, 'appSettings', `kaka_caption_${courseId}`);
+const norm = v => String(v ?? '').replace(/\s+/g, '').replace(/학교$/, '').replace(/학년|반/g, '').replace(/[\/.#$[\]]/g, '');
+export const capId = ({ school, grade, cls }) => `kaka_caption_${norm(school)}_${norm(grade)}_${norm(cls)}`;
+const capRef = (db, id) => doc(db, 'appSettings', id);
 
 // ── 선생님 ──────────────────────────────────────────────
 export const CAPTION_BUTTON = `<button type="button" data-a="cc" aria-pressed="false" aria-label="실시간 자막" title="실시간 자막 — 내 말을 번역해 학생 화면에"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M10 10.5a2 2 0 1 0 0 3M17 10.5a2 2 0 1 0 0 3"/></svg></button>`;
@@ -35,7 +39,8 @@ export const CAPTION_CSS = `
 .kcc-fab svg { width: 18px; height: 18px; }
 .kcc-fab[aria-pressed="true"] { background: #2f6a4f; border-color: #2f6a4f; color: #fff; }
 .kcc-fab[aria-pressed="true"]::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #ff8787; animation: kccBlink 1s infinite; }
-html:has(.kdeck) .kcc-fab, html:has(.kdeck) .kcc-menu { display: none; }
+html:has(.kdeck) .kcc-fab { display: none; }
+.kdeck .kcc-menu { bottom: 70px; z-index: 8; }
 .kcc-menu { position: fixed; left: 16px; bottom: 62px; z-index: 61; min-width: 240px; max-width: calc(100vw - 32px); max-height: 60vh; overflow: auto; padding: 6px; border-radius: 12px; border: 1px solid var(--line, #ddd); background: var(--surface, #fff); box-shadow: 0 8px 24px rgba(0,0,0,.14); font: 14px/1.4 var(--font-sans, system-ui); }
 .kcc-menu p { margin: 4px 8px 6px; color: var(--ink-2, #666); font-size: 13px; }
 .kcc-menu button { display: block; width: 100%; text-align: left; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--ink, #222); font: inherit; cursor: pointer; }
@@ -59,14 +64,14 @@ function partialJSON(acc, keys) {
  * 선생님 발표 화면. host() = 지금 발표 요소(표시를 그 안에 — 전체 화면에서도 보이게).
  * idToken() = 관리자 Firebase idToken(AI 번역 서버가 확인). 돌려주는 것: toggle(), opened(), stop().
  */
-export function teacherCaption({ db, courseId, idToken, host, onChange }) {
-  const ref = capRef(db, courseId), sid = Math.random().toString(36).slice(2, 10);
+export function teacherCaption({ db, docId, label = '', idToken, host, onChange }) {
+  const ref = capRef(db, docId), sid = Math.random().toString(36).slice(2, 10);
   const CUT_PAUSE_MS = 700, CUT_MIN = 20, CUT_MAX = 60;
   let on = false, rec = null, cutTimer = 0, cutting = false, pending = '', box = null, n = 0, err = '';
   const recent = [];
   let chain = Promise.resolve(); // 쓰기 순서 지키기
 
-  const write = data => { chain = chain.then(() => setDoc(ref, { ...data, sid, at: serverTimestamp() })).catch(e => console.warn('자막 쓰기 실패', e?.message || e)); return chain; };
+  const write = data => { chain = chain.then(() => setDoc(ref, { ...data, sid, label, at: serverTimestamp() })).catch(e => console.warn('자막 쓰기 실패', e?.message || e)); return chain; };
 
   function paint(ko = null, interim = '') {
     const h = host() || document.documentElement; // 화면이 body 를 통째로 다시 그려도 남게 html 밑에
@@ -85,7 +90,7 @@ export function teacherCaption({ db, courseId, idToken, host, onChange }) {
     }
     box.classList.toggle('kcc-t--fix', h === document.documentElement);
     box.classList.toggle('is-err', !!err);
-    box.querySelector('.kcc-t__st').textContent = err || '자막 켜짐 · 학생 화면(영·중·러)에 보내는 중';
+    box.querySelector('.kcc-t__st').textContent = err || `자막 켜짐 · ${label || '학생'} 화면(영·중·러)에 보내는 중`;
     if (ko != null || interim) box.querySelector('.kcc-t__ko').innerHTML = `${esc(ko || '')}${interim ? ` <i>${esc(interim)}</i>` : ''}`;
   }
 
@@ -176,15 +181,20 @@ const CC_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stro
 const CC_KEY = 'kaka-cc';
 let hub = null;
 /**
- * 하나만 만든다(k.js requireAdmin 뒤). courses() = 과목 목록, nowCourse(courses) = 지금 시간표 수업의 과목 ID(없으면 null).
- * 돌려주는 것: toggle(courseId?), setHost(fn)(발표가 열리면 그 안에 표시), courseId().
+ * 하나만 만든다(k.js requireAdmin 뒤). courses() = 과목 목록.
+ * 돌려주는 것: toggle(courseId?)(발표에서 부르면 그 과목 반만 보여 줌), setHost(fn)(발표가 열리면 그 안에 표시).
  */
-export function captionHub({ db, idToken, courses, nowCourse }) {
+export function captionHub({ db, idToken, courses }) {
   if (hub) return hub;
-  let eng = null, cid = null, hostFn = null, list = null, menu = null, fab = null;
+  let eng = null, cur = null, hostFn = null, list = null, menu = null, fab = null;
   const css = () => { if (!document.getElementById('kcc-css')) { const s = document.createElement('style'); s.id = 'kcc-css'; s.textContent = CAPTION_CSS; document.head.appendChild(s); } };
   const getList = async () => (list ||= (await courses()).filter(c => c.status !== 'archived'));
-  const nameOf = id => (list || []).find(c => c.id === id)?.name || '';
+  const LAST = 'kaka-cc-last';
+  // 고를 수 있는 것 = 과목 × 반
+  const targets = cs => cs.flatMap(c => (c.classes || []).map(cl => {
+    const g = norm(c.grade), k = norm(cl);
+    return { id: capId({ school: c.schoolName, grade: c.grade, cls: cl }), courseId: c.id, label: `${g}학년 ${k}반`, name: c.name, school: c.schoolName || '' };
+  }));
   function paintFab() {
     css();
     if (!fab) {
@@ -194,42 +204,45 @@ export function captionHub({ db, idToken, courses, nowCourse }) {
     }
     const on = !!eng?.isOn();
     fab.setAttribute('aria-pressed', String(on));
-    fab.title = on ? '자막 끄기' : '실시간 자막 — 내 말을 번역해 학생 화면에(영·중·러)';
-    fab.innerHTML = on ? `<span>자막 · ${esc(nameOf(cid) || '켜짐')}</span>` : `${CC_ICON}<span>자막</span>`;
+    fab.title = on ? '자막 끄기' : '실시간 자막 — 고른 반 학생 화면(영·중·러)에 내 말을 번역해서';
+    fab.innerHTML = on ? `<span>자막 · ${esc(cur ? `${cur.label} ${cur.name}` : '켜짐')}</span>` : `${CC_ICON}<span>자막</span>`;
   }
   function closeMenu() { menu?.remove(); menu = null; }
-  async function choose() {
-    const cs = await getList();
+  async function choose(courseId) {
+    let ts = targets(await getList());
+    if (courseId) ts = ts.filter(t => t.courseId === courseId);
+    if (courseId && ts.length === 1) return begin(ts[0]);
+    let last = null; try { last = sessionStorage.getItem(LAST) || localStorage.getItem(LAST); } catch {}
+    ts.sort((a, b) => (b.id === last) - (a.id === last));
     closeMenu(); css();
     menu = document.createElement('div'); menu.className = 'kcc-menu'; menu.setAttribute('role', 'menu');
-    menu.innerHTML = `<p>지금 시간표 수업을 못 찾았어요. 자막을 보낼 과목을 고르세요.</p>${cs.map(c => `<button type="button" role="menuitem" data-c="${esc(c.id)}">${esc(c.name)} <small>${esc([c.schoolName, c.grade && c.grade + '학년', (c.classes || []).join('·') && (c.classes || []).join('·') + '반'].filter(Boolean).join(' '))}</small></button>`).join('') || '<p>과목이 없어요.</p>'}`;
-    menu.addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('[data-c]'); if (b) { closeMenu(); begin(b.dataset.c); } });
-    document.documentElement.appendChild(menu);
+    menu.innerHTML = `<p>자막을 보낼 반을 고르세요. 그 반 학생 중 영어·중국어·러시아어로 보는 학생 화면에 떠요.</p>${ts.map((t, i) => `<button type="button" role="menuitem" data-t="${i}">${esc(t.label)} · ${esc(t.name)} <small>${esc(t.school)}${t.id === last ? ' · 지난번' : ''}</small></button>`).join('') || '<p>반이 있는 과목이 없어요.</p>'}`;
+    menu.addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('[data-t]'); if (b) { closeMenu(); begin(ts[Number(b.dataset.t)]); } });
+    (hostFn?.() || document.documentElement).appendChild(menu); // 발표 중이면 발표 안(전체 화면에서도 보이게)
   }
   document.addEventListener('click', e => { if (menu && !e.target.closest('.kcc-menu')) closeMenu(); });
-  function begin(id, resume = false) {
-    if (eng && cid !== id) { eng.stop(); eng = null; }
-    cid = id;
-    eng ||= teacherCaption({ db, courseId: id, idToken, host: () => hostFn?.() || document.documentElement, onChange: on => { try { on ? sessionStorage.setItem(CC_KEY, id) : sessionStorage.removeItem(CC_KEY); } catch {} paintFab(); } });
+  function begin(t, resume = false) {
+    if (eng && cur?.id !== t.id) { eng.stop(); eng = null; }
+    cur = t;
+    try { localStorage.setItem(LAST, t.id); } catch {}
+    eng ||= teacherCaption({ db, docId: t.id, label: `${t.label}`, idToken, host: () => hostFn?.() || document.documentElement,
+      onChange: on => { try { on ? sessionStorage.setItem(CC_KEY, JSON.stringify(t)) : sessionStorage.removeItem(CC_KEY); } catch {} paintFab(); } });
     eng.start(resume);
-    getList().then(paintFab);
+    paintFab();
   }
   const api = {
-    async toggle(courseId) {
-      if (eng?.isOn() && (!courseId || courseId === cid)) return eng.stop();
-      if (courseId) return begin(courseId);
-      const cs = await getList();
-      const now = await nowCourse(cs).catch(() => null);
-      if (now) begin(now); else choose();
+    toggle(courseId) {
+      if (eng?.isOn()) return eng.stop();
+      return choose(courseId);
     },
     setHost(fn) { hostFn = fn; eng?.opened(); },
-    courseId: () => (eng?.isOn() ? cid : null),
+    target: () => (eng?.isOn() ? cur : null),
     say: t => eng?.say(t),
   };
   hub = api;
   paintFab();
-  let keep = null; try { keep = sessionStorage.getItem(CC_KEY); } catch {}
-  if (keep) begin(keep, true); // 다른 화면에서 켜 두고 넘어옴
+  let keep = null; try { keep = JSON.parse(sessionStorage.getItem(CC_KEY) || 'null'); } catch {}
+  if (keep?.id) begin(keep, true); // 다른 화면에서 켜 두고 넘어옴
   return api;
 }
 
@@ -255,11 +268,11 @@ const CC_TXT = { en: { hide: 'Hide captions', show: 'CC' }, zh: { hide: '隐藏�
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /**
- * 학생 kaká 화면(k/stu.js 가 부름). getLang() = 지금 고른 언어, getCourseIds() = 이 학생 과목 ID 들(Promise).
+ * 학생 kaká 화면(k/stu.js 가 부름). getLang() = 지금 고른 언어, me = { school, grade, cls }(로그인 세션).
  * 한국어로 보는 동안은 아무것도 듣지 않는다.
  */
-export function studentCaption({ db, getLang, getCourseIds }) {
-  let subs = [], ids = null, lang = 'ko', el = null, pill = null, hideT = 0, last = null, seen = {};
+export function studentCaption({ db, getLang, me }) {
+  let subs = [], lang = 'ko', el = null, pill = null, hideT = 0, last = null, seen = {};
   const OFF_KEY = 'kaka_cc_off';
   const isOff = () => { try { return sessionStorage.getItem(OFF_KEY) === '1'; } catch { return false; } };
   const setOff = v => { try { v ? sessionStorage.setItem(OFF_KEY, '1') : sessionStorage.removeItem(OFF_KEY); } catch {} };
@@ -323,9 +336,8 @@ export function studentCaption({ db, getLang, getCourseIds }) {
     lang = l;
     if (!LANGS.includes(lang)) { stopAll(); return; }
     if (subs.length) { paintPill(); if (last && el?.classList.contains('is-on')) show(last); return; }
-    ids ||= await getCourseIds().catch(() => []);
-    if (!LANGS.includes(getLang())) return;
-    for (const id of ids || []) {
+    if (!me?.cls) return;
+    for (const id of [capId(me)]) {
       subs.push(onSnapshot(capRef(db, id), snap => {
         const d = snap.exists() ? snap.data() : null;
         const key = d?.line ? `${d.line.id}:${d.line.ai ? 1 : 0}` : '';

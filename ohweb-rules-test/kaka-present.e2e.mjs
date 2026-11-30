@@ -186,9 +186,12 @@ try {
   await sp.click(`${on} .kd-runbox[data-kind="try"] [data-kreset]`);
   ok('[처음 코드로] → print(2)', (await sp.textContent(`${on} .kd-runbox[data-kind="try"] .cm-content`)).includes('print(2)'));
   // 실시간 자막(§8.45): 선생님 [자막] → 글로 넣기 → 한국어가 아닌 언어로 보는 학생 화면 아래
-  const cap = () => read('appSettings/kaka_caption_C1');
+  const cap = () => read('appSettings/kaka_caption_S중_1_2'), cap3 = () => read('appSettings/kaka_caption_S중_1_3');
   await tp.evaluate(() => document.querySelector('.kdeck [data-a="cc"]').click());
-  ok('선생님 [자막] 켜기: 표시·과목 문서 on', !!await until(async () => (await cap())?.on === true) && await tp.isVisible('.kdeck .kcc-t') && (await tp.getAttribute('[data-a="cc"]', 'aria-pressed')) === 'true');
+  await tp.waitForSelector('.kcc-menu [data-t]', { timeout: 10000 });
+  ok('발표 CC: 이 과목 반만 고르기(2반·3반)', await tp.locator('.kcc-menu [data-t]').count() === 2 && (await tp.textContent('.kcc-menu')).includes('1학년 2반 · 정보'));
+  await tp.evaluate(() => [...document.querySelectorAll('.kcc-menu [data-t]')].find(b => b.textContent.includes('2반')).click());
+  ok('선생님 [자막] 켜기: 표시·반 문서 on', !!await until(async () => (await cap())?.on === true) && await tp.isVisible('.kdeck .kcc-t') && (await tp.getAttribute('[data-a="cc"]', 'aria-pressed')) === 'true');
   await tp.fill('.kcc-t input', '첫 번째 문장이에요'); await tp.press('.kcc-t input', 'Enter');
   ok('글로 넣기 → 구글 먼저, AI로 덮어씀(같은 줄)', !!await until(async () => { const l = (await cap())?.line; return l?.ai && l.en === 'AI-en: 첫 번째 문장이에요' && l.ko === '첫 번째 문장이에요' && l.zh && l.ru; }, 8000));
   ok('입력 중 키가 발표를 안 넘김', (await tp.textContent('.kdeck__count')) === '3 / 3');
@@ -210,16 +213,26 @@ try {
   ok('CC 누르면 마지막 자막 다시', !!await until(() => sp.isVisible('.kcap.is-on')) && !(await sp.$('.kcap-pill')));
   await tp.evaluate(() => document.querySelector('.kdeck [data-a="cc"]').click());
   ok('선생님 [자막] 끄기 → 문서 off, 학생 자막 사라짐', !!await until(async () => (await cap())?.on === false && !(await sp.isVisible('.kcap.is-on'))) && !(await tp.$('.kdeck .kcc-t')));
+  // 다른 반(3반)에 보내면 2반 학생에겐 안 뜸
+  await tp.evaluate(() => document.querySelector('.kdeck [data-a="cc"]').click());
+  await tp.waitForSelector('.kcc-menu [data-t]', { timeout: 10000 });
+  ok('다시 켜면 지난번 반(2반)이 맨 위', (await tp.textContent('.kcc-menu [data-t]')).includes('2반') && (await tp.textContent('.kcc-menu')).includes('지난번'));
+  await tp.evaluate(() => [...document.querySelectorAll('.kcc-menu [data-t]')].find(b => b.textContent.includes('3반')).click());
+  await until(async () => (await cap3())?.on === true);
+  await tp.fill('.kcc-t input', '삼반에게 하는 말'); await tp.press('.kcc-t input', 'Enter');
+  ok('3반 문서에 쓰고 2반 학생 화면엔 안 뜸', !!await until(async () => (await cap3())?.line?.ai === true, 8000) && (await sp.waitForTimeout(1500), !(await sp.isVisible('.kcap.is-on'))));
+  await tp.evaluate(() => document.querySelector('.kdeck [data-a="cc"]').click());
+  await until(async () => (await cap3())?.on === false);
   // 선생님 화면 어디서나: 왼쪽 아래 [자막] → (지금 수업 없음) 과목 고르기 → 켜기 → 발표로 넘어가도 이어짐
   const tq = await ctx.newPage(); watchErr(tq, '선생님(오늘): ');
   await tq.goto('http://localhost:8098/k/tools.html');
   await tq.waitForSelector('.kcc-fab', { timeout: 20000 });
   ok('선생님 다른 화면: 왼쪽 아래 [자막] 단추', (await tq.textContent('.kcc-fab')).includes('자막') && (await tq.getAttribute('.kcc-fab', 'aria-pressed')) === 'false');
   await tq.click('.kcc-fab');
-  await tq.waitForSelector('.kcc-menu [data-c="C1"]', { timeout: 10000 });
-  ok('지금 시간표 수업이 없으면 과목 고르기', (await tq.textContent('.kcc-menu')).includes('정보'));
-  await tq.click('.kcc-menu [data-c="C1"]');
-  ok('고르면 켜짐: 단추에 과목 이름·작은 창(왼쪽 아래)', !!await until(async () => (await cap())?.on === true && (await tq.getAttribute('.kcc-fab', 'aria-pressed')) === 'true' && (await tq.textContent('.kcc-fab')).includes('정보') && await tq.isVisible('.kcc-t.kcc-t--fix')));
+  await tq.waitForSelector('.kcc-menu [data-t]', { timeout: 10000 });
+  ok('[자막] → 과목·반 고르기(시간표 안 봄)', (await tq.textContent('.kcc-menu')).includes('1학년 2반 · 정보') && (await tq.textContent('.kcc-menu')).includes('1학년 3반 · 정보'));
+  await tq.evaluate(() => [...document.querySelectorAll('.kcc-menu [data-t]')].find(b => b.textContent.includes('2반')).click());
+  ok('고르면 켜짐: 단추에 반·과목·작은 창(왼쪽 아래)', !!await until(async () => (await cap())?.on === true && (await tq.getAttribute('.kcc-fab', 'aria-pressed')) === 'true' && (await tq.textContent('.kcc-fab')).includes('1학년 2반 정보') && await tq.isVisible('.kcc-t.kcc-t--fix')));
   await tq.fill('.kcc-t input', '현황판에서 한 말'); await tq.press('.kcc-t input', 'Enter');
   ok('다른 화면에서 글로 넣어도 학생에게', !!await until(async () => (await cap())?.line?.ko === '현황판에서 한 말', 8000));
   await tq.goto('http://localhost:8098/k/present.html?doc=D1&lang=ko');

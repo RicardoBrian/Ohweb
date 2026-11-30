@@ -20,7 +20,7 @@ import { LANGS, fsDecode, localized, renderBlocks, splitSlides, DOC_CSS } from '
 import { openDeck, DECK_CSS } from 'https://kakainfo.com/kaka/deck.js?v=1141';
 import { teacherLive, LIVE_CSS, LIVE_BUTTONS } from 'https://kakainfo.com/kaka/live.js?v=1134';
 import { answersPanel, ANS_BUTTON, ANS_CSS } from './present-answers.js?v=1140';
-import { CAPTION_BUTTON, CAPTION_CSS } from 'https://kakainfo.com/kaka/caption.js?v=2';
+import { CAPTION_BUTTON, CAPTION_CSS } from 'https://kakainfo.com/kaka/caption.js?v=3';
 
 await requireAdmin();
 document.head.insertAdjacentHTML('beforeend', `<style>${DOC_CSS}${DECK_CSS}${LIVE_CSS}${ANS_CSS}${CAPTION_CSS}</style>`);
@@ -38,8 +38,8 @@ let deck = null, reopening = false;
 const live = data.courseId && data.lessonId ? teacherLive({ db, courseId: data.courseId, lessonId: data.lessonId, D: () => deck }) : null;
 // 반 응답(확인 문제) — 학생이 고정 화면에서 푼 답을 이 장 문제마다(R)
 const ans = data.lessonId ? answersPanel({ data, course, D: () => deck }) : null;
-// 실시간 자막(kaka/caption.js): 내 말 → 번역 → 이 과목 학생 중 한국어가 아닌 언어로 보는 학생 화면 아래
-// 선생님 화면 어디서나 쓰는 것과 같은 자막 — 발표 중엔 표시를 발표 안에, 이 차시 과목으로 켠다. 발표를 닫아도 자막은 계속.
+// 실시간 자막(kaka/caption.js): 내 말 → 번역 → 고른 반 학생 중 한국어가 아닌 언어로 보는 학생 화면 아래
+// 선생님 화면 어디서나 쓰는 것과 같은 자막 — 발표 중엔 표시를 발표 안에, 이 차시 과목의 반을 골라 켠다(반이 하나면 바로). 발표를 닫아도 자막은 계속.
 const hub = captions();
 const cc = data.courseId && hub ? { toggle: () => hub.toggle(data.courseId), opened: () => hub.setHost(() => deck?.el), closed: () => hub.setHost(null) } : null;
 
