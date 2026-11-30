@@ -622,6 +622,10 @@ try {
     await openAssign('.ag-h button[onclick^="openLockModal"]');
     ok('배정 줄에 ON/OFF 스위치 없음(시간으로만), 예전에 켜 둔 배정은 [열림 · 닫기]', await xp.evaluate(() => !document.querySelector('.ag-r input[onchange^="toggleAsStatus"]') && !!document.querySelector('.ag-r button[onclick^="closeLegacyAs"]')));
     await xp.click('.ag-h button:has-text("시험 시간")'); await xp.waitForSelector('#lockModal');
+    // 기본값(지금+5분 반올림 ~ +50분)은 23:10 넘으면 자정을 넘어 저장이 막히므로, 시각과 상관없게 내일 10:00~10:50을 직접 넣는다
+    await xp.evaluate(() => { const t = new Date(Date.now() + 86400000);
+      document.getElementById('lk_date').value = `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`;
+      document.getElementById('lk_s').value = '10:00'; document.getElementById('lk_e').value = '10:50'; });
     await xp.click('#lockModal .btn.accent');
     const fsDoc = async p => { let d; await env.withSecurityRulesDisabled(async c => { d = (await getDoc(doc(c.firestore(), p))).data(); }); return d; };
     ok('[시험 시간] 저장 → 배정에 시작·끝 시각(50분), 스위치 상태는 꺼짐', await until(async () => { const a = await fsDoc('exam_assignments/ASL1'); return a.lockStart && a.lockEnd && a.lockEnd.toMillis() - a.lockStart.toMillis() === 50 * 60000 && a.status === 'OFF'; }));
