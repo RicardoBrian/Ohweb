@@ -1,7 +1,7 @@
 // 평가 만들기·고치기·지우기 — k/grades.html(목록)과 k/grade.html(채점)이 같이 쓴다(PLATFORM-DESIGN §8.38).
 // 옛 score.html assessForm 과 같은 규칙: 점수가 든 반은 못 뺌, 요소별 점수가 든 뒤엔 요소 수를 못 바꿈(이름·배점은 됨),
 // 고치면 학생 화면용 복사본(평가명·과목·학기·만점·요소 이름/배점)도 맞추고, 기본점수가 바뀌면 미제출 학생에게 반영(이력).
-import { db, collection, doc, getDocs, addDoc, updateDoc, serverTimestamp, writeBatch, esc, toast } from './k.js?v=1151';
+import { db, collection, doc, getDocs, addDoc, updateDoc, serverTimestamp, writeBatch, esc, toast } from './k.js?v=1201';
 import * as SC from '../score-core.js';
 
 export const currentTerm = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1 >= 8 ? 2 : 1}`; };

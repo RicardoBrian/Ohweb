@@ -54,7 +54,7 @@ import { LOGO_SVG } from '/kaka/logo.js?v=1128';
 import { clean } from '/kaka/render.js?v=1142';
 import { icon } from '/kaka/icons.js?v=1134';
 import { md5 } from '/kaka/md5.js?v=1128';
-import { session, api, getLang, esc, nameIn, stuNo } from '/k/stu.js?v=1128';
+import { session, api, getLang, esc, nameIn, stuNo } from '/k/stu.js?v=1201';
 
 const T = {
   ko: { code: '내 앱 인벤터 코드', codeTip: '누르면 복사', copied: '복사했습니다', codeNone: '앱 인벤터 첫 화면의 Revisit Code(네 칸)를 한 번 등록해 두면 다음부터 여기서 보입니다.', codePh: '예) LOSS-EAT-NON-FOIL', codeSave: '등록', codeEdit: '고치기', codeBad: '코드 모양이 다릅니다. 영어 단어 네 개를 - 로 이어 쓰세요.', codeSaved: '코드를 등록했습니다.', mit: '앱 인벤터 열기', pick: '.aia 올리기', submit: '제출', resubmit: '다시 제출', steps: ['<strong>앱 인벤터 열기</strong> → Your Revisit Code 네 칸에 내 코드를 한 칸씩 넣고 들어가서 앱을 만듭니다(코드 조각을 누르면 복사).', '<strong>프로젝트 → 선택된 프로젝트(.aia)를 내 컴퓨터로 내보내기</strong>.', '<strong>.aia 올리기</strong>로 파일을 고르면 오른쪽에서 바로 실행됩니다.', '잘 되면 <strong>제출</strong>. 고쳤으면 다시 내보내서 올리고 다시 제출.'], reading: '여는 중…', notAia: '.aia 파일만 올릴 수 있습니다.', tooBig: '파일이 너무 큽니다(10MB까지).', bad: '열 수 없는 파일입니다', sending: '제출 중…', done: '제출했습니다.', fail: '제출하지 못했습니다 — 인터넷을 확인하세요', notSent: '아직 제출하지 않은 파일입니다.', hist: '제출 기록', none: '아직 제출하지 않았습니다.', closed: '열 수 없는 활동입니다.', loadFail: '불러오지 못했습니다. 새로고침하세요.', stat: s => `화면 <b>${s.screens}</b> · 컴포넌트 <b>${s.components}</b> · 블록 <b>${s.blocks}</b><br>센서 <b>${s.sensors.length}</b>${s.sensors.length ? ' (' + s.sensors.join(', ') + ')' : ''}`, run: '실행기', viewing: '제출한 파일을 실행하는 중' },

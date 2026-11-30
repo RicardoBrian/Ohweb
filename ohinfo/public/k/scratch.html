@@ -39,7 +39,7 @@
 // 설계: PLATFORM-DESIGN.md §8.10
 import { LOGO_SVG } from '/kaka/logo.js?v=1128';
 import { icon } from '/kaka/icons.js?v=1134';
-import { session, api, getLang, esc, nameIn, stuNo } from '/k/stu.js?v=1128';
+import { session, api, getLang, esc, nameIn, stuNo } from '/k/stu.js?v=1201';
 
 const T = {
   ko: { save: '저장', saved: '저장됨', saving: '저장 중…', unsaved: '저장 안 됨', saveFail: '저장 실패 — 인터넷을 확인하세요', loading: '스크래치를 여는 중…', hist: '저장 기록', histNone: '아직 저장 기록이 없습니다.', closed: '열 수 없는 활동입니다.', fail: '불러오지 못했습니다. 새로고침하세요.', opened: '예전 기록을 열었습니다. 고치면 이것이 지금 작업으로 저장됩니다.', tooBig: '너무 큽니다 — 큰 소리·그림(10MB까지)이나 스프라이트를 줄여 주세요.', reason: { auto: '자동', save: '저장', leave: '나갈 때' }, blocks: n => `블록 ${n}개` },

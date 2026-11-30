@@ -77,6 +77,10 @@ await ctx.route('**/*', async route => {
   const k = u.match(/^https:\/\/kakainfo\.com\/(kaka\/[^?#]+)(?:\?[^#]*)?$/);
   if (k) { try { return route.fulfill({ status: 200, contentType: type(k[1]), body: readFileSync(path.join(STU_ROOT, k[1])) }); } catch { return route.fulfill({ status: 404, body: '' }); } }
   if (u.endsWith('/api/run-python')) { const b = JSON.parse(route.request().postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ stdout: 'OUT:' + b.code.trim() + (b.stdin ? '|' + b.stdin : '') + '\n', stderr: '' }) }); }
+  if (u.endsWith('/api/translate-ai')) { // AI 번역(스트리밍 글자) — 구글보다 늦게 와서 자막을 덮어쓰는지 본다
+    const b = JSON.parse(route.request().postData()); await new Promise(r => setTimeout(r, 1500));
+    return route.fulfill({ status: 200, contentType: 'text/plain; charset=utf-8', body: JSON.stringify(Object.fromEntries(b.targets.map(l => [l, `AI-${l}: ${b.text}`]))) });
+  }
   if (u.endsWith('/api/translate')) { const b = JSON.parse(route.request().postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ translations: b.texts.map(x => ({ text: x ? `[${b.targetLang}] ${x}` : '' })) }) }); }
   if (u.endsWith('/api/lesson')) {
     const res = await lessonApi({ request: new Request(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: route.request().postData() }), env: apiEnv });
@@ -181,6 +185,50 @@ try {
   ok('학생 고정 화면: 연습 칸에서 고치고 [실행] → 고친 코드의 출력', !!await until(async () => (await sp.textContent(`${on} .kd-runbox[data-kind="try"] .kd-q__out`)).includes('OUT:print(3)')));
   await sp.click(`${on} .kd-runbox[data-kind="try"] [data-kreset]`);
   ok('[처음 코드로] → print(2)', (await sp.textContent(`${on} .kd-runbox[data-kind="try"] .cm-content`)).includes('print(2)'));
+  // 실시간 자막(§8.45): 선생님 [자막] → 글로 넣기 → 한국어가 아닌 언어로 보는 학생 화면 아래
+  const cap = () => read('appSettings/kaka_caption_C1');
+  await tp.evaluate(() => document.querySelector('.kdeck [data-a="cc"]').click());
+  ok('선생님 [자막] 켜기: 표시·과목 문서 on', !!await until(async () => (await cap())?.on === true) && await tp.isVisible('.kdeck .kcc-t') && (await tp.getAttribute('[data-a="cc"]', 'aria-pressed')) === 'true');
+  await tp.fill('.kcc-t input', '첫 번째 문장이에요'); await tp.press('.kcc-t input', 'Enter');
+  ok('글로 넣기 → 구글 먼저, AI로 덮어씀(같은 줄)', !!await until(async () => { const l = (await cap())?.line; return l?.ai && l.en === 'AI-en: 첫 번째 문장이에요' && l.ko === '첫 번째 문장이에요' && l.zh && l.ru; }, 8000));
+  ok('입력 중 키가 발표를 안 넘김', (await tp.textContent('.kdeck__count')) === '3 / 3');
+  await sp.waitForTimeout(3500);
+  ok('한국어로 보는 학생 화면엔 자막 없음', !(await sp.$('.kcap.is-on')));
+  await sp.evaluate(() => localStorage.setItem('ohinfo_lang', 'en'));
+  await sp.waitForTimeout(4000); // 3초마다 언어 확인 → 듣기 시작(그 전 줄은 안 띄움)
+  ok('영어로 바꾼 뒤에도 들어오기 전 줄은 안 띄움', !(await sp.$('.kcap.is-on')));
+  await tp.fill('.kcc-t input', '두 번째 문장'); await tp.press('.kcc-t input', 'Enter');
+  ok('영어 학생: 구글 번역이 먼저(흐리게) + 한국어 원문 작게', !!await until(async () => (await sp.textContent('.kcap__tr').catch(() => '')) === '[en] 두 번째 문장' && await sp.isVisible('.kcap.is-on') && await sp.locator('.kcap__tr.is-g').count() === 1, 8000)
+    && (await sp.textContent('.kcap__ko')) === '두 번째 문장');
+  ok('AI가 오면 같은 자리를 AI 번역으로', !!await until(async () => (await sp.textContent('.kcap__tr')) === 'AI-en: 두 번째 문장' && await sp.locator('.kcap__tr.is-g').count() === 0, 8000));
+  const pos = await sp.evaluate(() => { const c = document.querySelector('.kcap').getBoundingClientRect(), v = document.querySelector('.kdeck .kdeck__canvas').getBoundingClientRect(); return { band: innerHeight - v.bottom, h: c.height, top: c.top, vb: v.bottom, bottom: c.bottom, H: innerHeight, inFs: document.querySelector('.kcap').parentNode === (document.fullscreenElement || document.documentElement) }; });
+  ok('자막 자리: 화면 안, 슬라이드 아래 띠가 넉넉하면 슬라이드를 안 가림', pos.inFs && pos.bottom <= pos.H && (pos.band < pos.h + 8 || pos.top >= pos.vb - 1), JSON.stringify(pos));
+  if (SHOT) await sp.screenshot({ path: SHOT + '/caption-student.png' });
+  await sp.click('.kcap__x');
+  ok('× = 자막 접기 → 왼쪽 아래 작은 CC', !(await sp.isVisible('.kcap.is-on')) && await sp.isVisible('.kcap-pill'));
+  await sp.click('.kcap-pill');
+  ok('CC 누르면 마지막 자막 다시', !!await until(() => sp.isVisible('.kcap.is-on')) && !(await sp.$('.kcap-pill')));
+  await tp.evaluate(() => document.querySelector('.kdeck [data-a="cc"]').click());
+  ok('선생님 [자막] 끄기 → 문서 off, 학생 자막 사라짐', !!await until(async () => (await cap())?.on === false && !(await sp.isVisible('.kcap.is-on'))) && !(await tp.$('.kdeck .kcc-t')));
+  // 선생님 화면 어디서나: 왼쪽 아래 [자막] → (지금 수업 없음) 과목 고르기 → 켜기 → 발표로 넘어가도 이어짐
+  const tq = await ctx.newPage(); watchErr(tq, '선생님(오늘): ');
+  await tq.goto('http://localhost:8098/k/tools.html');
+  await tq.waitForSelector('.kcc-fab', { timeout: 20000 });
+  ok('선생님 다른 화면: 왼쪽 아래 [자막] 단추', (await tq.textContent('.kcc-fab')).includes('자막') && (await tq.getAttribute('.kcc-fab', 'aria-pressed')) === 'false');
+  await tq.click('.kcc-fab');
+  await tq.waitForSelector('.kcc-menu [data-c="C1"]', { timeout: 10000 });
+  ok('지금 시간표 수업이 없으면 과목 고르기', (await tq.textContent('.kcc-menu')).includes('정보'));
+  await tq.click('.kcc-menu [data-c="C1"]');
+  ok('고르면 켜짐: 단추에 과목 이름·작은 창(왼쪽 아래)', !!await until(async () => (await cap())?.on === true && (await tq.getAttribute('.kcc-fab', 'aria-pressed')) === 'true' && (await tq.textContent('.kcc-fab')).includes('정보') && await tq.isVisible('.kcc-t.kcc-t--fix')));
+  await tq.fill('.kcc-t input', '현황판에서 한 말'); await tq.press('.kcc-t input', 'Enter');
+  ok('다른 화면에서 글로 넣어도 학생에게', !!await until(async () => (await cap())?.line?.ko === '현황판에서 한 말', 8000));
+  await tq.goto('http://localhost:8098/k/present.html?doc=D1&lang=ko');
+  await tq.waitForSelector('.kdeck [data-a="cc"]', { timeout: 20000 });
+  ok('발표로 넘어가도 자막 이어짐(발표 단추 켜짐·표시는 발표 안)', !!await until(async () => (await tq.getAttribute('.kdeck [data-a="cc"]', 'aria-pressed')) === 'true' && await tq.isVisible('.kdeck .kcc-t') && !(await tq.isVisible('.kcc-fab'))));
+  await tq.evaluate(() => document.querySelector('.kdeck [data-a="cc"]').click());
+  ok('발표 CC 로 끄면 문서 off', !!await until(async () => (await cap())?.on === false) && (await tq.evaluate(() => sessionStorage.getItem('kaka-cc'))) === null);
+  await tq.close();
+  await sp.evaluate(() => localStorage.setItem('ohinfo_lang', 'ko'));
   await tp.keyboard.press('Escape');
   ok('선생님이 발표를 끝내면 고정도 풀리고 필기도 지움', !!await until(async () => (await fol())?.on === false && !(await sp.$('.kdeck')) && (await ink())?.lessonId === ''));
   ok('화면 오류 없음', errors.length === 0, errors.join(' / '));
