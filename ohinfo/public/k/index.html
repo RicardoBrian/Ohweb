@@ -92,7 +92,7 @@
 <main class="page" aria-busy="true"><div class="page__head"><span class="sk" style="width:180px;height:14px"></span><span class="sk" style="width:260px;height:32px;margin-top:6px"></span></div>
 <span class="sk sk-line" style="width:90%"></span><span class="sk sk-line" style="width:96%"></span><span class="sk sk-line" style="width:70%"></span><span class="sk sk-line" style="width:84%;margin-top:28px"></span><span class="sk sk-line" style="width:60%"></span></main>
 <script type="module">
-import { session, api, getLang, setLang, esc, nameIn, stuNo, logout } from '/k/stu.js?v=1128';
+import { session, api, getLang, setLang, esc, nameIn, stuNo, logout, rememberCourses } from '/k/stu.js?v=1201';
 import { LOGO_SVG } from '/kaka/logo.js?v=1128';
 import { icon } from '/kaka/icons.js?v=1137';
 import { mountBoard, BOARD_CSS } from '/k/board.js?v=1128';
@@ -459,6 +459,7 @@ function startLive() {
 async function route() {
   try {
     if (!today) { today = await api('today'); if (today.error) { today = null; return paint(msg(t().fail, '')); }
+      rememberCourses((today.courses || []).map(c => c.id)); // 실시간 자막이 다른 화면에서도 과목을 안다
       // kaká 과목(열린 차시)이 없는 학생(연수·다른 학교 등)은 옛 첫 화면(게시판·시험 타일)으로
       if (!session.isMaster && !(today.courses || []).some(c => c.lessons?.length)) return location.replace('/home.html?stay');
       startLive(); }

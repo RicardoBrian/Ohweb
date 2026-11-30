@@ -119,3 +119,19 @@ document.addEventListener('keydown', e => {
 });
 addEventListener('resize', closeUm);
 if (!window.__kUm) { window.__kUm = 1; if (document.body) mountUm(); else addEventListener("DOMContentLoaded", mountUm); }
+
+// 실시간 자막(kaka/caption.js): 한국어가 아닌 언어로 보는 학생 화면 아래에 선생님 말 번역. 과목 ID 는 첫 화면이 남겨 둔 것을 쓰고,
+// 없으면(다른 화면으로 바로 들어옴) 한 번 물어 본다.
+export const COURSES_KEY = 'kaka_courses';
+export function rememberCourses(ids) { try { localStorage.setItem(COURSES_KEY, JSON.stringify({ ids, sid: session?.id, at: Date.now() })); } catch {} }
+async function courseIds() {
+  try { const c = JSON.parse(localStorage.getItem(COURSES_KEY) || 'null'); if (c && c.sid === session?.id && Date.now() - c.at < 12 * 3600 * 1000) return c.ids; } catch {}
+  const t = await api('today'); const ids = (t?.courses || []).map(c => c.id); if (!t?.error) rememberCourses(ids); return ids;
+}
+if (!inFrame && !isPop && !window.__kCap) {
+  window.__kCap = 1;
+  Promise.all([import('/firebase-config.js'), import('/kaka/caption.js?v=1')]).then(([{ db }, { studentCaption }]) => studentCaption({
+    db, getCourseIds: courseIds,
+    getLang: () => { try { return localStorage.getItem(LANG_KEY) || 'ko'; } catch { return 'ko'; } },
+  })).catch(e => console.warn('자막 준비 실패', e?.message || e));
+}
