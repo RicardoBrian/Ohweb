@@ -241,8 +241,9 @@ function paintAssess(id, root = document) {
   }
 }
 // 펼쳐 둔 도구 화면이 있으면 먼저 저장하게 한다(같은 사이트 iframe — 스크래치 kStu.save, 파이썬 kPy.save)
-async function frameSave(card) {
-  const f = card.nextElementSibling?.classList.contains('kd-frame') ? card.nextElementSibling.querySelector('iframe') : null;
+async function frameSave(el) { // el = 도구 카드(옆에 펼친 칸) 또는 닫는 중인 칸
+  const box = el.classList.contains('kd-tool') ? (el.nextElementSibling?.classList.contains('kd-frame') ? el.nextElementSibling : null) : el;
+  const f = box?.querySelector('iframe');
   try { const w = f?.contentWindow; await (w?.kStu?.save || w?.kPy?.save)?.('auto'); } catch (e) { console.warn('frame save', e); }
 }
 async function refreshAssess(id) {
@@ -488,7 +489,7 @@ document.addEventListener('keydown', e => { const big = document.querySelector('
 const INLINE = new Set(['python', 'scratch', 'colab', 'appinventor', 'ailab']);
 function toggleFrame(a) {
   const card = a.closest('.kd-tool'), open = card.nextElementSibling?.classList.contains('kd-frame') ? card.nextElementSibling : null;
-  if (open) { open.hidden = true; frameSave(card).finally(() => { open.remove(); refreshAssess(currentId()); }); a.textContent = t().open; a.setAttribute('aria-expanded', 'false'); paintProgress(currentId()); return; }
+  if (open) { open.hidden = true; open.className = 'kd-frame-closing'; frameSave(open).finally(() => { open.remove(); refreshAssess(currentId()); }); a.textContent = t().open; a.setAttribute('aria-expanded', 'false'); paintProgress(currentId()); return; }
   const url = a.getAttribute('href'), box = document.createElement('div');
   box.className = 'kd-frame';
   box.innerHTML = `<div class="kd-frame__bar"><button class="k-ibtn" data-frame="big" aria-label="${esc(t().fBig)}" data-tip="${esc(t().fBig)}">${icon('expand')}</button><a class="k-ibtn" href="${esc(url)}" target="_blank" rel="noopener" aria-label="${esc(t().fTab)}" data-tip="${esc(t().fTab)}">${icon('link')}</a><button class="k-ibtn" data-frame="close" aria-label="${esc(t().fClose)}" data-tip="${esc(t().fClose)}">${icon('x')}</button></div><iframe title="${esc(card.querySelector('.k-tool__name')?.textContent || '')}" src="${esc(url + (url.includes('?') ? '&' : '?') + 'embed=1')}" allow="camera; microphone; clipboard-write; fullscreen"></iframe>`;
