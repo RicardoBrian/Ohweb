@@ -28,6 +28,7 @@ await env.withSecurityRulesDisabled(async c => {
   await setDoc(doc(db, 'student_forms/F1'), { title: '좋아하는 과목', ownerId: 'StuA', ownerName: '김학생', status: 'open', allowAnon: true, questions: [{ id: 'q1', type: 'mc', text: '어느 과목?', options: ['정보', '수학'], required: true }] });
   await setDoc(doc(db, 'classes/B1'), { name: '정보 게시판', schoolName: 'S중', grade: '1', group: '2', status: 'ON', boardLayout: 'grid', columns: [] });
   await setDoc(doc(db, 'ai_assignments/AS1'), { title: '개 고양이', schoolName: 'S중', grade: 1, class: 2, status: 'ON', kind: 'image', groupSize: 2 });
+  await setDoc(doc(db, 'score_assessments/AS1'), { title: '1차 수행평가', subject: '정보', term: '2027-1', maxScore: 20, classKeys: ['S중__g1__c2'], publishedClasses: ['S중__g1__c2'], criteria: [{ label: '완성도', max: 20 }] });
   await setDoc(doc(db, 'score_results/AS1_StuA'), { assessmentId: 'AS1', studentId: 'StuA', published: true, title: '1차 수행평가', subject: '정보', score: 18, maxScore: 20, status: 'normal', items: [], deductions: [] });
   await setDoc(doc(db, 'student_form_responses/R1'), { formId: 'F1', ownerId: 'StuA', respondentId: 'anonymous', respondentName: '익명', answers: [{ question: '어느 과목?', type: 'mc', answer: '정보' }] });
 });
@@ -97,7 +98,7 @@ await check('설문 응답(옛 formfill → k/form)', 'https://kakainfo.com/form
 await check('선생님 설문지', 'https://admin.kakainfo.com/k/forms.html', () => document.querySelector('.forms [data-act="show"] svg') && document.querySelector('#lead').textContent.includes('응답 1개'));
 await check('선생님 관리', 'https://admin.kakainfo.com/k/manage.html', () => document.querySelector('.k-table tbody tr td b')?.textContent === '김학생' && document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '관리');
 await check('학생 내 점수(옛 score.html)', 'https://kakainfo.com/score.html', () => location.pathname.startsWith('/k/score') && document.querySelector('.list a .sc')?.textContent === '18 / 20');
-await check('선생님 옛 시험 점수 확인 → kaká 채점', 'https://admin.kakainfo.com/score.html#a=x', () => location.pathname.startsWith('/k/grade') && /[?&]a=x/.test(location.search) && document.querySelector('.k-header'));
+await check('선생님 옛 시험 점수 확인 → kaká 채점', 'https://admin.kakainfo.com/score.html#a=AS1', () => location.pathname.startsWith('/k/grade') && /[?&]a=AS1/.test(location.search) && document.querySelector('#tb tr') && document.querySelector('.k-header'));
 await check('선생님 시험 관리(admin.html, kaká 모양)', 'https://admin.kakainfo.com/admin.html', () => document.body.classList.contains('kaka') && document.querySelector('#section-exam.active') && typeof window.saveExam === 'function' && getComputedStyle(document.querySelector('.k-header')).position === 'sticky');
 await check('학생 시험(kaká 모양)', 'https://kakainfo.com/exam.html', () => document.body.classList.contains('kaka') && document.querySelector('#kLogo svg') && getComputedStyle(document.querySelector('.login-card')).borderTopWidth === '0px');
 await check('선생님 정보 게시판(옛 #paddlet)', 'https://admin.kakainfo.com/admin.html#paddlet', () => location.pathname.endsWith('/k/boards') && document.querySelector('tr.g b')?.textContent === '정보 게시판' && document.querySelector('tr[data-id] .k-ibtn svg'));
