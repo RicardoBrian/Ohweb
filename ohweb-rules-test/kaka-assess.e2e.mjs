@@ -181,10 +181,10 @@ try {
     const sa = await readDoc('score_assessments/' + p2.areas[1].scoreId);
     ok('채점 시작: 계획대로 평가 만듦', sa && sa.maxScore === 30 && sa.baseScore === 10 && sa.criteria.length === 3 && sa.criteria[0].levels.length === 5 && sa.criteria[0].levels[0].desc && sa.classKeys.join() === 'S중__g1__c1' && sa.plan.areaId === 'a2' && sa.term === '2026-2', JSON.stringify(sa).slice(0, 200));
   }
-  // score.html 이 &c= 로 그 반을 연다
+  // 옛 score.html#a=…&c=… → kaká 채점 화면 그 반(§8.39)
   await page.goto('http://localhost:8097/score.html#a=SA1&c=' + encodeURIComponent('S중__g1__c1'));
-  await page.waitForSelector('.cls-chip.on', { timeout: 15000 });
-  ok('채점 화면: 그 반으로 열림', /1/.test(await page.textContent('.cls-chip.on')));
+  await page.waitForURL(/\/k\/grade\.html\?a=SA1&c=/, { timeout: 15000 });
+  ok('옛 주소 → 채점 화면 그 반', new URL(page.url()).searchParams.get('c') === 'S중__g1__c1');
   await page.goto('http://localhost:8097/k/course.html?id=BWlWY7L3740zvSTOFYHB#assess');
   await page.waitForSelector('.pa h2');
 

@@ -589,8 +589,8 @@ try {
     ok('영어', (await ep.textContent('h1')) === 'My scores' && (await ep.textContent('.list')).includes('Request a review'));
     await ectx.close();
     const tctx = await newCtx(A); const tp2 = await tctx.newPage(); watch(tp2);
-    await tp2.goto('http://localhost:8098/score.html'); await tp2.waitForSelector('#assessList');
-    ok('선생님 시험 점수 확인: kaká 머리글 [도구](옛 메뉴 없음)', await tp2.evaluate(() => document.body.classList.contains('kaka') && document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '도구' && !document.querySelector('nav.nav')));
+    await tp2.goto('http://localhost:8098/score.html'); await tp2.waitForURL('**/k/grades.html**'); await tp2.waitForSelector('.k-nav a[aria-current="page"]');
+    ok('선생님 옛 score.html → kaká 채점 목록', await tp2.evaluate(() => document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '도구'));
     await tctx.close();
   }
   // ── 시험 관리(선생님, admin.html — 모양만 kaká) ──

@@ -31,6 +31,7 @@ await env.withSecurityRulesDisabled(async c => {
     sources: [{ type: 'work', lessonId: 'L1', blockId: 'b1', label: '스크래치' }] });
   await S('score_results/SA1_S1', { assessmentId: 'SA1', studentId: 'S1', classKey: CK1, title: '스크래치 수행평가', subject: '정보', term: '2026-2', maxScore: 20, score: 18, status: 'normal', deductions: [], memo: '', published: false, dispute: { text: '설명 점수가 왜 8점인지 궁금해요', at: new Date('2026-11-30T05:00:00Z'), checked: false },
     items: [{ label: '변수 사용', max: 10, score: 10, reason: '변수를 두 가지 이상 씀' }, { label: '설명', max: 10, score: 8, reason: '설명이 분명함' }] });
+  await S('score_templates/T1', { subject: '정보', items: [{ code: 'A1', label: '분량 미달' }] });
   await S('score_ai/SA1', { sugs: { S2: { 0: { level: 1, reason: '점수 변수 하나만 만듦', flag: false } } } });
   // 시험에서 온 평가
   await S('exams/E1', { title: '윤리 시험' });
@@ -126,7 +127,6 @@ try {
   ok('표: 이 반 학생·요소 칸', (await page.locator('#tb tr[data-sid]').count()) === 2 && (await cell('S1', 0)).trim() === '10' && (await cell('S1', 1)).trim() === '8');
   ok('표: 빈 칸에 AI 제안(점선)', await page.isVisible('#tb tr[data-sid="S2"] td.c.sug') && (await cell('S2', 0)).trim() === '6');
   ok('반 탭: 1반 채점 1/2', /1반\s*1\/2/.test(await page.textContent('#cls')), await page.textContent('#cls'));
-  ok('옛 화면 링크', (await page.getAttribute('#old', 'href')) === '../score.html#a=SA1&c=' + encodeURIComponent(CK1));
   // ①-2 이의신청: 반 탭 수, 표 표시, [이의신청만], 옆 칸 [확인함]
   ok('이의신청: 반 탭에 확인 안 한 수·표에 표시', (await page.textContent('[data-cls="' + CK1 + '"] .g-disp')).trim() === '1' && /이의신청/.test(await page.textContent('#tb tr[data-sid="S1"]')));
   await page.click('#b-disp');
@@ -186,6 +186,12 @@ try {
   await page.click('#side h2'); await page.keyboard.press('ArrowLeft');
   await page.waitForFunction(() => /김하늘/.test(document.querySelector('#side h2')?.textContent));
   ok('← 앞 학생', true);
+  // ④-2 감점 사유(과목 템플릿)·메모(학생에게 보임)
+  await page.click('#side [data-ded="A1"]');
+  await page.fill('#memo', '다음엔 설명을 더 길게'); await page.press('#memo', 'Tab');
+  await page.click('#b-save');
+  const rd = await waitDoc('score_results/SA1_S1', d => d.memo === '다음엔 설명을 더 길게');
+  ok('감점 사유·메모 저장(점수 그대로)', rd.deductions?.[0]?.code === 'A1' && rd.deductions[0].label === '분량 미달' && rd.score === 19 && /감점 A1/.test(await page.textContent('#tb tr[data-sid="S1"]')));
   // ⑤ 2반: 미제출 → 기본점수
   await page.click('[data-cls="' + CK2 + '"]');
   await page.waitForSelector('#tb tr[data-sid="S3"]');
@@ -253,6 +259,11 @@ try {
   const sr3 = await waitDoc('score_results/SA2_S1', d => d.score === 7);
   let h2 = []; await env.withSecurityRulesDisabled(async c => { h2 = (await getDocs(collection(c.firestore(), 'score_results/SA2_S1/history'))).docs.map(d => d.data()); });
   ok('다시 맞추기: 시험 값 → 점수 확인(이력)', sr3?.items?.[1]?.score === 5 && sr3.items[1].reason === '근거가 부족함' && h2.some(h => /시험에서/.test(h.summary)), JSON.stringify(h2.map(h => h.summary)));
+  // ⑨-2 옛 주소 → 채점 화면
+  await page.goto('http://localhost:8094/score.html#a=SA1&c=' + encodeURIComponent(CK1));
+  await page.waitForURL(/\/k\/grade\.html\?a=SA1&c=/);
+  await page.waitForSelector('#tb tr[data-sid="S1"]');
+  ok('옛 score.html#a= → 채점 화면', true);
   // ⑩ 채점 목록(grades.html): 목록 → 학기 성적 → 새 평가·고치기·지우기 → 시험에서 가져오기
   await page.goto('http://localhost:8094/k/grades.html?term=2026-2');
   await page.waitForSelector('#body tr[data-aid="SA1"]', { timeout: 15000 });
@@ -266,6 +277,16 @@ try {
   if (SHOT) await page.screenshot({ path: SHOT + '/k-grades-sem.png', clip: { x: 0, y: 0, width: 1280, height: 560 } });
   const [sdl] = await Promise.all([page.waitForEvent('download'), page.click('#b-semcsv')]);
   ok('학기 성적 CSV', /김하늘,19,7,26,B/.test(readFileSync(await sdl.path(), 'utf8')));
+  // 감점 사유 탭: 보기 → 파일로 바꾸기
+  await page.click('[data-tab="ded"]');
+  await page.waitForSelector('[data-tdel="T1"]');
+  ok('감점 사유 탭: 과목·코드', /정보/.test(await page.textContent('#body')) && /분량 미달/.test(await page.textContent('#body')));
+  await page.setInputFiles('#b-tup', { name: '감점.csv', mimeType: 'text/csv', buffer: Buffer.from('과목,코드,사유\n정보,A1,분량 미달\n정보,A2,기한 초과\n') });
+  await page.waitForSelector('.g-modal #t-ok');
+  ok('감점 사유 미리보기: 있던 것 바꿈', /있던 1개를 바꿈/.test(await page.textContent('.g-modal')));
+  await page.click('.g-modal #t-ok');
+  const tt = await waitDoc('score_templates/T1', d => d.items?.length === 2);
+  ok('감점 사유 저장', tt.items[1].code === 'A2' && /기한 초과/.test(await page.textContent('#body')));
   await page.click('[data-tab="list"]');
   await page.click('#b-new');
   await page.fill('.g-modal #af-title', '포트폴리오');
