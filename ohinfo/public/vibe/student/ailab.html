@@ -445,7 +445,7 @@ const from = new URLSearchParams(location.search).get('from');
 if (from && /^[A-Za-z0-9_-]{1,128}$/.test(from)) {
   const back = document.getElementById('backLesson');
   back.href = '/k/#lesson=' + encodeURIComponent(from); back.hidden = false; document.getElementById('kLogo').href = '/k/'; document.getElementById('backSep').hidden = false;
-  import('/k/stu.js?v=1128').then(async ({ api, nameIn, getLang }) => {
+  import('/k/stu.js?v=1201').then(async ({ api, nameIn, getLang }) => {
     const d = await api('doc', { lessonId: from });
     const lang = getLang({ ko: 1, zh: 1, ru: 1, en: 1 });
     if (d?.lesson) document.getElementById('backName').textContent = nameIn(d.lesson, lang);
