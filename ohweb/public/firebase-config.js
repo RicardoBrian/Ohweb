@@ -3,9 +3,15 @@ import { getFirestore } from "https://www.gstatic.com/firebasejs/10.12.2/firebas
 import { getStorage } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
+// 홈 화면에 추가한 웹앱(주소창 없음)으로 열렸나 — login.js 와 같은 판단
+function standalone() {
+  try { return navigator.standalone === true || matchMedia('(display-mode: standalone)').matches; } catch { return false; }
+}
+
 const firebaseConfig = {
   apiKey: "AIzaSyB1SuaWwJgUY6SrCnmN8dmhG2cnVnGcl2s",
-  authDomain: "ohweb-93062.firebaseapp.com",
+  // 아이폰 홈 화면 웹앱은 같은 주소로 리디렉트 로그인(/__/auth 는 functions/__ 가 firebaseapp.com 으로 비춤). 그 밖에는 그대로.
+  authDomain: standalone() && /(^|\.)kakainfo\.com$/.test(location.hostname) ? location.hostname : "ohweb-93062.firebaseapp.com",
   projectId: "ohweb-93062",
   storageBucket: "ohweb-93062.firebasestorage.app",
   messagingSenderId: "1027347539839",
