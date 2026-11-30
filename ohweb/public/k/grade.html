@@ -13,6 +13,9 @@
   .g-crumb a { color: inherit; }
   .k-page__head a { color: inherit; }
   input[type=checkbox] { accent-color: var(--accent); }
+  .g-ded { display: flex; flex-wrap: wrap; gap: 6px; }
+  .g-ded button { border: 1px solid var(--line, rgba(0,0,0,.12)); background: transparent; border-radius: 999px; padding: 4px 10px; font: 400 13px/18px var(--font-sans); color: var(--ink-2); cursor: pointer; }
+  .g-ded button[aria-pressed="true"] { background: var(--warn-soft, #f5ecd3); border-color: transparent; color: var(--warn, #7c5a0c); }
   .g-title { display: flex; align-items: center; gap: var(--space-2); }
   .g-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-3) 0 var(--space-4); }
   .g-bar .sp { flex: 1; }
@@ -76,7 +79,7 @@
 // 채점 화면 하나 — PLATFORM-DESIGN §4.5·§8.31. 반 × 학생 × 평가 요소.
 // 저장하는 곳은 지금 그대로: 평가 요소 점수·사유·상태 → score_results(바꾸면 history), 비고 → score_notes,
 // 시험에서 온 평가의 문항 점수·사유 → exam_results(teacherGradedAt), 공개하면 exam-score-sync 로 점수 확인에.
-// 옛 화면(score.html — 감점 사유 템플릿, admin.html 문항별 채점)은 그대로 둔다. 목록·새 평가·학기 성적은 grades.html(§8.38).
+// 옛 score.html 은 여기·grades.html 로 넘긴다(§8.39). admin.html 문항별 채점은 그대로. 목록·새 평가·학기 성적·감점 사유는 grades.html.
 import { header, requireAdmin, esc, toast, $, chip, db, collection, doc, getDoc, getDocs, setDoc, updateDoc, query, where, serverTimestamp, writeBatch } from './k.js?v=1151';
 import { arrayUnion, arrayRemove } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
@@ -88,7 +91,7 @@ import * as G from './grade-core.js?v=1';
 import { auth } from '../firebase-config.js';
 import { SCORE_GAS_URL } from '../score-config.js';
 import { openViewer, fileKind, objectUrl } from '../score-viewer.js';
-import { box, commitOps, BOX_CSS, assessForm, classesOf } from './assess-form.js?v=1';
+import { box, commitOps, BOX_CSS, assessForm, classesOf, download, readRows } from './assess-form.js?v=2';
 document.head.insertAdjacentHTML('beforeend', `<style>${BOX_CSS}</style>`);
 
 await requireAdmin();
@@ -119,6 +122,7 @@ const [rSnap, nSnap, aiSnap] = await Promise.all([
 rSnap.docs.forEach(d => { const r = d.data(); results[r.studentId] = r; });
 notes = (nSnap?.exists() && nSnap.data().notes) || {};
 aiSugs = (aiSnap?.exists() && aiSnap.data().sugs) || {};
+const dedItems = isExam ? [] : await getDocs(query(collection(db, 'score_templates'), where('subject', '==', A.subject || ''))).then(q => q.docs[0]?.data().items || []).catch(() => []);
 if (A.plan?.courseId) course = await getDoc(doc(db, 'courses', A.plan.courseId)).then(d => d.exists() ? { id: d.id, ...d.data() } : null).catch(() => null);
 
 // 시험: 문항·진행·답
@@ -166,7 +170,7 @@ document.body.innerHTML = header('tools') + `<main class="k-page wide"><div clas
   <p class="g-crumb"><a href="grades.html">채점</a> · ${course ? `<a href="course.html?id=${encodeURIComponent(course.id)}#assess">${esc(course.name)} · 평가</a> · ` : ''}${isExam ? '시험에서 온 평가' : '수행평가'}</p>
   <h1 class="t-display g-title">${esc(A.title)} <button class="k-ibtn" id="b-edit" data-tip="평가 고치기(이름·요소·기본점수·반)·지우기" aria-label="평가 고치기">${icon('pencil', 18)}</button></h1>
   <p class="k-muted" style="margin:0">만점 ${esc(A.maxScore ?? SC.sumMax(crits))}${SC.hasBase(A.baseScore) ? ` · 기본점수 ${esc(A.baseScore)}` : ''} · 요소 ${crits.length}개
-    · <a href="../score.html#a=${encodeURIComponent(aid)}&c=${encodeURIComponent(cls)}" id="old">옛 화면</a>(감점 사유)${isExam ? ` · <a href="../admin.html#grade=${encodeURIComponent(A.source.examId)}">시험 관리</a>(채점 기준·문항)` : ''}</p></div>
+${isExam ? ` · <a href="../admin.html#grade=${encodeURIComponent(A.source.examId)}">시험 관리</a>(채점 기준·문항)` : ''}</p></div>
   <div class="g-bar"><div class="k-tabs" role="tablist" id="cls"></div><span class="sp"></span><span class="g-job" id="job"></span>
     <span id="acts"></span></div>
   <div class="g-cols"><div class="g-tbl-wrap"><table class="k-table g-tbl"><thead id="th"></thead><tbody id="tb"></tbody></table></div>
@@ -194,7 +198,6 @@ function paintBar() {
     isExam ? `<button class="k-btn k-btn--primary" id="b-pub" ${ready ? '' : 'disabled'}>공개 ${ready ? ready + '명' : ''}</button>`
       : `<button class="k-btn ${pub ? '' : 'k-btn--primary'}" id="b-pub">${pub ? '공개 취소' : '이 반 공개'}</button>`,
   ].join(' ');
-  $('#old').href = `../score.html#a=${encodeURIComponent(aid)}&c=${encodeURIComponent(cls)}`;
 }
 function paintTable() {
   $('#th').innerHTML = `<tr><th class="num">번호</th><th>이름</th>${crits.map((c, i) => `<th class="c" title="${esc(c.label)} (${esc(c.max)}점)">${SC.circled(i)}<small>${esc(c.label)}</small></th>`).join('')}<th class="num">합계</th><th>상태</th></tr>`;
@@ -215,7 +218,7 @@ function rowHtml(s) {
       if (it?.score != null) return `<td class="c ${dr ? 'draft' : ''}">${esc(it.score)}</td>`;
       const g = ar[i]?.suggest; return g != null && c.levels?.[g] ? `<td class="c sug" title="제안"><span>${esc(c.levels[g].score)}</span></td>` : '<td class="c k-muted">·</td>'; }).join('');
     total = v.score ?? '';
-    st = `${v.status !== 'normal' ? chip('warn', SC.statusLabel(v.status)) : ''}${rs.published ? chip('done', '공개') : ''}${dr ? chip('accent', '저장 안 함') : ''}`;
+    st = `${v.status !== 'normal' ? chip('warn', SC.statusLabel(v.status)) : ''}${v.deductions.length ? chip('', '감점 ' + v.deductions.map(d => d.code).join(' ')) : ''}${rs.published ? chip('done', '공개') : ''}${dr ? chip('accent', '저장 안 함') : ''}`;
   }
   const d = results[sid]?.dispute;
   if (d) st = (d.checked ? chip('', '이의 확인함') : chip('warn', '이의신청')) + st;
@@ -283,10 +286,21 @@ function examItems(s) {
 function foot(s) {
   const v = valueOf(s.id), dirty = drafts.has(s.id) || noteDrafts.has(s.id) || examCellsOf(s.id).some(r => r && examEdit.has(r.docId));
   return `<div class="g-foot">${isExam ? '' : `<div class="g-row"><select class="k-select" id="status" aria-label="상태">${SC.STATUSES.map(x => `<option value="${x.id}" ${x.id === v.status ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select>
-      <span class="k-muted" style="font-size:13px">합계 <b id="sum">${v.score ?? '–'}</b> / ${esc(A.maxScore ?? SC.sumMax(crits))}</span></div>`}
+      <span class="k-muted" style="font-size:13px">합계 <b id="sum">${v.score ?? '–'}</b> / ${esc(A.maxScore ?? SC.sumMax(crits))}</span></div>${dedHtml(v)}
+    <input class="k-input" id="memo" maxlength="500" value="${esc(v.memo || '')}" placeholder="메모(학생에게 보임)" aria-label="메모(학생에게 보임)">`}
     <textarea class="k-textarea" id="note" placeholder="비고(선생님만 봄)" aria-label="비고">${esc(noteDrafts.get(s.id) ?? notes[s.id] ?? '')}</textarea>
     <div class="g-row"><button class="k-btn k-btn--primary" id="b-save" ${dirty ? '' : 'disabled'}>저장</button><button class="k-btn" id="b-next">저장하고 다음 →</button>
       <span class="g-note">${dirty ? '저장 안 함 · ⌘/Ctrl+Enter = 저장하고 다음' : results[s.id]?.published || EX.progs[s.id]?.needsManual === false ? '공개된 학생 — 고치면 바로 학생에게 보입니다(이력 남음)' : ''}</span></div></div>`;
+}
+// 감점 사유(과목 템플릿 — 채점 목록 [감점 사유]). 학생 점수 화면에 보인다. 점수는 그대로(사유 표시만).
+function dedHtml(v) {
+  const have = new Set(v.deductions.map(d => d.code)), extra = v.deductions.filter(d => !dedItems.some(i => i.code === d.code));
+  const all = [...dedItems, ...extra]; if (!all.length) return '';
+  return `<div class="g-ded" role="group" aria-label="감점 사유">${all.map(i => `<button type="button" data-ded="${esc(i.code)}" aria-pressed="${have.has(i.code)}" title="${esc(i.label)}"><b>${esc(i.code)}</b> ${esc(i.label)}</button>`).join('')}</div>`;
+}
+function setVal(patch) {
+  const next = G.withTotal({ ...valueOf(sel), ...patch }, A.baseScore);
+  if (G.sameValue(results[sel], next, crits)) drafts.delete(sel); else drafts.set(sel, next);
 }
 function setItem(sid, i, patch) {
   const v = valueOf(sid), items = v.items.map(x => ({ ...x })); Object.assign(items[i], patch);
@@ -464,25 +478,6 @@ async function linkDrive() {
   };
 }
 // ── 점수 파일 (CSV·엑셀) — 옛 화면 [점수 양식 내려받기]·[점수 파일 올리기]와 같은 양식·규칙(score-core parseScoreRows) ──
-function download(name, text) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
-  a.download = name.replace(/[\\/:*?"<>|]/g, '_'); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-}
-let xlsxLib = null;
-async function loadXLSX() {
-  if (xlsxLib) return xlsxLib;
-  await new Promise((ok, fail) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; sc.onload = ok; sc.onerror = () => fail(new Error('엑셀 읽기 도구를 불러오지 못했습니다. CSV로 저장해서 올려 주세요.')); document.head.append(sc); });
-  return (xlsxLib = window.XLSX);
-}
-async function readRows(file) {
-  const buf = await file.arrayBuffer();
-  if (/\.xlsx?$/i.test(file.name)) {
-    const X = await loadXLSX(), wb = X.read(buf, { type: 'array' });
-    return X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' }).map(r => r.map(c => String(c ?? '').trim())).filter(r => r.some(c => c !== ''));
-  }
-  return SC.parseCSV(SC.decodeText(buf));
-}
 const poolStudents = () => classKeys.flatMap(k => byClass[k] || []);
 function scoreForm() {
   const rows = [SC.scoreHeader(crits)];
@@ -676,6 +671,12 @@ $('#side').addEventListener('click', e => {
     const r = (EX.rows[sel] || []).find(x => x.docId === ap.dataset.aiapply); if (!r) return;
     examEdit.set(r.docId, { score: Number(r.aiScore), feedback: r.aiReason || '', aiApplied: true }); refreshRow(sel); paintSide(); return;
   }
+  const dd = e.target.closest('[data-ded]'); if (dd) {
+    const v = valueOf(sel), code = dd.dataset.ded, on = v.deductions.some(d => d.code === code);
+    const it = dedItems.find(i => i.code === code) || v.deductions.find(d => d.code === code);
+    setVal({ deductions: on ? v.deductions.filter(d => d.code !== code) : [...v.deductions, { code: it.code, label: it.label }] });
+    dd.setAttribute('aria-pressed', !on); touch(); return;
+  }
   if (e.target.id === 'b-dispok') { toggleDispute(sel).catch(err => toast('실패: ' + err.message)); return; }
   if (e.target.id === 'b-save') saveAndGo(0);
   if (e.target.id === 'b-next') saveAndGo(1);
@@ -688,6 +689,7 @@ $('#side').addEventListener('change', e => {
     setItem(sel, i, { score: v }); touch(i);
   } else if (t.dataset.rs != null) { setItem(sel, Number(t.dataset.rs), { reason: t.value.trim() }); touch(Number(t.dataset.rs)); }
   else if (t.id === 'status') { const v = valueOf(sel); const next = G.withTotal({ ...v, status: t.value }, A.baseScore); if (G.sameValue(results[sel], next, crits)) drafts.delete(sel); else drafts.set(sel, next); touch(); }
+  else if (t.id === 'memo') { setVal({ memo: t.value.trim() }); touch(); }
   else if (t.id === 'note') { if (t.value.trim() === (notes[sel] || '')) noteDrafts.delete(sel); else noteDrafts.set(sel, t.value.trim()); touch(); }
   else if (t.dataset.esc != null || t.dataset.ers != null) {
     const id = t.dataset.esc ?? t.dataset.ers, r = (EX.rows[sel] || []).find(x => x.docId === id); if (!r) return;

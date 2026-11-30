@@ -10,7 +10,7 @@
     ['도구', [['timer', '타이머', 'timer'], ['seats', '자리 배치', 'seat'], ['notice', '공지 메모', 'notice']]],
   ];
   var TABS = [['students', '학생', 'people'], ['schools', '학교', 'school'], ['exam', '시험', 'clipboard'], ['messages', '질문', 'chat']];
-  var PAGES = { score: 'score.html', forms: 'forms.html', messages: 'messages.html', timer: 'timer.html', seats: 'seats.html', notice: 'notice.html' };
+  var PAGES = { score: 'k/grades.html', forms: 'forms.html', messages: 'messages.html', timer: 'timer.html', seats: 'seats.html', notice: 'notice.html' };
 
   // 메뉴 아이콘 (페이지마다 가진 아이콘이 달라서 따로 둔다)
   var ICONS = {
