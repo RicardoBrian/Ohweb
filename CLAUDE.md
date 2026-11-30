@@ -15,6 +15,7 @@
 | `tools/exam-grading/` | 시험 채점 도구(내보내기·반영, 운영 DB 직접). 세션 절차는 스킬 `/exam-grading` | – |
 | `tools/ai-grading/` | 맥 AI 채점 워커(launchd, `claude -p`). 관리자 문항별 채점의 [AI 채점] 요청을 처리해 점수 제안만 단다(README) | – |
 | `tools/trial-account/` | kakainfo 체험 계정(체험학교) 만들기·되돌리기(운영 DB 직접) | – |
+| `tools/class-tester/` | 반마다 깍두기(테스트용 30번, isTester) 만들기·되돌리기·옛 계정 폐기(운영 DB 직접) | – |
 
 - **DB: `DB.md`** — 어느 앱이 어느 컬렉션을 쓰는지. 컬렉션을 새로 만들면 거기도 고친다.
 - `ohinfo/public/vibe/` 는 견본으로, `ohinfo/tools/vibe/build.py` 가 실제 앱에서 **자동 생성**한다(Actions `vibe-build`). **손으로 고치지 말고** 원본을 고친다. 검색할 때도 `vibe/` 는 빼고 본다(같은 이름 파일이 있어 헷갈린다).

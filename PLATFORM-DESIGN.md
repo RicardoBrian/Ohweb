@@ -762,3 +762,8 @@ setuk/{과목ID}_{학생ID}   (선생님만)
 - 답 수 분모 = 그 학생 시험지 문항 수(공통 + 그 형). 형은 exam_progress.form → 배정 formMode/formByStudent. 카드에 "A형". 미입장 학생 번호는 학생 문서 number.
 - 학생 exam.html: [제출하기]는 아래 줄 가운데, 이탈·붙여넣기는 왼쪽, 질문 단추는 시험 중 그 줄 위(오른쪽 아래에서 제출 단추를 가리지 않게).
 - 테스트: test:exam-live(새).
+
+### 8.43 반마다 깍두기(테스트용 30번) (2026-11-30)
+- 사용자: 마스터 하나 말고 그 반에서 잘 되는지 보고 싶다 → 진행 중인 과목의 반마다 30번 "오범석"(비밀번호 6666), students.isTester:true, 문서 ID tester-{학교}-{학년}-{반}. 만들기·되돌리기·옛 깍두기 폐기 = tools/class-tester/tester.mjs.
+- 자기 반 안에서만 마스터처럼: 차시 = 자기 반 과목의 안 연 차시도(lesson.js isOpen), 시험 = 자기 반 배정만, 닫힌 시험·코드·입장 마감 없이(exam.js canBypass). 시험 시간 잠금은 반 학생과 똑같이 걸린다. 학생 메뉴(시험·점수 등) 다 보임.
+- 평가·기록에서 빠짐: 채점(k/grade·grades)·평가 현황(assess-view·exam-status·course)·학생 기록장·세특·관찰·자리 배치·시험→점수 옮기기. 실시간 화면(시험 현황판·k/live·k/work)에는 그대로 보여 선생님이 확인할 수 있다. 관리 화면에 "깍두기" 표시. 학생은 isTester 를 못 바꾼다(규칙 ownSafeUpdate).

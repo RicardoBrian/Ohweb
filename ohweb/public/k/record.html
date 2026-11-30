@@ -77,7 +77,7 @@ async function openCourse() {
   const [stSnap, ls, pl, aSnap] = await Promise.all([
     getDocs(query(collection(db, 'students'), where('schoolName', '==', c.schoolName))), loadLessons(c.id), loadPlan(c.id),
     getDocs(query(collection(db, 'score_assessments'), where('term', '==', term)))]);
-  students = stSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(s => nv(s.grade) === nv(c.grade) && (c.classes || []).includes(nv(s.class)))
+  students = stSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(s => !s.isTester && nv(s.grade) === nv(c.grade) && (c.classes || []).includes(nv(s.class)))
     .sort((a, b) => nv(a.class).localeCompare(nv(b.class), 'ko', { numeric: true }) || (Number(a.number) - Number(b.number)));
   if (S.sid && !students.some(s => s.id === S.sid)) { // 세특에서 왔는데 이 학생이 없는 과목이면 같은 이름의 다음 과목
     const next = fromSetuk[fromSetuk.indexOf(c) + 1]; if (next) { S.course = next; return openCourse(); }

@@ -127,7 +127,7 @@ let today = null, view = null, menuOpen = false, boards = [], apps = {};
 // 옛 첫 화면(home.html)에만 있던 시험·점수: 반별 공개(appSettings, 관리자 화면에서 켬)를 그대로 따른다
 (async () => {
   const [{ db }, { doc, getDoc }] = await Promise.all([import('/firebase-config.js'), import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js')]);
-  if (session.isMaster) apps = { exam: true, score: true, ohdlet: true, ai: true, form: true };
+  if (session.isMaster || session.isTester) apps = { exam: true, score: true, ohdlet: true, ai: true, form: true }; // 깍두기도 메뉴 전부(자기 반 것만 보임)
   else {
     const n = v => String(v || '').replace(/학년|년급|학|반|班|кл\./g, '').trim();
     const snap = await getDoc(doc(db, 'appSettings', `${String(session.schoolName || '').replace(/\//g, '_')}__g${n(session.grade)}__c${n(session.class)}`));

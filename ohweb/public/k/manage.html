@@ -153,7 +153,7 @@ function paintStudents() {
     <p class="sum">${list.length}명${unreg ? `, 계정 없음 ${unreg}명` : ''}${locked ? `, 잠김 ${locked}명` : ''}</p>
     ${list.length ? `<table class="k-table"><thead><tr>${showSchool ? '<th>학교</th>' : ''}<th>학년</th><th>반</th><th>번호</th><th>이름</th><th>상태</th><th></th></tr></thead><tbody>${list.map(s => `<tr data-id="${esc(s.id)}" title="눌러서 고치기">
       ${showSchool ? `<td>${esc(s.schoolName)}</td>` : ''}<td>${esc(nv(s.grade))}</td><td>${esc(nv(s.class))}</td><td>${esc(s.number)}</td><td><b>${esc(s.name)}</b></td>
-      <td>${s.registered ? (s.mustChangePassword ? chip('warn', '처음 비밀번호') : '') : chip('', '계정 없음')}${s.locked ? chip('danger', '잠김') : ''}${s.isMaster ? chip('', '마스터') : ''}</td>
+      <td>${s.registered ? (s.mustChangePassword ? chip('warn', '처음 비밀번호') : '') : chip('', '계정 없음')}${s.locked ? chip('danger', '잠김') : ''}${s.isMaster ? chip('', '마스터') : ''}${s.isTester ? chip('', '깍두기') : ''}</td>
       <td><span class="acts">${s.locked ? ib('unlock', 'unlock', '잠금 풀기') : ''}${ib('del', 'trash', '지우기')}</span></td></tr>`).join('')}</tbody></table>` : `<p class="none">${students.length ? '조건에 맞는 학생이 없습니다.' : '학생이 없습니다.'}</p>`}`;
 }
 // CSV: 학교, 학년, 반, 번호, 이름(첫 줄이 제목이면 건너뜀). UTF-8 이 깨지면 EUC-KR 로 다시 읽는다(엑셀 저장).

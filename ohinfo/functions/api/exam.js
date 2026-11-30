@@ -279,6 +279,9 @@ async function verifyStudent(idToken, studentDocId, env) {
 // 학년·반 값은 "1학년", "2반", "1" 등 섞여 들어와 있어서 숫자만 남겨 비교한다
 // (exam.html이 예전에 쓰던 _nv와 같은 규칙).
 const normGC = v => String(v ?? '').replace(/학년|년급|학|반|班|кл\./g, '').trim();
+// 마스터 = 모든 시험. 깍두기(isTester, 반마다 30번 — 선생님 테스트용) = 자기 반 시험만, 그 안에서는 마스터처럼
+// 닫힌 시험도 열고 코드·입장 마감 없이 들어간다. 시험 시간 잠금은 반 학생과 똑같이 걸린다(잠금도 시험해 볼 수 있게).
+const canBypass = s => !!(s.isMaster || s.isTester);
 function isTarget(a, student) {
   if (student.isMaster) return true;
   const gradeOk = !a.grade || normGC(a.grade) === normGC(student.grade);
@@ -449,7 +452,7 @@ async function actionList(db, studentDocId, student) {
   // 열린 시험 + 이미 낸 시험(닫힌 뒤에도 결과를 다시 볼 수 있게). 마스터는 전부.
   const rows = targeted
     .map((a, i) => ({ a, p: progs[i] }))
-    .filter(({ a, p }) => student.isMaster || isOpen(a) || p?.status === 'submitted');
+    .filter(({ a, p }) => canBypass(student) || isOpen(a) || p?.status === 'submitted');
   const examIds = [...new Set(rows.map(r => r.a.examId).filter(isSafeId))];
   const exams = await db.getMany(examIds.map(id => `exams/${id}`));
   const titleOf = new Map(examIds.map((id, i) => [id, exams[i]?.title || '']));
@@ -466,7 +469,7 @@ async function actionList(db, studentDocId, student) {
       open: isOpen(a),
       lockStart: Number.isNaN(msOf(a.lockStart)) ? null : msOf(a.lockStart),
       lockEnd: Number.isNaN(msOf(a.lockEnd)) ? null : msOf(a.lockEnd),
-      needsCode: !student.isMaster && !!normCode(a.code),
+      needsCode: !canBypass(student) && !!normCode(a.code),
       progress: p ? {
         status: p.status || '',
         totalScore: p.totalScore ?? null,
@@ -503,10 +506,10 @@ async function actionStart(db, studentDocId, student, asId, code) {
   const progPath = `exam_progress/${asId}_${studentDocId}`;
   const [assignment, progress] = await db.getMany([`exam_assignments/${asId}`, progPath]);
   if (!assignment || !isTarget(assignment, student)) return json({ error: '응시할 수 있는 시험이 아닙니다.' }, 404);
-  if (!student.isMaster && !isOpen(assignment)) return json({ error: '현재 시험이 열려있지 않습니다.' }, 403);
+  if (!canBypass(student) && !isOpen(assignment)) return json({ error: '현재 시험이 열려있지 않습니다.' }, 403);
   if (progress?.status === 'submitted') return json({ error: '이미 제출한 시험입니다.' }, 409);
   const want = normCode(assignment.code);
-  if (!student.isMaster && want && normCode(code) !== want) return json({ error: '코드가 맞지 않습니다.', code: 'bad-code' }, 403);
+  if (!canBypass(student) && want && normCode(code) !== want) return json({ error: '코드가 맞지 않습니다.', code: 'bad-code' }, 403);
 
   const now = new Date();
   const firstEntry = !progress?.startTime;
@@ -518,7 +521,7 @@ async function actionStart(db, studentDocId, student, asId, code) {
   const openedMs = assignment.status !== 'ON' && inWindow(assignment)
     ? msOf(assignment.lockStart)
     : (assignment.openedAt ? Date.parse(assignment.openedAt) : NaN);
-  if (!student.isMaster && firstEntry && entryMin > 0 && !Number.isNaN(openedMs)
+  if (!canBypass(student) && firstEntry && entryMin > 0 && !Number.isNaN(openedMs)
       && now.getTime() > openedMs + entryMin * 60000) {
     return json({ error: '입장 시간이 지났습니다. 선생님께 문의해 주세요.' }, 403);
   }
