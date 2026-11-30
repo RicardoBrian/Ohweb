@@ -245,7 +245,7 @@ function paintAssess(id, root = document) {
 async function frameSave(el) { // el = 도구 카드(옆에 펼친 칸) 또는 닫는 중인 칸
   const box = el.classList.contains('kd-tool') ? (el.nextElementSibling?.classList.contains('kd-frame') ? el.nextElementSibling : null) : el;
   const f = box?.querySelector('iframe');
-  try { const w = f?.contentWindow; await (w?.kStu?.save || w?.kPy?.save)?.('auto'); } catch (e) { console.warn('frame save', e); }
+  try { const w = f?.contentWindow; await (w?.kStu?.save || w?.kPy?.save || w?.kForm?.save)?.('auto'); } catch (e) { console.warn('frame save', e); }
 }
 async function refreshAssess(id) {
   const c = docCache[id]; if (!c || !Object.keys(c.assess || {}).length) return;
@@ -485,9 +485,9 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => { const big = document.querySelector('.kd-frame.is-big'); if (e.key === 'Escape' && big) { frameAct(big.querySelector('[data-frame="big"]')); return; } if (e.key === 'Escape' && document.body.classList.contains('side-open')) toggleSide(); if (e.key === 'Escape' && menuOpen) { menuOpen = false; rerender(); } });
 // ── 도구를 노트 안에서 열기(2026-11-29 사용자: 눌러서 들어가면 노트로 돌아오려고 뒤로를 또 눌러야 함) ──
-// 파이썬·스크래치·코랩·앱 인벤터·AI 실험실은 카드 아래에 펼쳐 연다(?embed=1 → 그 화면은 로고·돌아가기 숨김). 저장은 그 화면이 하던 대로.
+// 파이썬·스크래치·코랩·앱 인벤터·AI 실험실·보고서(설문 양식)는 카드 아래에 펼쳐 연다(?embed=1 → 그 화면은 로고·돌아가기 숨김). 저장은 그 화면이 하던 대로.
 // 시험은 이탈 감지 때문에 따로 연다. Ctrl/⌘ 클릭은 원래대로 새 탭.
-const INLINE = new Set(['python', 'scratch', 'colab', 'appinventor', 'ailab']);
+const INLINE = new Set(['python', 'scratch', 'colab', 'appinventor', 'ailab', 'report']);
 function toggleFrame(a) {
   const card = a.closest('.kd-tool'), open = card.nextElementSibling?.classList.contains('kd-frame') ? card.nextElementSibling : null;
   if (open) { open.hidden = true; open.className = 'kd-frame-closing'; frameSave(open).finally(() => { open.remove(); refreshAssess(currentId()); }); a.textContent = t().open; a.setAttribute('aria-expanded', 'false'); paintProgress(currentId()); return; }

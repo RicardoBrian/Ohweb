@@ -185,6 +185,40 @@ try {
   ok('5. Esc → 노트 안 크기로', await sp.evaluate(() => !document.querySelector('.kd-frame').classList.contains('is-big')));
   await sp.click('[data-frame="close"]');
   ok('5. 접기 → 칸 없어지고 [열기]로', await sp.evaluate(() => !document.querySelector('.kd-frame')) && (await sp.textContent('.kd-tool__slot a')) === '열기');
+  // [보고서] 도구: 설문지 문항이 카드 아래에 펼쳐짐 → 쓰는 중 답은 남고(닫았다 열어도) → [내기] → 설문 응답 · 고치기 허용이면 낸 답을 다시 불러옴
+  {
+    const L0 = await read('course_lessons/' + lesson0.id), D0 = await read('docs/' + L0.docId);
+    await env.withSecurityRulesDisabled(async c => { const db = c.firestore();
+      await setDoc(doc(db, 'student_forms/RF'), { title: '모델 보고서', status: 'open', allowEdit: true, ownerId: 'admin', responseCount: 0,
+        questions: [{ id: 'q1', type: 'long', text: '1. 해결할 문제', required: true }, { id: 'q2', type: 'short', text: '2. 쓴 알고리즘' }] });
+      await setDoc(doc(db, 'docs/' + L0.docId), { ...D0, blocks: [...D0.blocks, { id: 'rp1', type: 'tool', data: { tool: 'report', title: '보고서 쓰기', desc: '', form: { id: 'RF', title: '모델 보고서' } } }] });
+    });
+    await sp.reload(); await sp.waitForSelector('.kd-tool[data-block="rp1"] .kd-tool__slot a');
+    ok('5. 보고서 카드: [보고서] 표시 · [열기]', (await sp.textContent('.kd-tool[data-block="rp1"] .k-tag')) === '보고서');
+    await sp.click('.kd-tool[data-block="rp1"] .kd-tool__slot a');
+    const rf = sp.frameLocator('.kd-tool[data-block="rp1"] + .kd-frame iframe');
+    await rf.locator('textarea').waitFor({ timeout: 15000 });
+    const hdr = await sp.frames().find(f => f.url().includes('form.html')).evaluate(() => getComputedStyle(document.querySelector('.k-header')).display);
+    ok('5. 보고서: 차시 안에 펼쳐 열림(주소 그대로, 머리 막대 숨김)', sp.url().endsWith('/k/') && hdr === 'none', hdr);
+    await rf.locator('textarea').fill('펭귄 종류를 맞히는 문제');
+    await sp.waitForTimeout(900);
+    await sp.click('.kd-tool[data-block="rp1"] + .kd-frame [data-frame="close"]');
+    await sp.click('.kd-tool[data-block="rp1"] .kd-tool__slot a');
+    await rf.locator('textarea').waitFor({ timeout: 15000 });
+    ok('5. 보고서: 쓰던 답이 닫았다 열어도 남음', (await rf.locator('textarea').inputValue()) === '펭귄 종류를 맞히는 문제');
+    await rf.locator('input.k-input').fill('결정트리');
+    await rf.locator('#next').click();
+    await rf.locator('text=냈습니다').waitFor({ timeout: 10000 });
+    const rs = (await all('student_form_responses')).filter(r => r.formId === 'RF');
+    ok('5. 보고서 [내기] → 설문 응답 한 건(학생·답)', rs.length === 1 && rs[0].respondentId === 'StuA' && rs[0].answers[0].answer === '펭귄 종류를 맞히는 문제' && rs[0].answers[1].answer === '결정트리', JSON.stringify(rs));
+    await sp.click('.kd-tool[data-block="rp1"] + .kd-frame [data-frame="close"]');
+    await sp.click('.kd-tool[data-block="rp1"] .kd-tool__slot a');
+    await rf.locator('text=낸 응답을 고치는 중').waitFor({ timeout: 15000 });
+    ok('5. 보고서: 다시 열면 낸 답을 불러와 고칠 수 있음', (await rf.locator('textarea').inputValue()) === '펭귄 종류를 맞히는 문제');
+    await sp.click('.kd-tool[data-block="rp1"] + .kd-frame [data-frame="close"]');
+    await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'docs/' + L0.docId), D0); });
+    await sp.reload(); await sp.waitForSelector('.kd-tool__slot a');
+  }
   await sp.goto(new URL(await sp.getAttribute('.kd-tool__slot a', 'href'), sp.url()).href); // [열기]는 노트 안에 펼침 — 도구 화면은 주소로 직접
   await sp.waitForFunction(() => window.kCm);
   ok('5. IDE: 제목·처음 코드', (await sp.textContent('.task h1')) === '이름 받아 인사하기' && (await sp.evaluate(() => kCm.getValue())) === STARTER);
