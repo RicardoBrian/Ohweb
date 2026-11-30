@@ -67,11 +67,14 @@ async function actionToday(db, student, studentId = '') {
   // 진행 표시: 이 학생 작업 전부(한 번 읽기) × 차시마다 세는 도구 블록(course_lessons.tools — 편집기가 저장할 때 적음)
   const works = studentId ? Object.fromEntries((await db.queryEq('work', { studentId })).map(w => [`${w.lessonId}_${w.blockId}`, w])) : {};
   const progress = l => Array.isArray(l.tools) && l.tools.length ? lessonState(l.tools.map(b => workState(works[`${l.id}_${b}`]))) : null;
-  let current = null, currentAt = '';
+  let current = null, currentAt = '', logAt = '', logCurrent = null;
+  const kstToday = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
   const out = [], todo = [];
   for (const c of courses) {
     const lessons = ordered(c, await db.queryEq('course_lessons', { courseId: c.id })).filter(l => isOpen(l, student));
     for (const l of lessons) if (String(l.updatedAt || '') >= currentAt) { currentAt = String(l.updatedAt || ''); current = l.id; }
+    // 수업일지에서 이 반 진도로 적은 차시(§8.48, logAt.{반} = '날짜|교시|저장 시각'): 오늘까지 적은 것 중 가장 늦은 것이 첫 화면 — 미리 만든 차시·앞날 일지보다 먼저
+    for (const l of lessons) { const v = String(l.logAt?.[normGC(student.class)] || ''); if (v && v.slice(0, 10) <= kstToday && v > logAt) { logAt = v; logCurrent = l.id; } }
     out.push({ ...pickCourse(c), lessons: lessons.map(l => ({ ...pickLesson(l), progress: progress(l) })) });
     // 해야 할 수행평가: 열린 차시의 수행평가 칸(course_lessons.assess — 편집기가 저장할 때 적음) 중 아직 안 낸 것
     for (const l of lessons) for (const a of (Array.isArray(l.assess) ? l.assess : [])) {
@@ -82,6 +85,7 @@ async function actionToday(db, student, studentId = '') {
     }
   }
   todo.sort((a, b) => (a.due ? 0 : 1) - (b.due ? 0 : 1) || String(a.due).localeCompare(String(b.due)));
+  if (logCurrent) current = logCurrent;
   // 첫 화면: 마감이 남은 안 낸 수행평가가 있으면 그 차시(마감 가까운 것)부터 — 다른 차시를 고쳐도 평가 차시가 먼저 보이게
   const urgent = todo.find(x => x.due && !x.late);
   if (urgent) current = urgent.lessonId;

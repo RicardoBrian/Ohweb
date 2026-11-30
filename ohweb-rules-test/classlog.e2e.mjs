@@ -794,6 +794,7 @@ await shot(P, '10-week-dark');
     if (!(kl.K2?.openTo || []).includes('1')) await new Promise((r) => setTimeout(r, 200));
   }
   ok('kaká: 일지 저장 → 그 반에 그 차시 공개(openTo 에 1), 다른 차시는 그대로', JSON.stringify(kl.K2?.openTo) === '["1"]' && JSON.stringify(kl.K3?.openTo) === '[]', JSON.stringify(kl));
+  ok('kaká: 일지 저장 → 그 반 첫 화면 표시(logAt.1 = 날짜|교시|…, 그 일지 날짜)', new RegExp(`^${saved.date}\\|0?\\d+\\|\\d+$`).test(kl.K2?.logAt?.['1'] || '') && !kl.K3?.logAt, JSON.stringify(kl.K2?.logAt));
   // 다른 선생님(관리자 아님)은 kaká 를 못 읽고, 목록에도 없다
   await p.click('.side-item[data-go="week"]');
   await p.selectOption('#weekSel', '1');
