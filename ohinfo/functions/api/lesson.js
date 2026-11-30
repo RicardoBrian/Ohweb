@@ -11,7 +11,8 @@
  *   aia-open / aia-submit / aia-file — 앱 인벤터 도구 블록. .aia 를 scratch_assets 에 {MD5}.aia 로, 제출 기록은 work·work_history.
  *   quiz-check — 확인 문제 한 문제 채점(연습: 정답·해설 바로, 다시 풀기 됨). doc 에는 정답·해설을 빼고 이 학생 결과(quiz)를 붙인다.
  *   help — [도움 요청] ask·cancel·state. help_requests/{학생ID_차시ID} 하나(open), 선생님 현황판이 실시간으로 보고 해결한다.
- *   colab-open / colab-submit — 코랩 도구 블록. 학생이 만든 노트북 공유 링크를 제출(work·work_history 에 url).
+ *   colab-open / colab-submit — 코랩 도구 블록. 학생이 만든 노트북 공유 링크를 제출(work·work_history 에 url). 링크가 공개·노트북인지 드라이브로 확인.
+ *   write-save — 글쓰기 칸(work.text). submit — 수행평가 칸 [제출](§8.40).
  *   scratch-open / scratch-load / scratch-save / scratch-asset — 스크래치 도구 블록. 작품은 Firestore
  *     scratch_projects(project.json) + scratch_assets(그림·소리, MD5 이름으로 한 벌만) — lib/scratch-store.js
  * 마스터 계정(isMaster)은 선생님 확인용이라 학교·반과 공개 여부를 따지지 않는다.
@@ -19,7 +20,7 @@
  */
 import { runPython } from '../../lib/python-runner.js';
 import { withCors, json, isSafeId, normGC, openDb, verifyStudent } from '../../lib/student-api.js';
-import { workState, lessonState, TRACKED } from '../../public/kaka/progress.js';
+import { workState, lessonState, TRACKED, ASSESSABLE, SUBMIT_BTN } from '../../public/kaka/progress.js';
 import { inspect, missingAssets, putAsset, loadProject, getAssets, b64ToBytes, ASSET_RE, MAX_JSON, MAX_ASSET } from '../../lib/scratch-store.js';
 
 const SETUP_ERROR = { error: '수업 화면이 아직 준비되지 않았습니다. 선생님께 알려 주세요.' };
@@ -32,6 +33,18 @@ function inCourse(course, student) {
 const isOpen = (lesson, student) => student.isMaster || (lesson.openTo || []).includes(normGC(student.class));
 const pickCourse = c => ({ id: c.id, name: c.name, i18n: c.i18n || {}, grade: c.grade, units: (c.units || []).map(u => ({ id: u.id, name: u.name, i18n: u.i18n || {} })) });
 const pickLesson = l => ({ id: l.id, no: l.no, unitId: l.unitId, name: l.name, i18n: l.i18n || {}, hasDoc: !!l.docId });
+
+// ── 수행평가 칸(PLATFORM-DESIGN §8.40): 블록 data.assess = { areaId, scoreId, due:{ 반: 'YYYY-MM-DDTHH:mm'(한국 시각) } } ──
+//   학생 work 에 submittedAt(마지막 낸 시각)·firstSubmittedAt·submitCount·late(마지막 낸 것이 마감 뒤) — 저장할 때도 지우지 않는다.
+const dueFor = (due, student) => { const d = due || {}; return d[normGC(student.class)] || (student.isMaster ? Object.values(d).find(Boolean) : '') || ''; };
+const dueMs = due => due ? Date.parse(`${due}:00+09:00`) : NaN;
+const isLate = (due, at) => Number.isFinite(dueMs(due)) && Date.parse(at) > dueMs(due);
+const SUB_KEYS = ['submittedAt', 'firstSubmittedAt', 'submitCount', 'late'];
+const keepSub = w => Object.fromEntries(SUB_KEYS.filter(k => w?.[k] !== undefined).map(k => [k, w[k]]));
+const submitted = (w, due, at) => ({ submittedAt: at, firstSubmittedAt: w?.firstSubmittedAt || at, submitCount: (Number(w?.submitCount) || 0) + 1, late: isLate(due, at) });
+// 학생에게 보낼 평가 상태: 마감, 낸 시각·횟수·늦음, 낸 뒤 고쳤는지
+const assessOut = (b, w, student) => ({ due: dueFor(b.data.assess.due, student), tool: b.data.tool, submittedAt: w?.submittedAt || '', submitCount: Number(w?.submitCount) || 0, late: !!w?.late,
+  changed: !!(w?.submittedAt && w.updatedAt && String(w.updatedAt) > String(w.submittedAt)) });
 
 // 단원 순서 → 단원 안 순서. 번호(no)는 '단원-차시'(예: 2-1, 닫힌 차시 포함)라 선생님 화면(ohweb/public/k/k.js orderLessons) 번호와 같다.
 function ordered(course, lessons) {
@@ -54,13 +67,21 @@ async function actionToday(db, student, studentId = '') {
   const works = studentId ? Object.fromEntries((await db.queryEq('work', { studentId })).map(w => [`${w.lessonId}_${w.blockId}`, w])) : {};
   const progress = l => Array.isArray(l.tools) && l.tools.length ? lessonState(l.tools.map(b => workState(works[`${l.id}_${b}`]))) : null;
   let current = null, currentAt = '';
-  const out = [];
+  const out = [], todo = [];
   for (const c of courses) {
     const lessons = ordered(c, await db.queryEq('course_lessons', { courseId: c.id })).filter(l => isOpen(l, student));
     for (const l of lessons) if (String(l.updatedAt || '') >= currentAt) { currentAt = String(l.updatedAt || ''); current = l.id; }
     out.push({ ...pickCourse(c), lessons: lessons.map(l => ({ ...pickLesson(l), progress: progress(l) })) });
+    // 해야 할 수행평가: 열린 차시의 수행평가 칸(course_lessons.assess — 편집기가 저장할 때 적음) 중 아직 안 낸 것
+    for (const l of lessons) for (const a of (Array.isArray(l.assess) ? l.assess : [])) {
+      const w = works[`${l.id}_${a.blockId}`];
+      if (w?.submittedAt || !isSafeId(a.blockId || '')) continue;
+      const due = dueFor(a.due, student);
+      todo.push({ lessonId: l.id, no: l.no, lessonName: l.name, i18n: l.i18n || {}, course: c.name, blockId: a.blockId, title: a.title || '', tool: a.tool, due, late: isLate(due, new Date().toISOString()) });
+    }
   }
-  return json({ courses: out, current });
+  todo.sort((a, b) => (a.due ? 0 : 1) - (b.due ? 0 : 1) || String(a.due).localeCompare(String(b.due)));
+  return json({ courses: out, current, todo });
 }
 
 const CLOSED = { error: '열 수 없는 차시입니다.', closed: true };
@@ -106,7 +127,7 @@ async function actionDoc(db, student, lessonId, studentId = '') {
   // 노션에서 옮기는 중인 차시(본문을 아직 안 가져옴): 노션 원본으로 이어 준다(PLATFORM-DESIGN §8.18)
   if (!d && lesson.notion?.slug) blocks.push({ id: 'nt-link', type: 'callout', data: { tone: 'tip', text: `<a href="https://note.kakainfo.com/${encodeURIComponent(lesson.notion.slug)}?notion">노션 수업 자료 열기 · Open the lesson page</a>` } });
   const keep = new Set(blocks.map(b => b.id));
-  const strip = x => { if (x?.data?.boards || x?.data?.labs) { const { boards, labs, ...rest } = x.data; return { ...x, data: rest }; } return x; };
+  const strip = x => { if (x?.data?.boards || x?.data?.labs || x?.data?.assess) { const { boards, labs, assess, ...rest } = x.data; return { ...x, data: rest }; } return x; };
   const tr = Object.fromEntries(Object.entries(d?.tr || {}).map(([lang, m]) => [lang, Object.fromEntries(Object.entries(m || {}).filter(([id]) => keep.has(id)).map(([id, x]) => [id, strip(x)]))]));
   // 확인 문제: 이 학생이 푼 결과(work/{학생_차시_블록}.answers)
   const quizBlocks = blocks.filter(b => b.type === 'tool' && b.data?.tool === 'quiz');
@@ -124,15 +145,23 @@ async function actionDoc(db, student, lessonId, studentId = '') {
     labs[b.id] = { group: true, no: pair.no || null, names: (pair.members || []).map(m => pair.memberNames?.[m] || '').filter(Boolean), step: Number(proj?.step) || 1, kind: asg?.kind || 'image' };
   }
   for (const b of tracked) progress[b.id] = workState(ws[`work/${studentId}_${lessonId}_${b.id}`]);
+  // 수행평가 칸 상태(학생 반 마감만), 글쓰기 칸에 쓴 글
+  const assess = {}, texts = {};
+  for (const b of tracked) {
+    const w = ws[`work/${studentId}_${lessonId}_${b.id}`];
+    if (b.data.assess && ASSESSABLE.includes(b.data.tool)) assess[b.id] = assessOut(b, w, student);
+    if (b.data.tool === 'write') texts[b.id] = { text: String(w?.text || ''), updatedAt: w?.updatedAt || '' };
+  }
   if (quizBlocks.length && studentId) {
     for (const b of quizBlocks) {
       const a = ws[`work/${studentId}_${lessonId}_${b.id}`]?.answers || {}, bt = Object.fromEntries(Object.entries(d.tr || {}).map(([l, m]) => [l, m?.[b.id]?.data]));
       quiz[b.id] = Object.fromEntries(Object.entries(a).map(([qid, x]) => [qid, { value: x.value, correct: !!x.correct, tries: x.tries || 1, ...(x.total ? { passed: x.passed || 0, cases: x.total } : {}), show: Object.fromEntries(['ko', 'zh', 'ru', 'en'].map(l => [l, quizShow(b, bt, l, qid)])) }]));
     }
   }
+  for (let i = 0; i < blocks.length; i++) if (blocks[i].data?.assess) blocks[i] = strip(blocks[i]);
   for (const b of quizBlocks) b.data = quizPublic(b.data);
   for (const m of Object.values(tr)) for (const b of quizBlocks) if (m[b.id]) m[b.id] = { ...m[b.id], data: quizPublic(m[b.id].data) };
-  return json({ course: pickCourse(course), lesson: pickLesson({ ...lesson, id: lessonId, no: me?.no }), doc: { blocks, tr }, quiz, progress, help, labs });
+  return json({ course: pickCourse(course), lesson: pickLesson({ ...lesson, id: lessonId, no: me?.no }), doc: { blocks, tr }, quiz, progress, help, labs, assess, texts });
 }
 
 // ── 학생 작업(파이썬) ──
@@ -144,7 +173,7 @@ async function openTool(db, student, lessonId, blockId, tool = 'python') {
   const o = await openLesson(db, student, lessonId);
   if (!o || !o.lesson.docId || !isSafeId(o.lesson.docId)) return null;
   const d = await db.get(`docs/${o.lesson.docId}`);
-  const block = (d?.blocks || []).find(b => b.id === blockId && b.type === 'tool' && b.data?.tool === tool);
+  const block = (d?.blocks || []).find(b => b.id === blockId && b.type === 'tool' && (Array.isArray(tool) ? tool.includes(b.data?.tool) : b.data?.tool === tool));
   if (!block) return null;
   const tr = Object.fromEntries(Object.entries(d.tr || {}).filter(([, m]) => m?.[blockId]).map(([l, m]) => [l, m[blockId].data]));
   return { ...o, block: { id: block.id, data: block.data, tr } };
@@ -175,7 +204,7 @@ async function actionWork(db, student, studentId, body) {
   const now = new Date().toISOString();
   const prev = await db.get(`work/${workId}`);
   await db.set(`work/${workId}`, { studentId, schoolName: student.schoolName || '', grade: normGC(student.grade), class: normGC(student.class),
-    number: Number(student.number) || 0, courseId: t.course.id, lessonId, blockId, tool: 'python', code, updatedAt: now,
+    number: Number(student.number) || 0, courseId: t.course.id, lessonId, blockId, tool: 'python', code, updatedAt: prev?.submittedAt && prev.code === code ? prev.updatedAt : now, ...keepSub(prev),
     createdAt: prev?.createdAt || now, saves: (Number(prev?.saves) || 0) + 1, runs: (Number(prev?.runs) || 0) + (reason === 'run' ? 1 : 0) });
   let history = prev ? await historyOf(db, workId) : [];
   const last = history[0];
@@ -256,6 +285,8 @@ async function actionScratch(db, student, studentId, body) {
   const hist = w ? await scratchHistory(db, workId) : [];
   const due = reason === 'save' || !hist.length || Date.now() - Date.parse(hist[0].at) >= SCRATCH_SNAP_MS;
   const { blocks, sprites } = info, bytes = text.length;
+  // 낸 뒤 그대로 다시 저장(나갈 때 등)하면 새로 만들지 않는다 — '고친 뒤 안 냄'이 잘못 뜨지 않게
+  if (w?.submittedAt && w.projectId && isSafeId(w.projectId) && (await db.get(`scratch_projects/${w.projectId}`))?.json === text) return json({ updatedAt: w.updatedAt, history: hist });
   const projectId = await db.add('scratch_projects', { json: text, assets: info.assets.join(','), bytes, blocks, sprites, workId, createdAt: at });
   let history = hist;
   if (due) {
@@ -266,13 +297,35 @@ async function actionScratch(db, student, studentId, body) {
   if (w?.projectId && !w.projectInHistory && w.projectId !== projectId) await db.del(`scratch_projects/${w.projectId}`).catch(e => console.error('scratch del:', e.message));
   await db.set(`work/${workId}`, { studentId, schoolName: student.schoolName || '', grade: normGC(student.grade), class: normGC(student.class),
     number: Number(student.number) || 0, courseId: t.course.id, lessonId, blockId, tool: 'scratch', projectId, projectInHistory: due,
-    bytes, blocks, sprites, updatedAt: at, createdAt: w?.createdAt || at, saves: (Number(w?.saves) || 0) + 1 });
+    bytes, blocks, sprites, updatedAt: at, createdAt: w?.createdAt || at, saves: (Number(w?.saves) || 0) + 1, ...keepSub(w) });
   return json({ updatedAt: at, history });
 }
 
 // ── 학생 작업(코랩): 학생이 자기 구글 계정에서 만든 노트북의 공유 링크를 제출한다 ──
 const COLAB_RE = /^https:\/\/(colab\.research\.google\.com\/drive\/[\w-]{10,}|drive\.google\.com\/file\/d\/[\w-]{10,})[^\s<>"']{0,300}$/;
-async function actionColab(db, student, studentId, body) {
+// 낸 링크가 정말 볼 수 있는 노트북인지: 로그인 없이 드라이브 보기 화면을 열어 본다(2026-11-30 사용자: 권한 안 연 링크는 제출 안 되게).
+//   찾을 수 없음 → 404 · 권한 없음 → 로그인 화면으로 넘김(401·403 포함) · 노트북 아님(.ipynb 아닌 파일 — 실제로 CSV 를 낸 학생이 있었음)
+//   구글이 답을 안 주면(시간 초과 등) 막지 않는다. 에뮬레이터 테스트는 DRIVE_VIEW_BASE 를 줄 때만 확인한다.
+const driveId = url => (url.match(/\/(?:drive|file\/d)\/([\w-]{10,})/) || [])[1] || '';
+async function checkColab(env, url) {
+  const base = env.DRIVE_VIEW_BASE || (env.FIRESTORE_EMULATOR_HOST ? '' : 'https://drive.google.com');
+  const id = driveId(url);
+  if (!base || !id) return { ok: true };
+  let res;
+  try { res = await fetch(`${base}/file/d/${id}/view`, { redirect: 'manual', signal: AbortSignal.timeout(6000), headers: { 'user-agent': 'Mozilla/5.0 kakainfo', 'accept-language': 'en' } }); }
+  catch { return { ok: true, unknown: true }; }
+  const loc = res.headers.get('location') || '';
+  if (res.status === 404) return { error: '링크의 파일을 찾을 수 없습니다. 링크를 다시 복사해 붙여 넣으세요.', notFound: true };
+  if (res.status === 401 || res.status === 403 || (res.status >= 300 && res.status < 400 && /accounts\.google\.com|ServiceLogin/.test(loc))) return { error: SHARE_MSG, noShare: true };
+  if (res.status !== 200) return { ok: true, unknown: true };
+  const html = (await res.text()).slice(0, 200000), title = (html.match(/<title>([^<]*)<\/title>/) || [])[1] || '';
+  if (/accounts\.google\.com\/(ServiceLogin|v3\/signin)/.test(html) && !/ - Google Drive$/.test(title.trim())) return { error: SHARE_MSG, noShare: true };
+  const name = title.replace(/\s*-\s*Google Drive\s*$/, '').trim();
+  if (name && /\.[a-z0-9]{1,5}$/i.test(name) && !/\.ipynb$/i.test(name)) return { error: `코랩 노트북(.ipynb)이 아닙니다 — 낸 파일: ${name}. 코랩에서 [공유]를 눌러 노트북 링크를 복사하세요.`, notNotebook: true, name };
+  return { ok: true, name };
+}
+const SHARE_MSG = '선생님이 열 수 없는 링크입니다. 코랩 [공유] → 일반 액세스를 "링크가 있는 모든 사용자"로 바꾼 뒤 링크를 다시 복사해 내세요.';
+async function actionColab(db, student, studentId, body, env = {}) {
   const { action, lessonId, blockId } = body;
   const t = await openTool(db, student, lessonId, blockId, 'colab');
   if (!t) return json(CLOSED);
@@ -285,10 +338,13 @@ async function actionColab(db, student, studentId, body) {
   }
   const url = String(body.url || '').trim();
   if (!COLAB_RE.test(url)) return json({ error: '코랩 노트북 공유 링크가 아닙니다.', badUrl: true }, 400);
+  const chk = await checkColab(env, url);
+  if (chk.error) return json({ ...chk, badUrl: true }, 400);
   const at = new Date().toISOString(), w = await db.get(`work/${workId}`);
   await db.add('work_history', { workId, studentId, lessonId, blockId, tool: 'colab', url, at, reason: 'submit' });
   await db.set(`work/${workId}`, { studentId, schoolName: student.schoolName || '', grade: normGC(student.grade), class: normGC(student.class),
-    number: Number(student.number) || 0, courseId: t.course.id, lessonId, blockId, tool: 'colab', url, updatedAt: at, createdAt: w?.createdAt || at, saves: (Number(w?.saves) || 0) + 1 });
+    number: Number(student.number) || 0, courseId: t.course.id, lessonId, blockId, tool: 'colab', url, ...(chk.name ? { name: chk.name } : {}), updatedAt: at, createdAt: w?.createdAt || at, saves: (Number(w?.saves) || 0) + 1,
+    ...(t.block.data.assess ? submitted(w, dueFor(t.block.data.assess.due, student), at) : keepSub(w)) });
   return json({ submittedAt: at, history: await hist() });
 }
 
@@ -347,8 +403,44 @@ async function actionAia(db, student, studentId, body) {
   await db.add('work_history', { workId, studentId, lessonId, blockId, tool: 'appinventor', file: id, name, bytes, stats, at, reason: 'submit' });
   await db.set(`work/${workId}`, { studentId, schoolName: student.schoolName || '', grade: normGC(student.grade), class: normGC(student.class),
     number: Number(student.number) || 0, courseId: t.course.id, lessonId, blockId, tool: 'appinventor', file: id, name, bytes, stats,
-    updatedAt: at, createdAt: w?.createdAt || at, saves: (Number(w?.saves) || 0) + 1 });
+    updatedAt: at, createdAt: w?.createdAt || at, saves: (Number(w?.saves) || 0) + 1, ...(t.block.data.assess ? submitted(w, dueFor(t.block.data.assess.due, student), at) : keepSub(w)) });
   return json({ submittedAt: at, history: await hist() });
+}
+
+// ── 글쓰기(보고서·소감): 차시 카드 안에서 바로 쓴다. work.text, 이력은 5분에 한 번(work_history.text) ──
+const MAX_TEXT = 30000, WRITE_SNAP_MS = 5 * 60 * 1000;
+async function actionWrite(db, student, studentId, body) {
+  const { lessonId, blockId } = body;
+  const t = await openTool(db, student, lessonId, blockId, 'write');
+  if (!t) return json(CLOSED);
+  const text = String(body.text ?? '');
+  if (text.length > MAX_TEXT) return json({ error: `글이 너무 깁니다(${MAX_TEXT}자까지).` }, 400);
+  const workId = `${studentId}_${lessonId}_${blockId}`, at = new Date().toISOString(), w = await db.get(`work/${workId}`);
+  if (w && w.text === text) return json({ updatedAt: w.updatedAt });
+  await db.set(`work/${workId}`, { studentId, schoolName: student.schoolName || '', grade: normGC(student.grade), class: normGC(student.class),
+    number: Number(student.number) || 0, courseId: t.course.id, lessonId, blockId, tool: 'write', text, chars: text.replace(/\s/g, '').length,
+    updatedAt: at, createdAt: w?.createdAt || at, saves: (Number(w?.saves) || 0) + 1, ...keepSub(w) });
+  const last = (await db.queryEq('work_history', { workId })).sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
+  if (text.trim() && (!last || Date.now() - Date.parse(last.at) >= WRITE_SNAP_MS)) await db.add('work_history', { workId, studentId, lessonId, blockId, tool: 'write', text, at, reason: 'auto' });
+  return json({ updatedAt: at });
+}
+
+// ── 수행평가 [제출](파이썬·스크래치·글쓰기): 지금 것을 저장 기록에 '제출'로 남기고 work 에 낸 시각·늦음. 다시 내면 다시 남긴다. ──
+async function actionSubmit(db, student, studentId, body) {
+  const { lessonId, blockId } = body;
+  const t = await openTool(db, student, lessonId, blockId, SUBMIT_BTN);
+  if (!t) return json(CLOSED);
+  if (!t.block.data.assess) return json({ error: '수행평가 칸이 아닙니다.' }, 400);
+  const tool = t.block.data.tool, workId = `${studentId}_${lessonId}_${blockId}`, w = await db.get(`work/${workId}`);
+  const empty = !w || (tool === 'python' ? !String(w.code || '').trim() : tool === 'write' ? !String(w.text || '').trim() : !w.projectId);
+  if (empty) return json({ error: '낼 것이 없습니다. 먼저 만들고 저장하세요.', empty: true }, 400);
+  const at = new Date().toISOString(), due = dueFor(t.block.data.assess.due, student);
+  const snap = tool === 'python' ? { code: w.code } : tool === 'write' ? { text: w.text } : { projectId: w.projectId, bytes: w.bytes || 0, blocks: w.blocks || 0, sprites: w.sprites || 0 };
+  await db.add('work_history', { workId, studentId, lessonId, blockId, tool, ...snap, at, reason: 'submit' });
+  // 제출본은 저장 기록에 남았으니 다음 자동 저장이 지우지 않게(스크래치)
+  const next = { ...w, ...(tool === 'scratch' ? { projectInHistory: true } : {}), ...submitted(w, due, at), updatedAt: at };
+  await db.set(`work/${workId}`, next);
+  return json({ assess: assessOut(t.block, next, student), state: workState(next) });
 }
 
 // ── 확인 문제(연습): 한 문제씩 [확인] → 맞았는지·정답·해설. 몇 번이든 다시. 결과는 work(tool:'quiz', answers{문제: 답·맞음·시도}) ──
@@ -412,7 +504,7 @@ async function handle(request, env) {
   try { body = await request.json(); } catch { return json({ error: 'invalid JSON body' }, 400); }
   const { action, idToken, studentDocId, lessonId } = body || {};
   if (!idToken || !isSafeId(studentDocId)) return json({ error: '요청 정보가 부족합니다.' }, 400);
-  if (!['today', 'doc', 'work-open', 'work-save', 'work-version', 'scratch-open', 'scratch-load', 'scratch-save', 'scratch-asset', 'colab-open', 'colab-submit', 'aia-open', 'aia-submit', 'aia-file', 'aicode-set', 'quiz-check', 'help'].includes(action)) return json({ error: '알 수 없는 요청입니다.' }, 400);
+  if (!['today', 'doc', 'work-open', 'work-save', 'work-version', 'scratch-open', 'scratch-load', 'scratch-save', 'scratch-asset', 'colab-open', 'colab-submit', 'aia-open', 'aia-submit', 'aia-file', 'aicode-set', 'quiz-check', 'help', 'write-save', 'submit'].includes(action)) return json({ error: '알 수 없는 요청입니다.' }, 400);
   try { await verifyStudent(idToken, studentDocId, env); } catch (e) { return json({ error: e.message, relogin: true }, 403); }
   try {
     const db = await openDb(env, 'lesson');
@@ -423,8 +515,10 @@ async function handle(request, env) {
     if (action === 'doc') return await actionDoc(db, student, lessonId, studentDocId);
     if (action.startsWith('scratch-')) return await actionScratch(db, student, studentDocId, body);
     if (action === 'help') return await actionHelp(db, student, studentDocId, body);
+    if (action === 'write-save') return await actionWrite(db, student, studentDocId, body);
+    if (action === 'submit') return await actionSubmit(db, student, studentDocId, body);
     if (action === 'quiz-check') return await actionQuiz(db, student, studentDocId, body, env);
-    if (action.startsWith('colab-')) return await actionColab(db, student, studentDocId, body);
+    if (action.startsWith('colab-')) return await actionColab(db, student, studentDocId, body, env);
     if (action.startsWith('aia-') || action === 'aicode-set') return await actionAia(db, student, studentDocId, body);
     return await actionWork(db, student, studentDocId, body);
   } catch (e) {

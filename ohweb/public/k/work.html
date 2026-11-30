@@ -20,6 +20,7 @@
   .who .meta { font-size: 13px; color: var(--ink-2); white-space: nowrap; }
   .who .none { color: var(--ink-3); }
   .who .fresh { color: var(--accent); }
+  .wtext { white-space: pre-wrap; word-break: break-word; font: 400 16px/27px var(--font-sans); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); max-height: 70vh; overflow: auto; }
   .sum { font: 400 14px/20px var(--font-sans); color: var(--ink-2); margin: 0 0 var(--space-3); }
   .view { position: sticky; top: 76px; display: grid; gap: var(--space-3); min-width: 0; }
   .view h2 { margin: 0; }
@@ -50,7 +51,7 @@
 <script type="module">
 import { $, esc, nv, header, toast, requireAdmin, loadLessons, orderLessons, courseLabel, classLabel, db, doc, getDoc, setDoc, getDocs, collection, query, where } from './k.js?v=1151';
 import { onSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { fsDecode } from 'https://kakainfo.com/kaka/render.js?v=1141';
+import { fsDecode } from 'https://kakainfo.com/kaka/render.js?v=1142';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1134';
 
 await requireAdmin();
@@ -63,8 +64,11 @@ const lesson = { id: lessonId, ...lSnap.data() };
 const course = { id: lesson.courseId, ...(await getDoc(doc(db, 'courses', lesson.courseId))).data() };
 const no = orderLessons(course, await loadLessons(course.id)).find(l => l.id === lessonId)?.no;
 const d = lesson.docId ? fsDecode((await getDoc(doc(db, 'docs', lesson.docId))).data() || {}) : {};
-const tools = (d.blocks || []).filter(b => b.type === 'tool' && ['python', 'scratch', 'colab', 'appinventor', 'quiz'].includes(b.data?.tool));
-const TOOL_KO = { python: '파이썬', scratch: '스크래치', colab: '코랩', appinventor: '앱 인벤터', quiz: '확인 문제' };
+const tools = (d.blocks || []).filter(b => b.type === 'tool' && ['python', 'scratch', 'colab', 'appinventor', 'quiz', 'write'].includes(b.data?.tool));
+const TOOL_KO = { python: '파이썬', scratch: '스크래치', colab: '코랩', appinventor: '앱 인벤터', quiz: '확인 문제', write: '글쓰기' };
+// 수행평가 칸(§8.40): 낸 시각·늦음·낸 뒤 고침
+const subLine = w => !w?.submittedAt ? '' : `냄 ${when(w.submittedAt)}${w.submitCount > 1 ? ` (${w.submitCount}번째)` : ''}${w.late ? ' · 늦음' : ''}${w.updatedAt > w.submittedAt ? ' · 낸 뒤 고침' : ''}`;
+const isAssess = () => !!tools.find(t => t.id === blockId)?.data.assess;
 const kind = () => tools.find(t => t.id === blockId)?.data.tool;
 
 // 듣는 반 학생(번호순)
@@ -118,13 +122,13 @@ const viewKey = () => `${blockId}|${sel}`;
 function row(id, no, name) {
   const w = works[id], fresh = w && Date.now() - Date.parse(w.updatedAt) < 5 * 60000;
   return `<li><button data-stu="${esc(id)}" aria-current="${sel === id}"><span class="no">${esc(no)}</span><span>${esc(name || '')}</span>
-    <span class="meta ${w ? (fresh ? 'fresh' : '') : 'none'}">${w ? `${w.tool === 'scratch' ? `블록 ${w.blocks || 0}개` : w.tool === 'quiz' ? `${w.right || 0}/${w.total || 0} 맞음` : w.tool === 'colab' ? '제출함' : w.tool === 'appinventor' ? `컴포넌트 ${w.stats?.components || 0} · 센서 ${w.stats?.sensors?.length || 0}` : `${lines(w.code)}줄`} · ${when(w.updatedAt)}` : '아직 없음'}</span></button></li>`;
+    <span class="meta ${w ? (fresh ? 'fresh' : '') : 'none'}">${w ? `${w.tool === 'scratch' ? `블록 ${w.blocks || 0}개` : w.tool === 'quiz' ? `${w.right || 0}/${w.total || 0} 맞음` : w.tool === 'colab' ? '제출함' : w.tool === 'appinventor' ? `컴포넌트 ${w.stats?.components || 0} · 센서 ${w.stats?.sensors?.length || 0}` : w.tool === 'write' ? `${w.chars || 0}자` : `${lines(w.code)}줄`} · ${isAssess() ? (w.submittedAt ? `냄${w.late ? ' 늦음' : ''}` : '안 냄') : when(w.updatedAt)}` : '아직 없음'}</span></button></li>`;
 }
 function viewHtml() {
   if (!sel) return `<p class="k-hint">왼쪽에서 학생을 고르면 코드가 보입니다. 학생이 저장하면 바로 바뀝니다.</p>`;
   const w = works[sel], s = stu.find(x => x.id === sel);
   const title = s ? `${stuNo(s)} ${s.name || ''}` : '확인용 계정';
-  if (!w) return `<h2 class="t-title">${esc(title)}</h2>${kind() === 'appinventor' ? aiCodeHtml() : ''}<p class="k-hint">아직 ${kind() === 'quiz' ? '푼 문제가' : kind() === 'colab' ? '제출한 노트북이' : kind() === 'appinventor' ? '제출한 앱이' : kind() === 'scratch' ? '저장한 작품이' : '저장한 코드가'} 없습니다.</p>`;
+  if (!w) return `<h2 class="t-title">${esc(title)}</h2>${kind() === 'appinventor' ? aiCodeHtml() : ''}<p class="k-hint">아직 ${kind() === 'quiz' ? '푼 문제가' : kind() === 'colab' ? '제출한 노트북이' : kind() === 'appinventor' ? '제출한 앱이' : kind() === 'scratch' ? '저장한 작품이' : kind() === 'write' ? '쓴 글이' : '저장한 코드가'} 없습니다.</p>`;
   if (w.tool === 'quiz') {
     const qs = tools.find(t => t.id === blockId)?.data.questions || [], a = w.answers || {};
     const txt = h => { const d = document.createElement('div'); d.innerHTML = h || ''; return d.textContent; };
@@ -142,17 +146,21 @@ function viewHtml() {
     <p class="k-hint" id="astate" style="margin:0">불러오는 중…</p>
     <div class="abox"><iframe id="aed" title="학생 앱 실행" src="https://kakainfo.com/kaka/aia/run.html?embed=1"></iframe></div>`;
   if (w.tool === 'colab') return `<h2 class="t-title">${esc(title)}</h2>
-    <p class="sum" style="margin:0">마지막 제출 ${esc(when(w.updatedAt))} · 제출 ${w.saves || 0}번</p>
+    <p class="sum" style="margin:0">마지막 제출 ${esc(when(w.updatedAt))} · 제출 ${w.saves || 0}번${w.late ? " · 늦음" : ""}</p>
     <p style="margin:0"><a class="k-btn k-btn--primary" href="${esc(safeUrl(w.url))}" target="_blank" rel="noopener">노트북 열기 ↗</a></p>
     <p class="k-hint" style="margin:0;word-break:break-all">${esc(w.url)}</p>
     <div><span class="k-label">제출 기록</span><div class="hist" id="hist"><span class="k-hint">불러오는 중…</span></div></div>`;
+  if (w.tool === 'write') return `<h2 class="t-title">${esc(title)}</h2>
+    <p class="sum" style="margin:0">${(selVer ? selVer.text : w.text || '').replace(/\s/g, '').length}자 · 마지막 저장 ${esc(when(w.updatedAt))}${subLine(w) ? ' · ' + esc(subLine(w)) : ''}</p>
+    <div class="wtext">${esc(selVer ? selVer.text || '' : w.text || '')}</div>
+    <div><span class="k-label">저장 기록</span><div class="hist" id="hist"><span class="k-hint">불러오는 중…</span></div></div>`;
   if (w.tool === 'scratch') return `<h2 class="t-title">${esc(title)}</h2><p class="sum" style="margin:0" id="vsum"></p>
     <div><span class="k-label">저장 기록</span><div class="hist" id="hist"><span class="k-hint">불러오는 중…</span></div></div>
     <p class="k-hint" id="sstate" style="margin:0">불러오는 중…</p>
     <div class="sbox"><iframe id="sed" title="학생 스크래치" src="https://kakainfo.com/scratch/editor.html?locale=ko"></iframe></div>`;
   const code = selVer ? selVer.code : w.code;
   return `<h2 class="t-title">${esc(title)}</h2>
-    <p class="sum" style="margin:0">마지막 저장 ${esc(when(w.updatedAt))} · 저장 ${w.saves || 0}번 · 실행 ${w.runs || 0}번</p>
+    <p class="sum" style="margin:0">마지막 저장 ${esc(when(w.updatedAt))} · 저장 ${w.saves || 0}번 · 실행 ${w.runs || 0}번${subLine(w) ? ' · ' + esc(subLine(w)) : ''}</p>
     <div class="k-code"><div class="k-code__bar"><span class="k-code__file">${selVer ? '저장 기록 ' + esc(when(selVer.at)) : 'main.py'}</span><button class="k-ibtn k-ibtn--primary k-ibtn--end" id="run" aria-label="실행" data-tip="실행">${icon('play')}</button></div>
       ${codeHtml(code)}<div class="k-code__out" id="out-wrap" hidden><pre class="out" id="out"></pre></div></div>
     <div><span class="k-label">저장 기록</span><div class="hist" id="hist"><span class="k-hint">불러오는 중…</span></div></div>`;
@@ -164,7 +172,7 @@ async function loadHist() {
   hist = snap.docs.map(x => ({ id: x.id, ...x.data() })).sort((a, b) => String(b.at).localeCompare(String(a.at)));
   paintHist();
 }
-const REASON = { auto: '자동', save: '저장', run: '실행', leave: '나갈 때' };
+const REASON = { auto: '자동', save: '저장', run: '실행', leave: '나갈 때', submit: '제출' };
 
 // 앱 인벤터 재방문 코드(ai2_codes/{학생 문서 ID}): 선생님이 보고 고친다. 학생도 aia 화면에서 등록.
 const aiCodes = {};
@@ -197,7 +205,7 @@ let aedDone = null;
 const aiaLine = s => s ? `컴포넌트 ${s.components || 0}개 · 센서 ${s.sensors?.length || 0}개${s.sensors?.length ? ` (${s.sensors.join(', ')})` : ''} · 블록 ${s.blocks || 0}개 · 화면 ${s.screens || 0}개` : '';
 function paintAiaSum() {
   const w = works[sel]; if (!w || !$('#vsum')) return;
-  $('#vsum').textContent = `마지막 제출 ${when(w.updatedAt)} · 제출 ${w.saves || 0}번 · ${aiaLine(w.stats)}`;
+  $('#vsum').textContent = `마지막 제출 ${when(w.updatedAt)} · 제출 ${w.saves || 0}번 · ${aiaLine(w.stats)}${w.late ? ' · 늦음' : ''}`;
 }
 function showAia() {
   paintAiaSum();
@@ -223,7 +231,7 @@ async function loadAia() {
 let sedReady = null;
 function paintScratchSum() {
   const w = works[sel]; if (!w || !$('#vsum')) return;
-  $('#vsum').textContent = `마지막 저장 ${when(w.updatedAt)} · 저장 ${w.saves || 0}번 · 블록 ${w.blocks || 0}개 · 스프라이트 ${w.sprites || 0}개`;
+  $("#vsum").textContent = `마지막 저장 ${when(w.updatedAt)} · 저장 ${w.saves || 0}번 · 블록 ${w.blocks || 0}개 · 스프라이트 ${w.sprites || 0}개${subLine(w) ? " · " + subLine(w) : ""}`;
 }
 async function showScratch() {
   paintScratchSum();
@@ -247,7 +255,7 @@ function paintHist() {
   if (!$('#hist')) return;
   if (kind() === 'appinventor') { $('#hist').innerHTML = `<button class="k-btn k-btn--sm" data-ver="" aria-pressed="${!selVer}">마지막 제출</button>` + hist.map(h => `<button class="k-btn k-btn--sm" data-ver="${h.id}" aria-pressed="${selVer?.id === h.id}">${esc(when(h.at))} · 컴포넌트 ${h.stats?.components || 0}</button>`).join(''); return; }
   if (kind() === 'colab') { $('#hist').innerHTML = hist.map(h => `<a class="k-btn k-btn--sm" href="${esc(safeUrl(h.url))}" target="_blank" rel="noopener">${esc(when(h.at))} ↗</a>`).join('') || '<span class="k-hint">기록 없음</span>'; return; }
-  $('#hist').innerHTML = `<button class="k-btn k-btn--sm" data-ver="" aria-pressed="${!selVer}">${kind() === 'scratch' ? '지금 작품' : '지금 코드'}</button>` + hist.map(h => `<button class="k-btn k-btn--sm" data-ver="${h.id}" aria-pressed="${selVer?.id === h.id}">${esc(when(h.at))} · ${REASON[h.reason] || ''}${kind() === 'scratch' ? ` · 블록 ${h.blocks || 0}` : ''}</button>`).join('');
+  $('#hist').innerHTML = `<button class="k-btn k-btn--sm" data-ver="" aria-pressed="${!selVer}">${kind() === 'scratch' ? '지금 작품' : kind() === 'write' ? '지금 글' : '지금 코드'}</button>` + hist.map(h => `<button class="k-btn k-btn--sm" data-ver="${h.id}" aria-pressed="${selVer?.id === h.id}">${esc(when(h.at))} · ${REASON[h.reason] || ''}${kind() === 'scratch' ? ` · 블록 ${h.blocks || 0}` : ''}</button>`).join('');
 }
 function subscribe() {
   unsub?.();

@@ -1,7 +1,8 @@
 // 차시 문서 편집기(Editor.js)에 얹는 우리 블록: 슬라이드 나눔, 안내 상자, 그림, 도구, 타이머, 발표자 메모.
 // 저장 형식은 Editor.js 블록 {id, type, data}. 그리는 쪽은 render.js.
-import { TOOLS, driveImg, embedHtml, blockHtml, CODE_LANGS, COLORS } from 'https://kakainfo.com/kaka/render.js?v=1141';
+import { TOOLS, driveImg, embedHtml, blockHtml, CODE_LANGS, COLORS } from 'https://kakainfo.com/kaka/render.js?v=1142';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1134';
+import { ASSESSABLE } from 'https://kakainfo.com/kaka/progress.js?v=1129';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 // 입력칸 값 변경은 DOM이 안 바뀌어 편집기가 모른다 → 직접 알려야 자동 저장된다.
@@ -316,7 +317,7 @@ export class Tool {
   static get toolbox() { return { title: '도구', icon: icon('tool') }; }
   static get isReadOnlySupported() { return true; }
   static get enableLineBreaks() { return true; }
-  constructor({ data, block, config }) { this.block = block; this.course = config?.course || null; this.data = { tool: data.tool || 'scratch', title: data.title || '', desc: data.desc || '', starter: data.starter || '', starterId: data.starterId || '', starterName: data.starterName || '', boards: data.boards || {}, labs: data.labs || {}, questions: (data.questions || []).map(q => ({ ...q, options: [...(q.options || [])] })) }; }
+  constructor({ data, block, config }) { this.block = block; this.course = config?.course || null; this.data = { tool: data.tool || 'scratch', title: data.title || '', desc: data.desc || '', starter: data.starter || '', starterId: data.starterId || '', starterName: data.starterName || '', boards: data.boards || {}, labs: data.labs || {}, assess: data.assess ? { areaId: data.assess.areaId || '', scoreId: data.assess.scoreId || '', due: { ...(data.assess.due || {}) } } : null, questions: (data.questions || []).map(q => ({ ...q, options: [...(q.options || [])] })) }; }
   render() {
     const w = el('div', 'kb-tool k-tool');
     const head = el('div', 'k-tool__head');
@@ -424,10 +425,45 @@ export class Tool {
       qz.append(small('+ 문제', () => qs.push({ id: newId(), type: 'mc', q: '', options: ['', '', '', ''], answer: 0, explain: '' })));
     };
     paintQz();
+    // 수행평가(PLATFORM-DESIGN §8.40): 이 칸을 평가 계획 영역에 잇고 반마다 마감을 둔다 → 학생 카드에 평가 띠·[제출], 첫 화면 '해야 할 수행평가', 채점 화면에 냄·늦음
+    const as = el('div', 'kb-assess'); as.style.cssText = 'display:grid;gap:6px;padding-top:var(--space-3);border-top:1px solid var(--line)';
+    let plan = null;
+    const paintAs = async () => {
+      const on = !!this.data.assess, A = this.data.assess, c = this.course, classes = (c?.classes || []).map(nv);
+      as.replaceChildren();
+      const top = el('label', 'row'); top.style.cssText = 'gap:6px;align-items:center;margin:0;font-weight:500';
+      const cb = el('input'); cb.type = 'checkbox'; cb.checked = on; cb.style.accentColor = 'var(--accent)';
+      cb.addEventListener('change', () => { this.data.assess = cb.checked ? { areaId: '', scoreId: '', due: {} } : null; paintAs(); this.block?.dispatchChange(); });
+      top.append(cb, el('span', '', '수행평가로 내게 하기'));
+      as.append(top);
+      if (!on) return;
+      if (!plan && c?.id) { try { const { db, doc, getDoc } = await import('./k.js?v=1151'); plan = (await getDoc(doc(db, 'assess_plans', c.id))).data() || { areas: [] }; } catch { plan = { areas: [] }; } }
+      const areas = plan?.areas || [];
+      const g = el('div'); g.style.cssText = 'display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;align-items:center';
+      const al = el('label', 'k-label', '평가 영역'); al.style.margin = '0';
+      const asel = el('select', 'k-input'); al.htmlFor = asel.id = `kb-area-${this.block?.id || ''}`;
+      asel.innerHTML = '<option value="">고르세요</option>' + areas.map(a => `<option value="${String(a.id).replace(/"/g, '')}" ${a.id === A.areaId ? 'selected' : ''}>${String(a.name || a.id).replace(/[<&]/g, '')}${a.max ? ` (${a.max}점)` : ''}${a.scoreId ? '' : ' · 채점 연결 없음'}</option>`).join('');
+      asel.addEventListener('change', () => { const a = areas.find(x => x.id === asel.value); A.areaId = a?.id || ''; A.scoreId = a?.scoreId || ''; paintAs(); this.block?.dispatchChange(); });
+      g.append(al, asel);
+      for (const cls of classes) {
+        const l = el('label', 'k-label', `${cls}반 마감`); l.style.margin = '0';
+        const d = el('input', 'k-input'); d.type = 'datetime-local'; d.value = A.due[cls] || ''; d.dataset.cls = cls; l.htmlFor = d.id = `kb-due-${this.block?.id || ''}-${cls}`;
+        d.addEventListener('change', () => { if (d.value) A.due[cls] = d.value; else delete A.due[cls]; this.block?.dispatchChange(); });
+        g.append(l, d);
+      }
+      as.append(g);
+      const a = areas.find(x => x.id === A.areaId);
+      const tip = el('p', 'k-hint'); tip.style.margin = '0';
+      tip.textContent = !areas.length ? '이 과목에 평가 계획이 없습니다. 과목 [평가] 탭에서 먼저 만드세요.'
+        : a && !a.scoreId ? '이 영역은 아직 채점과 이어지지 않았습니다. 과목 [평가] 탭에서 [채점 시작]을 누르면 학생 제출물이 채점 화면에 붙습니다.'
+        : '마감이 지나도 낼 수 있고 "늦음"으로 표시됩니다. 비운 반은 마감 없이 냅니다.';
+      as.append(tip);
+    };
     const hint = el('p', 'k-hint'); hint.style.margin = '0';
     const sync = () => {
       const py = sel.value === 'python', sc = sel.value === 'scratch', bo = sel.value === 'board', pk = !!PICK[sel.value];
       // .row·grid 의 display 가 hidden 속성을 이기므로 style 로 숨긴다
+      as.style.display = ASSESSABLE.includes(sel.value) ? 'grid' : 'none'; if (ASSESSABLE.includes(sel.value) && !as.childElementCount) paintAs();
       starter.hidden = !py; sb.style.display = sc ? '' : 'none'; bd.style.display = pk || sc ? 'grid' : 'none'; qz.style.display = sel.value === 'quiz' ? 'grid' : 'none';
       if (pk || sc) { const k = sc ? 'ailab' : sel.value; paintPick(k).catch(e => { bd.textContent = `${PICK[k].what} 목록을 불러오지 못했습니다: ${e.message}`; }); }
       hint.innerHTML = py ? '학생은 차시 화면에서 [열기] → 코드를 쓰고 실행합니다. 학생 계정에 자동 저장됩니다.'
@@ -437,11 +473,12 @@ export class Tool {
         : sel.value === 'quiz' ? '학생은 차시 화면에서 바로 풀고 [확인]하면 맞았는지·정답·해설이 나옵니다(연습, 다시 풀기 됨). 정답은 학생 화면에 미리 가지 않습니다. 코드 문제는 학생이 [실행]으로 돌려 보고, [확인]하면 서버가 테스트를 모두 돌려 몇 개 통과했는지 알려 줍니다. 결과는 학생 작업에서 봅니다.'
         : sel.value === 'appinventor' ? '학생은 [열기] → MIT 앱 인벤터에서 만든 앱을 .aia 로 내보내 올리면, 사이트 안 실행기에서 바로 실행해 보고 제출합니다. 핸드폰 테스트를 대신합니다.'
         : sel.value === 'exam' ? '학생은 [열기] → 시험 화면으로 갑니다. 시험·배정은 [도구] → 시험에서 만듭니다(반별로 켠 시험만 보임).'
+        : sel.value === 'write' ? '학생은 차시 화면 카드 안에서 바로 글을 씁니다(보고서·소감 등). 학생 계정에 자동 저장되고, 수행평가로 정하면 [제출]이 생깁니다.'
         : sel.value === 'colab' ? '학생은 [열기] → 새 노트북 열기로 자기 구글 계정에 노트북을 만들고, 공유 링크를 붙여 넣어 제출합니다. 선생님 노트북은 필요 없습니다.'
         : '이 도구 연결은 다음 단계에서 붙입니다.';
     };
     sel.addEventListener('change', sync); sync();
-    w.append(head, this.desc, starter, sb, file, bd, qz, hint);
+    w.append(head, this.desc, starter, sb, file, bd, qz, as, hint);
     Object.assign(this, { sel, title, starter });
     return watch(this, w);
   }
@@ -451,6 +488,7 @@ export class Tool {
       ...(PICK[this.sel.value] ? { [PICK[this.sel.value].field]: { ...(this.data[PICK[this.sel.value].field] || {}) } } : {}),
       ...(sc && this.data.starterId ? { starterId: this.data.starterId, starterName: this.data.starterName } : {}),
       ...(sc && Object.keys(this.data.labs || {}).length ? { labs: { ...this.data.labs } } : {}),
+      ...(ASSESSABLE.includes(this.sel.value) && this.data.assess ? { assess: { areaId: this.data.assess.areaId, scoreId: this.data.assess.scoreId, due: { ...this.data.assess.due } } } : {}),
       ...(this.sel.value === 'quiz' ? { questions: this.data.questions.filter(q => q.q.trim()).map(q => q.type === 'mc'
         ? { id: q.id, type: 'mc', q: q.q, options: q.options.map(o => o.trim()).filter(Boolean), answer: Number(q.answer) || 0, explain: q.explain || '' }
         : q.type === 'code' ? { id: q.id, type: 'code', q: q.q, starter: q.starter || '', cases: (q.cases || []).filter(c => c.input.trim() || c.expected.trim()).slice(0, 10).map(c => ({ input: c.input, expected: c.expected })), explain: q.explain || '' }

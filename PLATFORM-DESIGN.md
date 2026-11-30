@@ -739,3 +739,15 @@ setuk/{과목ID}_{학생ID}   (선생님만)
 - **채점 화면 오른쪽 칸(수행평가)**: 평가 과목의 감점 사유를 눌러 고르기(학생 점수 화면에 보임, 점수는 그대로), **메모(학생에게 보임)** 칸. 표 상태 칸에 '감점 A1 …'.
 - **옛 화면 정리**: 선생님 `score.html`은 넘기기만 한다 — `#a=평가&c=반` → `k/grade.html?a=…&c=…`, 그 밖엔 `k/grades.html`. `score-kaka.css` 지움. 옛 메뉴(admin.html·자리 배치·admin-nav)의 '시험 점수 확인'도 채점 목록으로. 학생 `ohinfo` 점수 화면(`k/score.html`)은 그대로.
 - 옛 화면 전용 e2e(`score.e2e.mjs`)는 지우고 `test:score`는 단위 테스트만(score-core·score-auto·setuk-core). 채점 흐름은 `test:kaka-grade`, 학생 점수·이의신청은 `test:kaka-move`.
+
+### 8.40 수행평가 칸 — 작품·보고서·시험을 한 모양으로 (2026-11-30)
+
+- 사용자: 스크래치 같은 파일 제출, ohexam 시험, 보고서 제출이 따로 놀아 통일감이 없다 → 결정 "1 가 / 2 가 / 3 나": [제출]은 수행평가 칸에만(낸 뒤 고치면 '다시 내기'), 마감 뒤에도 내지고 '늦음', 시험은 시험 메뉴·시험 칸 둘 다. 보고서·스크래치는 부정행위 잠금 없음(시험만 잠금).
+- **모양**: 모든 수행평가는 차시 안 도구 칸 하나. 편집기 도구 칸(파이썬·스크래치·글쓰기·코랩·앱 인벤터)에 "수행평가로 내게 하기" → 평가 계획 영역(`assess_plans` areas) + 반마다 마감(`datetime-local`, 한국 시각). 블록 `data.assess = {areaId, scoreId, due:{반:'YYYY-MM-DDTHH:mm'}}`.
+- **저장(편집기)**: `course_lessons.assess = [{blockId, title, tool, due, areaId, scoreId}]`(학생 첫 화면용), 영역이 채점(scoreId)과 이어져 있으면 `score_assessments.sources`에 `{type:'work', lessonId, blockId, label}`를 붙인다(빼는 건 채점 화면).
+- **새 도구 글쓰기(write)**: 차시 카드 안에서 바로 쓰는 칸(보고서·소감). `/api/lesson` `write-save` → `work.text`·`chars`, 저장 기록 5분에 한 번(`work_history.text`). doc 응답 `texts`.
+- **학생**: 카드 머리 아래 띠 "수행평가 · ○일 ○시까지 · 안 냄 / 냄 ○시 · 늦음 / 고친 뒤 안 냄" + [제출]·[다시 내기](파이썬·스크래치·글쓰기). 코랩·앱 인벤터는 원래 제출이 곧 냄. [제출]은 펼쳐 둔 도구 화면을 먼저 저장(`kStu.save`·`kPy.save`). 첫 화면·내 과목 위에 "해야 할 수행평가"(안 낸 것, 마감 순, `today.todo`). 네 언어.
+- **서버**: `submit` {lessonId, blockId} → 지금 것을 `work_history`(reason 'submit', 코드·글·스크래치 projectId — `projectInHistory`로 안 지움)에 남기고 `work`에 `submittedAt·firstSubmittedAt·submitCount·late`. 다른 저장도 이 넷을 지우지 않는다(`keepSub`). 같은 내용 다시 저장(파이썬 실행·스크래치 나갈 때)은 '고침'으로 안 친다. doc 응답 `assess`(이 학생 반 마감·낸 상태·changed), 블록·번역의 `data.assess`는 안 보냄.
+- **코랩 제출 확인**(사용자: 권한 안 연 링크는 못 내게): 로그인 없이 `drive.google.com/file/d/{id}/view`를 열어 404 → 없음, 로그인으로 넘김·401·403 → "링크가 있는 모든 사용자"로 바꾸라는 안내, 제목이 .ipynb 아닌 파일 → 노트북 아님(2026-11 실제로 CSV 링크 3건 제출). 구글이 답을 안 주면 막지 않음. 테스트는 `DRIVE_VIEW_BASE`(가짜 드라이브).
+- **선생님**: 학생 작업(`k/work.html`) 목록에 냄/안 냄·늦음, 글쓰기 글·저장 기록(제출). 채점 화면(`k/grade.html`) 학생 줄에 작업 출처별 냄/늦게 냄/안 냄(누가 하나라도 냈을 때).
+- 테스트: `test:kaka-assessblock`.
