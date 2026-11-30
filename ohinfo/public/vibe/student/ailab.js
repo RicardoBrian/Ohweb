@@ -16,7 +16,7 @@ import {
 import { loadSession, verifyStudentAuth, authReady, clearSession } from './session.js';
 import { escHtml } from './escape.js';
 import * as C from './ai-core.js?v=202611290001';
-import { makeT, getLang, setLang } from './ai-i18n.js?v=202611290001';
+import { makeT, getLang, setLang } from './ai-i18n.js?v=202611300001';
 import { prepareImage, prepareCover, bindDropZone, clearZones, fetchFirstImage, onStrayDrop } from './ai-image.js?v=202611290001';
 import { Uploader, driveConfigured, trashFile, fetchTrainPhotos, refetchTrainPhoto, saveModelToDrive, deviceId, devPhotoPut, devPhotoGet, devPhotoDel } from './ai-drive.js?v=202611290001';
 import { loadModel, predict, imageFromSrc, imageFromBlob, trainModel, loadDriveModel, rememberModel, TRAIN_PARAMS } from './ai-model.js?v=202611290001';
@@ -152,6 +152,7 @@ function render() {
   S.renderPending = false;
   applyStaticText();
   if (!S.asg) return;
+  if (S.asg.notOpen) { screen(t('notOpenYet'), t('notOpenYetSub'), `<div class="choose"><button class="btn" id="recheck">${E(t('recheck'))}</button></div>`); $('recheck').addEventListener('click', () => location.reload()); return; }
   if (S.asg.status !== 'ON') return screen(t('noAssignment'), t('noAssignmentSub'));
   if (!S.pair) {
     screen(t('noPair'), t('noPairSub'), S.asgs.length > 1 ? `<div class="choose"><button class="btn" id="reChoose">${E(t('otherClass'))}</button></div>` : '');
@@ -1606,17 +1607,22 @@ async function start() {
     ps.docs.forEach(d => inPair.add(d.data().asId));
   } catch (e) { console.warn('pairs', e.code); }
   const all = session.isMaster ? list : mine;
-  const withPair = all.filter(a => inPair.has(a.id));
-  S.asgs = [...withPair, ...all.filter(a => !inPair.has(a.id))];
+  // 새로 연 수업부터(옛 수업이 켜져 있어도 이번 수업이 먼저 보이게 — 2026-11-16 1-1 수행평가 때 옛 수업으로 들어감)
+  const newest = (a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+  const withPair = all.filter(a => inPair.has(a.id)).sort(newest);
+  S.asgs = [...withPair, ...all.filter(a => !inPair.has(a.id)).sort(newest)];
   S.inPair = inPair;
   if (!S.asgs.length) { S.asg = { status: 'OFF' }; return render(); }
   // kaká 차시의 AI 실험실 블록 [열기] → ailab.html?as=수업ID 로 그 수업을 바로 연다(들어갈 수 있는 수업일 때만)
   const want = new URLSearchParams(location.search).get('as');
   const asked = want && S.asgs.find(a => a.id === want);
   if (asked) return chooseAsg(asked);
+  // 차시에서 고른 수업이 아직 꺼져 있으면 다른 수업으로 몰래 넘기지 않는다(넘기면 그 수업에 작업이 쌓이고, 기억해서 다음에도 그리로 감)
+  if (want && !session.isMaster) { S.asg = { status: 'OFF', notOpen: true }; return render(); }
   const pool = withPair.length ? withPair : S.asgs;
   const saved = pool.find(a => a.id === sessionStorage.getItem('ailab_as'));
-  if (pool.length === 1 || saved) return chooseAsg(saved || pool[0]);
+  // 지난번에 고른 수업(이 탭)은 그것이 가장 새 수업일 때만 바로 연다 — 옛 수업을 기억해 이번 수업을 놓치지 않게
+  if (pool.length === 1 || saved === pool[0]) return chooseAsg(pool[0]);
   showChooser();
 }
 
