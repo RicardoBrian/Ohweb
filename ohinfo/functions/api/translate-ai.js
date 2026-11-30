@@ -9,6 +9,8 @@
  *   (돈이 드는 API라 학생·외부가 못 부르게 막는다.)
  * - 요청: { idToken, text, sourceLang, targets:['en','zh','ru'], context:['앞 문장', ...], glossary:'코랩=Colab\n...' }
  * - 응답: { translations: { en:'...', zh:'...' }, ms, usage } 또는 { error }
+ * - stream:true 면 text/plain 으로 JSON 글자를 오는 대로 흘려보낸다(화면이 조각 JSON 을 읽어 언어별로 바로 띄움).
+ *   로그인·입력 오류는 스트림 전에 위와 같은 JSON 으로 돌려준다 — 화면은 Content-Type 으로 구분한다.
  */
 
 const WEB_API_KEY = 'AIzaSyB1SuaWwJgUY6SrCnmN8dmhG2cnVnGcl2s'; // 번들에 이미 공개된 값. idToken 검증에만 쓴다.
@@ -97,7 +99,7 @@ async function handle(request, env) {
 
   let body;
   try { body = await request.json(); } catch { return json(request, { error: 'invalid JSON body' }, 400); }
-  const { idToken, text, sourceLang = 'ko', context = [], glossary = '' } = body || {};
+  const { idToken, text, sourceLang = 'ko', context = [], glossary = '', stream = false } = body || {};
   const targets = (Array.isArray(body?.targets) ? body.targets : []).filter(t => LANG_NAMES[t] && t !== sourceLang);
   if (!idToken) return json(request, { error: '로그인이 필요해요.', relogin: true }, 401);
   if (!text || !String(text).trim() || !targets.length) return json(request, { error: 'missing params' }, 400);
@@ -122,12 +124,16 @@ async function handle(request, env) {
     body: JSON.stringify({
       model: MODEL,
       max_tokens: 1024,
+      stream: !!stream,
       // 한 문장 번역이라 생각할 필요가 없다 — 끄면 첫 글자가 훨씬 빨리 온다(Haiku 5.5 는 effort high 이하에서 끌 수 있음).
       thinking: { type: 'disabled' },
       output_config: { effort: 'low', format: { type: 'json_schema', schema } },
       system,
       messages: [{ role: 'user', content: user }],
     }),
+  });
+  if (stream && r.ok && r.body) return new Response(textDeltas(r.body), {
+    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...cors(request) },
   });
   const raw = await r.text();
   let d;
@@ -138,6 +144,27 @@ async function handle(request, env) {
   let translations;
   try { translations = JSON.parse(out); } catch { return json(request, { error: 'Claude: 번역 결과를 읽지 못했어요.' }); }
   return json(request, { translations, ms: Date.now() - t0, usage: { in: d.usage?.input_tokens, out: d.usage?.output_tokens } });
+}
+
+// Anthropic 의 SSE(event/data 줄)에서 text_delta 글자만 뽑아 그대로 흘려보낸다.
+// 거절·오류는 글자 대신 맨 끝에 \u0000 + 이유를 붙여 알린다(번역문에는 나올 수 없는 글자).
+function textDeltas(body) {
+  const dec = new TextDecoder(), enc = new TextEncoder();
+  let buf = '';
+  return body.pipeThrough(new TransformStream({
+    transform(chunk, ctl) {
+      buf += dec.decode(chunk, { stream: true });
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+        if (!line.startsWith('data:')) continue;
+        let ev; try { ev = JSON.parse(line.slice(5)); } catch { continue; }
+        if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta') ctl.enqueue(enc.encode(ev.delta.text));
+        else if (ev.type === 'message_delta' && ev.delta?.stop_reason === 'refusal') ctl.enqueue(enc.encode('\u0000이 문장은 AI가 번역하지 않았어요.'));
+        else if (ev.type === 'error') ctl.enqueue(enc.encode('\u0000Claude 오류: ' + (ev.error?.message || '')));
+      }
+    },
+  }));
 }
 
 export async function onRequest({ request, env }) {
