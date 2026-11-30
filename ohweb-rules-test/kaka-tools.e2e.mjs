@@ -56,7 +56,12 @@ await env.withSecurityRulesDisabled(async c => {
   await setDoc(doc(db, 'ai_assignments/AX'), A('남의 학교', '2', { schoolName: 'T중' }));
   await setDoc(doc(db, 'ai_assignments/AO'), A('끝난 수업', '2', { status: 'OFF' }));
   await setDoc(doc(db, 'course_lessons/L3'), { courseId: 'C1', unitId: 'u1', order: 3, name: '코랩 써 보기', docId: 'D3', openTo: ['2', '3'], updatedAt: '2027-03-01' });
-  await setDoc(doc(db, 'docs/D3'), { kind: 'lesson', blocks: [{ id: 'cb1', type: 'tool', data: { tool: 'colab', title: '첫 노트북', desc: 'print 로 이름을 출력하세요.' } }], tr: {} });
+  await setDoc(doc(db, 'docs/D3'), { kind: 'lesson', blocks: [{ id: 'cb1', type: 'tool', data: { tool: 'colab', title: '첫 노트북', desc: 'print 로 이름을 출력하세요.' } },
+    { id: 'rp3', type: 'tool', data: { tool: 'report', title: '보고서', desc: '', form: { id: 'RF3', title: '노트북 보고서' } } }], tr: {} });
+  // 보고서 칸(설문 양식) — 학생 작업에서 응답을 본다. 익명 응답은 안 보인다
+  await setDoc(doc(db, 'student_forms/RF3'), { title: '노트북 보고서', ownerId: 'T', status: 'open', questions: [{ id: 'q1', type: 'text', text: '데이터 링크' }, { id: 'q2', type: 'paragraph', text: '결과 해석' }] });
+  await setDoc(doc(db, 'student_form_responses/RR1'), { formId: 'RF3', respondentId: 'StuA', respondentName: '김학생', answers: [{ question: '데이터 링크', answer: 'https://drive.google.com/file/d/CSV0000000000/view' }, { question: '결과 해석', answer: '정확도 0.89라서 잘 맞힌다' }], submittedAt: new Date('2027-03-02T10:00:00Z') });
+  await setDoc(doc(db, 'student_form_responses/RR2'), { formId: 'RF3', respondentId: 'anonymous', answers: [{ answer: 'x' }, { answer: '익명 답' }], submittedAt: new Date('2027-03-02T11:00:00Z') });
   await setDoc(doc(db, 'course_lessons/L4'), { courseId: 'C1', unitId: 'u1', order: 4, name: '앱 만들기', docId: 'D4', openTo: ['2', '3'], updatedAt: '2027-03-01' });
   await setDoc(doc(db, 'docs/D4'), { kind: 'lesson', blocks: [{ id: 'ai1', type: 'tool', data: { tool: 'appinventor', title: '가위바위보 앱', desc: '버튼 세 개로 만드세요.' } }], tr: {} });
   await setDoc(doc(db, 'course_lessons/L5'), { courseId: 'C1', unitId: 'u1', order: 5, name: '복습', docId: 'D5', openTo: ['2', '3'], updatedAt: '2027-03-01' });
@@ -294,6 +299,15 @@ try {
   await until(async () => (await tp.$$('#hist a')).length === 2, 10000);
   ok('선생님 학생 작업: 노트북 열기 링크 + 제출 기록 2개', (await tp.getAttribute('#view a.k-btn--primary', 'href')) === U2 && (await tp.$$('#hist a')).length === 2);
   if (SHOT) await tp.locator('#view').screenshot({ path: SHOT + '/colab-teacher.png' });
+  await tp.click('.k-tab[data-tool="rp3"]');
+  await tp.waitForFunction(() => /냄/.test(document.querySelector('[data-stu="StuA"] .meta')?.textContent || ''), null, { timeout: 15000 }).catch(() => {});
+  ok('선생님 학생 작업: [보고서] 탭 — 낸 학생 "냄", 안 낸 학생 "아직 없음", 익명 응답 줄 없음', /냄/.test(await tp.textContent('[data-stu="StuA"]')) && /아직 없음/.test(await tp.textContent('[data-stu="StuB"]'))
+    && (await tp.$$('.who li')).length === 2, await tp.textContent('.who'));
+  await tp.click('[data-stu="StuA"]');
+  await tp.waitForSelector('#view .fc-ans', { timeout: 10000 });
+  ok('선생님 학생 작업: 보고서 답이 문항별로 보임', await tp.evaluate(() => { const t = document.getElementById('view').textContent;
+    return document.querySelectorAll('#view .fc-ans').length === 2 && t.includes('결과 해석') && t.includes('정확도 0.89라서 잘 맞힌다') && !!document.querySelector('#view .fc-ans a[href^="https://drive.google.com/"]'); }));
+  if (SHOT) await tp.locator('#view').screenshot({ path: SHOT + '/report-teacher.png' });
 
   // ── 앱 인벤터 ──
   const AIA = new URL('../ohinfo/public/vibe/aia/samples/rock-paper-scissors.aia', import.meta.url).pathname;
