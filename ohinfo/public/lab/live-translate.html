@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>실시간 번역 실험</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="/kaka/kaka.css">
+<style>
+  /* 실시간 번역 실험(kaká와 따로) — 말 → 글(크롬 음성 인식) → 번역(/api/translate) → 화면. 단계별 걸린 시간을 같이 보여 준다. */
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-sans); }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 20px 16px 120px; box-sizing: border-box; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--ink-2); font-size: 14px; margin: 0 0 16px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
+  .bar label { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; }
+  .bar select { font: inherit; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line-strong); background: var(--bg); color: var(--ink); }
+  .mic { min-width: 128px; }
+  .mic.on { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .live { margin: 16px 0; padding: 16px; border-radius: var(--radius-md); background: var(--surface-2); min-height: 72px; }
+  .live__ko { font-size: 26px; line-height: 1.45; font-weight: 600; }
+  .live__ko .interim { color: var(--ink-2); }
+  .live__tr { display: grid; gap: 4px; margin-top: 8px; font-size: 18px; color: var(--ink-2); }
+  .state { font-size: 13px; color: var(--ink-2); }
+  .state.on::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); margin-right: 6px; animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: .2; } }
+  .lines { display: grid; gap: 10px; }
+  .line { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
+  .line__src { font-size: 19px; font-weight: 600; }
+  .line__tr { display: grid; grid-template-columns: 34px 1fr; gap: 2px 8px; margin-top: 6px; font-size: 17px; }
+  .line__tr b { color: var(--ink-2); font-size: 13px; font-weight: 600; padding-top: 3px; }
+  .line__t { margin-top: 6px; font-size: 12px; color: var(--ink-2); }
+  .err { color: var(--danger); }
+  .type { display: flex; gap: 8px; margin-top: 10px; }
+  .type input { flex: 1; font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--bg); color: var(--ink); min-width: 0; }
+  .avg { font-size: 13px; color: var(--ink-2); margin: 0 0 10px; }
+  @media (max-width: 600px) { .live__ko { font-size: 21px; } .line__src { font-size: 17px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>실시간 번역 실험</h1>
+  <p class="sub">말하면 원문 자막이 바로 뜨고, 문장이 끝나면 번역이 붙습니다. 크롬(PC·안드로이드)에서만 음성 인식이 됩니다. 아래 시간은 <b>문장 확정</b>(말 시작 → 인식 확정)과 <b>번역</b>(확정 → 번역 도착)입니다.</p>
+
+  <div class="bar">
+    <button class="k-btn k-btn--primary mic" id="mic">말하기 시작</button>
+    <label>말하는 언어 <select id="src">
+      <option value="ko">한국어</option><option value="en">English</option><option value="zh">中文</option><option value="ru">Русский</option>
+    </select></label>
+    <span id="tgts"></span>
+    <label title="문장이 끝나기 전에도 1초마다 번역해 봅니다(빠르지만 중간 번역은 틀릴 수 있음)"><input type="checkbox" id="partial"> 말하는 중에도 번역</label>
+    <span class="state" id="state">꺼짐</span>
+  </div>
+  <div class="type"><input id="typed" placeholder="마이크 없이 시험: 문장을 쓰고 Enter"><button class="k-btn" id="send">번역</button></div>
+
+  <div class="live" id="live"><div class="live__ko" id="liveKo"><span class="interim">[말하기 시작]을 누르고 말해 보세요.</span></div><div class="live__tr" id="liveTr"></div></div>
+  <p class="avg" id="avg"></p>
+  <div class="lines" id="lines"></div>
+</div>
+<script type="module">
+const LANGS = { ko: { name: '한국어', short: 'KO', rec: 'ko-KR' }, en: { name: 'English', short: 'EN', rec: 'en-US' }, zh: { name: '中文', short: 'ZH', rec: 'zh-CN' }, ru: { name: 'Русский', short: 'RU', rec: 'ru-RU' } };
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const sec = ms => (ms / 1000).toFixed(1) + '초';
+let src = 'ko', on = false, rec = null, uttStart = 0, lastPartial = 0, partialBusy = false;
+const stats = [];
+
+// 번역할 언어(원문 언어 빼고)
+function paintTargets() {
+  $('tgts').innerHTML = Object.entries(LANGS).filter(([k]) => k !== src)
+    .map(([k, v]) => `<label><input type="checkbox" data-tgt="${k}" checked> ${v.name}</label>`).join('');
+}
+const targets = () => [...document.querySelectorAll('[data-tgt]:checked')].map(x => x.dataset.tgt);
+async function translate(text, to) {
+  const r = await fetch('/api/translate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ texts: [text], targetLang: to, sourceLang: src }) });
+  const d = await r.json().catch(() => ({}));
+  if (d.error) throw new Error(d.error);
+  return d.translations?.[0]?.text || '';
+}
+
+// 확정된 문장 한 줄: 원문 → 언어마다 번역(동시에), 걸린 시간 기록
+async function addLine(text, sttMs) {
+  const el = document.createElement('div'); el.className = 'line';
+  const tg = targets(), t0 = performance.now();
+  el.innerHTML = `<div class="line__src">${esc(text)}</div><div class="line__tr">${tg.map(l => `<b>${LANGS[l].short}</b><span data-l="${l}" class="state">…</span>`).join('')}</div><div class="line__t">${sttMs == null ? '' : '문장 확정 ' + sec(sttMs)}</div>`;
+  $('lines').prepend(el);
+  let slow = 0;
+  await Promise.all(tg.map(async l => {
+    const span = el.querySelector(`[data-l="${l}"]`);
+    try { span.textContent = await translate(text, l); span.className = ''; }
+    catch (e) { span.textContent = '번역 실패: ' + e.message; span.className = 'err'; }
+    slow = Math.max(slow, performance.now() - t0);
+  }));
+  el.querySelector('.line__t').textContent = sttMs == null ? `번역 ${sec(slow)} (글로 넣음)` : `문장 확정 ${sec(sttMs)} · 번역 ${sec(slow)} · 합계 ${sec(sttMs + slow)}`;
+  if (sttMs != null) { stats.push({ stt: sttMs, tr: slow }); const n = stats.length, a = k => stats.reduce((s, x) => s + x[k], 0) / n; $('avg').textContent = `평균(${n}문장): 문장 확정 ${sec(a('stt'))} · 번역 ${sec(a('tr'))}`; }
+}
+
+// 말하는 중 미리 번역(1초에 한 번, 앞 요청이 끝나야 다음)
+async function partialTranslate(text) {
+  if (!$('partial').checked || partialBusy || performance.now() - lastPartial < 1000 || text.trim().length < 4) return;
+  partialBusy = true; lastPartial = performance.now();
+  try {
+    const out = await Promise.all(targets().map(async l => `<div><b>${LANGS[l].short}</b> ${esc(await translate(text, l))}</div>`));
+    if (on) $('liveTr').innerHTML = out.join('');
+  } catch {} finally { partialBusy = false; }
+}
+
+function start() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { $('state').textContent = '이 브라우저는 음성 인식이 안 됩니다(크롬에서 여세요).'; $('state').className = 'state err'; return; }
+  rec = new SR(); rec.lang = LANGS[src].rec; rec.continuous = true; rec.interimResults = true;
+  rec.onresult = e => {
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i], text = r[0].transcript.trim();
+      if (!uttStart) uttStart = performance.now();
+      if (r.isFinal) { if (text) addLine(text, performance.now() - uttStart); uttStart = 0; $('liveTr').innerHTML = ''; }
+      else interim += r[0].transcript;
+    }
+    $('liveKo').innerHTML = interim ? `<span class="interim">${esc(interim)}</span>` : '<span class="interim">…</span>';
+    if (interim) partialTranslate(interim);
+  };
+  rec.onerror = e => { if (e.error === 'not-allowed') { stop(); $('state').textContent = '마이크 권한이 막혀 있습니다(주소창 왼쪽에서 허용).'; $('state').className = 'state err'; } };
+  rec.onend = () => { if (on) try { rec.start(); } catch {} }; // 크롬은 조용하면 저절로 멈춘다 → 켜져 있는 동안 다시 시작
+  rec.start(); on = true;
+  $('mic').textContent = '멈추기'; $('mic').classList.add('on'); $('state').textContent = '듣는 중'; $('state').className = 'state on';
+  $('src').disabled = true;
+}
+function stop() {
+  on = false; try { rec?.stop(); } catch {} rec = null; uttStart = 0;
+  $('mic').textContent = '말하기 시작'; $('mic').classList.remove('on'); $('state').textContent = '꺼짐'; $('state').className = 'state'; $('src').disabled = false;
+}
+$('mic').onclick = () => on ? stop() : start();
+$('src').onchange = () => { src = $('src').value; paintTargets(); };
+const sendTyped = () => { const v = $('typed').value.trim(); if (v) { addLine(v, null); $('typed').value = ''; } };
+$('send').onclick = sendTyped;
+$('typed').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) sendTyped(); };
+paintTargets();
+</script>
+</body>
+</html>
