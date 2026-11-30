@@ -770,4 +770,5 @@ setuk/{과목ID}_{학생ID}   (선생님만)
 
 ### 8.44 실시간 번역 실험(kaká와 따로) (2026-11-30)
 - 사용자: 실시간 AI 번역기 — 적용은 나중, 기능만 먼저. `ohinfo/public/lab/live-translate.html`(메뉴에 안 이음, noindex). 크롬 음성 인식(Web Speech, 말하는 중 글자·문장 확정) → `/api/translate`(구글 번역, 언어마다 동시에) → 화면. 줄마다 문장 확정·번역 걸린 시간, 평균. "말하는 중에도 번역"(1초마다)·말하는 언어(ko·en·zh·ru)·글로 넣어 시험.
+- AI 번역 붙임: `/api/translate-ai`(Claude Haiku 5.5, Pages Secret `ANTHROPIC_API_KEY`, 관리자 idToken 확인). 앞 문장 2개 + 용어집(기본 + 화면에서 더함, localStorage)을 같이 읽고 3개 언어를 한 번에(JSON 형식 고정, thinking 끔·effort low). 화면은 구글·AI 나란히, 각각 걸린 시간·평균. 시험해 본 속도 약 1.5초(3개 언어), 1회 수업 어림 30원.
 - 다음(적용할 때): 학생 화면으로 보내기(반마다 자막 채널), 교실 소음 정확도, 비용.
