@@ -33,14 +33,23 @@ const json = (request, body, status = 200) =>
 const LANG_NAMES = { ko: 'Korean', en: 'English', zh: 'Simplified Chinese', ru: 'Russian' };
 
 // 기본 용어집 — 수업에서 늘 같은 말로 옮겨야 하는 것. 화면에서 더 붙일 수 있다.
+// AI 실험실 단계 이름은 학생 화면(ai-i18n.js 의 s1~s5)과 똑같이 맞춘다 — 자막과 화면 글자가 같아야 찾는다.
 const BASE_GLOSSARY = [
-  '코랩 = Colab (Google Colab)',
-  '티처블머신 = Teachable Machine',
-  '앱 인벤터 = App Inventor',
-  '카카 / kaká = kaká (번역하지 않음)',
+  '코랩 = en: Colab / zh: Colab / ru: Colab',
+  '티처블머신 = Teachable Machine (모든 언어 그대로)',
+  '앱 인벤터 = App Inventor (모든 언어 그대로)',
+  '카카, kaká = kaká (번역하지 않음)',
   '깍두기 = 번역하지 않고 그대로 둔다(테스트용 학생을 가리키는 말)',
-  '수행평가 = performance assessment',
-  '에포크 = epoch',
+  '수행평가 = en: performance assessment / zh: 表现性评价 / ru: практическая работа',
+  '에포크 = en: epoch / zh: epoch / ru: эпоха',
+  'AI 실험실(AI 수업) 다섯 단계 — 학생 화면에 이 이름으로 나온다. "문제 정의부터"는 "1단계 문제 정의부터"라는 뜻이다:',
+  '  문제 정의 (1단계) = en: Define / zh: 定义问题 / ru: Задача',
+  '  데이터 수집 (2단계) = en: Collect / zh: 收集数据 / ru: Сбор данных',
+  '  학습 (3단계) = en: Train / zh: 训练 / ru: Обучение',
+  '  평가 (4단계) = en: Evaluate / zh: 评估 / ru: Оценка',
+  '  배포 (5단계) = en: Deploy / zh: 发布 / ru: Публикация',
+  '  다섯 과정, 다섯 단계 = en: the five steps / zh: 五个步骤 / ru: пять шагов (process 나 进程 으로 옮기지 않는다)',
+  '단계 이름을 쓸 때는 따옴표 없이 위 이름 그대로 쓰고, 필요하면 "step 1" 처럼 번호를 붙인다.',
 ].join('\n');
 
 // 같은 토큰을 문장마다 다시 확인하지 않도록 잠깐 기억한다(이 작업자 메모리에만, 최대 50분).
@@ -67,7 +76,7 @@ function buildPrompt({ text, sourceLang, targets, context, glossary }) {
     'Keep it natural, short and spoken, the way a classroom interpreter would say it. Do not add explanations.',
     'Follow the glossary exactly. Leave names, code, file names and numbers as they are.',
     '',
-    'Glossary (source = target):',
+    'Glossary (Korean = translation; "en:/zh:/ru:" gives the term for each language):',
     BASE_GLOSSARY,
     glossary ? String(glossary).slice(0, 1500) : '',
   ].join('\n');
