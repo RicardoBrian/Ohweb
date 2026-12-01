@@ -36,6 +36,16 @@
   .mini { appearance: none; border: 0; background: none; padding: 2px 4px; border-radius: var(--radius-sm); font: 500 12px/16px var(--font-sans); color: var(--accent-ink); cursor: pointer; }
   .mini:hover { background: var(--surface-2); }
   .k-dialog .k-field { margin-top: var(--space-3); }
+  .ord { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--space-4); max-width: 820px; margin: var(--space-3) 0 var(--space-6); }
+  .ord h3 { margin: 0 0 var(--space-2); font: 600 15px/22px var(--font-sans); }
+  .ord h3 small { font-weight: 400; color: var(--ink-3); margin-left: 6px; }
+  .ord ol { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-md); min-height: 48px; }
+  .ord li { display: flex; align-items: center; gap: var(--space-2); padding: 6px 6px 6px 12px; border-top: 1px solid var(--line); font: 400 15px/22px var(--font-sans); }
+  .ord li:first-child { border-top: 0; }
+  .ord li .n { width: 22px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .ord li b { flex: 1; min-width: 0; font-weight: 500; }
+  .ord li small { color: var(--ink-3); font: 400 13px/18px var(--font-sans); }
+  .ord .empty { padding: 12px; color: var(--ink-3); font: 400 14px/20px var(--font-sans); }
   .k-dialog .chk { display: flex; gap: var(--space-2); align-items: flex-start; margin-top: var(--space-3); font: 400 14px/20px var(--font-sans); cursor: pointer; }
   .k-dialog .chk small { display: block; color: var(--ink-2); font-size: 13px; }
   .k-dialog .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--space-3); }
@@ -210,13 +220,44 @@ async function paintSchools() {
   $('#body').innerHTML = `<form class="row-form" id="addschool"><label class="k-field"><span class="k-label">학교 이름</span><input class="k-input" name="name" placeholder="예: 관산중학교" autocomplete="off"></label>
       <label class="k-field"><span class="k-label">학교 코드(선택)</span><input class="k-input" name="code" placeholder="예: gwansan" autocomplete="off"></label><button class="k-btn k-btn--primary">${icon('plus', 16)} 학교 더하기</button></form>
     <p class="sum">학교 ${list.length}개, 학생 ${students.length}명</p>
-    ${list.length ? `<table class="k-table"><thead><tr><th>학교</th><th>코드</th><th>학생</th><th></th></tr></thead><tbody>${list.map(s => `<tr data-sid="${esc(s.id)}" data-name="${esc(s.name)}"><td><b>${esc(s.name)}</b></td><td>${esc(s.code || '')}</td><td>${count(s.name)}명</td><td><span class="acts">${ib('delschool', 'trash', '지우기')}</span></td></tr>`).join('')}</tbody></table>` : '<p class="none">학교가 없습니다.</p>'}`;
+    ${list.length ? `<table class="k-table"><thead><tr><th>학교</th><th>코드</th><th>학생</th><th></th></tr></thead><tbody>${list.map(s => `<tr data-sid="${esc(s.id)}" data-name="${esc(s.name)}"><td><b>${esc(s.name)}</b></td><td>${esc(s.code || '')}</td><td>${count(s.name)}명</td><td><span class="acts">${ib('delschool', 'trash', '지우기')}</span></td></tr>`).join('')}</tbody></table>` : '<p class="none">학교가 없습니다.</p>'}
+    <h2 class="t-title" style="margin:var(--space-7) 0 var(--space-1)">로그인 화면 학교 순서</h2>
+    <p class="sum" style="margin:0">학생이 로그인할 때 학교 목록에 이 순서로 나옵니다. 연수용은 아래에 따로 묶입니다. 바꾸면 바로 저장됩니다.</p>
+    <div class="ord" id="ord"></div>`;
+  ORD_NAMES = sortSet([...students.map(s => s.schoolName), ...list.map(s => s.name)]);
+  try { const o = (await getDoc(doc(db, 'appSettings', 'loginSchools'))).data() || {}; ORD = { student: o.student || [], training: o.training || [] }; } catch { ORD = { student: [], training: [] }; }
+  paintOrd();
   $('#addschool').addEventListener('submit', async e => {
     e.preventDefault();
     const v = Object.fromEntries(new FormData(e.target).entries()), name = v.name.trim();
     if (!name) return toast('학교 이름을 쓰세요.');
     try { await addDoc(collection(db, 'schools'), { name, code: v.code.trim(), createdAt: serverTimestamp() }); toast('학교를 더했습니다.'); paintSchools(); } catch (er) { toast('더하지 못했습니다: ' + er.message); }
   });
+}
+
+// 로그인 화면 학교 순서: appSettings/loginSchools {student:[이름…], training:[이름…]}(로그인 화면은 누구나 읽음). 목록에 없는 학교는 학생용 끝에 가나다순
+let ORD = { student: [], training: [] }, ORD_NAMES = [];
+function ordLists() {
+  const training = ORD.training.filter(n => ORD_NAMES.includes(n));
+  const student = [...ORD.student.filter(n => ORD_NAMES.includes(n) && !training.includes(n)), ...ORD_NAMES.filter(n => !ORD.student.includes(n) && !training.includes(n))];
+  return { student, training };
+}
+function paintOrd() {
+  const box = $('#ord'); if (!box) return;
+  const L = ordLists(), count = n => students.filter(s => (s.schoolName || '').trim() === n).length;
+  const col = (cat, name, other) => `<section data-cat="${cat}"><h3>${name}<small>${L[cat].length}곳</small></h3><ol>${L[cat].map((n, i) => `<li data-school="${esc(n)}"><span class="n">${i + 1}</span><b>${esc(n)}</b><small>${count(n)}명</small>
+      <button class="k-ibtn" data-ord="up" aria-label="위로" data-tip="위로" ${i ? '' : 'disabled'}>${icon('up', 16)}</button><button class="k-ibtn" data-ord="down" aria-label="아래로" data-tip="아래로" ${i < L[cat].length - 1 ? '' : 'disabled'}>${icon('down', 16)}</button>
+      <button class="mini" data-ord="move">${other}</button></li>`).join('') || '<li class="empty">없음</li>'}</ol></section>`;
+  box.innerHTML = col('student', '학생용', '연수로 →') + col('training', '연수용', '← 학생으로');
+}
+async function ordAct(b) {
+  const li = b.closest('li[data-school]'), cat = b.closest('[data-cat]').dataset.cat, name = li.dataset.school, prev = ORD;
+  const L = ordLists(), list = L[cat], i = list.indexOf(name);
+  if (b.dataset.ord === 'move') { list.splice(i, 1); L[cat === 'student' ? 'training' : 'student'].push(name); }
+  else { const j = b.dataset.ord === 'up' ? i - 1 : i + 1; if (j < 0 || j >= list.length) return; [list[i], list[j]] = [list[j], list[i]]; }
+  ORD = L; paintOrd();
+  try { await setDoc(doc(db, 'appSettings', 'loginSchools'), { student: L.student, training: L.training, updatedAt: serverTimestamp() }); }
+  catch (er) { ORD = prev; paintOrd(); toast('저장하지 못했습니다: ' + er.message); }
 }
 
 // ── 앱 공개 ──
@@ -304,6 +345,7 @@ $('#body').addEventListener('click', async e => {
     try { const n = csvRows.length; if (await addStudents(csvRows)) toast(`${n}명을 올렸습니다. 처음 비밀번호는 ${PW}입니다.`); csvRows = null; } catch (er) { toast('올리지 못했습니다: ' + er.message); }
     return paintStudents();
   }
+  if (e.target.closest('[data-ord]')) return ordAct(e.target.closest('[data-ord]'));
   if (a === 'delschool') {
     const tr = b.closest('tr');
     if (!await dialog({ title: '학교 지우기', body: `"${esc(tr.dataset.name)}"을(를) 지울까요? 학생 데이터는 남습니다.`, ok: '지우기', danger: true })) return;

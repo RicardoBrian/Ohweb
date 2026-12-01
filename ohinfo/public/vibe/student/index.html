@@ -127,7 +127,7 @@
     ko: {
       subtitle: '학생 로그인',
       tabLogin: '로그인', tabJoin: '회원가입',
-      school: '학교', selectSchool: '학교 선택...',
+      school: '학교', selectSchool: '학교 선택...', grpStudent: '학생', grpTraining: '연수',
       grade: '학년', class: '반', number: '번호', name: '이름',
       gradeLabel: n => `${n}학년`, classLabel: n => `${n}반`,
       selectNum: '선택',
@@ -159,7 +159,7 @@
     zh: {
       subtitle: '学生登录',
       tabLogin: '登录', tabJoin: '注册',
-      school: '学校', selectSchool: '选择学校...',
+      school: '学校', selectSchool: '选择学校...', grpStudent: '学生', grpTraining: '研修',
       grade: '年级', class: '班', number: '学号', name: '姓名',
       gradeLabel: n => `${n}年级`, classLabel: n => `${n}班`,
       selectNum: '选择',
@@ -191,7 +191,7 @@
     ru: {
       subtitle: 'Вход для учеников',
       tabLogin: 'Вход', tabJoin: 'Регистрация',
-      school: 'Школа', selectSchool: 'Выберите школу...',
+      school: 'Школа', selectSchool: 'Выберите школу...', grpStudent: 'Ученики', grpTraining: 'Курсы для учителей',
       grade: 'Год', class: 'Класс', number: '№', name: 'Имя',
       gradeLabel: n => `${n}-й год`, classLabel: n => `${n} кл.`,
       selectNum: 'Выбрать',
@@ -223,7 +223,7 @@
     en: {
       subtitle: 'Student login',
       tabLogin: 'Login', tabJoin: 'Sign Up',
-      school: 'School', selectSchool: 'Select school...',
+      school: 'School', selectSchool: 'Select school...', grpStudent: 'Students', grpTraining: 'Teacher training',
       grade: 'Grade', class: 'Class', number: 'Number', name: 'Name',
       gradeLabel: n => `Grade ${n}`, classLabel: n => `Class ${n}`,
       selectNum: 'Select',
@@ -289,7 +289,7 @@
 <script type="module">
   import { db } from './firebase-config.js';
   import {
-    collection, getDocs
+    collection, getDocs, doc, getDoc
   } from "/vibe/shared/fake-firebase/firebase-firestore.js";
   import { saveSession, loadSession } from './session.js';
   import { loginStudent, completeFirstPassword, AuthError, loadLoginDirectory, fetchOwnStudent } from './student-auth.js';
@@ -336,14 +336,26 @@
   }
   async function loadSchools() {
     try {
-      _students = await loadLoginDirectory();
-      const schools = [...new Set(_students.map(s => s.schoolName).filter(Boolean))].sort();
+      // 학교 순서·연수용 묶음은 선생님이 관리 → 학교에서 정한다(appSettings/loginSchools, 2026-12-01 사용자). 없으면 가나다순
+      const [dir, ordSnap] = await Promise.all([loadLoginDirectory(), getDoc(doc(db, 'appSettings', 'loginSchools')).catch(() => null)]);
+      _students = dir;
+      const ord = (ordSnap && ordSnap.exists && ordSnap.exists()) ? ordSnap.data() : {};
+      const all = [...new Set(_students.map(s => (s.schoolName || '').trim()).filter(Boolean))];
+      const training = (ord.training || []).filter(n => all.includes(n));
+      const student = [...(ord.student || []).filter(n => all.includes(n) && !training.includes(n)),
+        ...all.filter(n => !(ord.student || []).includes(n) && !training.includes(n)).sort((a, b) => a.localeCompare(b, 'ko'))];
+      const tt = T[lang] || T.ko;
+      const optsOf = list => list.map(s => { const o = document.createElement('option'); o.value = s; o.textContent = s; return o; });
       ['loginSchool'].forEach(id => {
         const sel = document.getElementById(id);
         if (!sel) return;
         const prev = sel.value;
         sel.innerHTML = '<option value="">학교 선택</option>';
-        schools.forEach(s => { const o = document.createElement('option'); o.value = s; o.textContent = s; sel.appendChild(o); });
+        if (!training.length) optsOf(student).forEach(o => sel.appendChild(o));
+        else [[tt.grpStudent, student], [tt.grpTraining, training]].forEach(([label, list]) => {
+          if (!list.length) return;
+          const g = document.createElement('optgroup'); g.label = label; optsOf(list).forEach(o => g.appendChild(o)); sel.appendChild(g);
+        });
         if (prev) sel.value = prev;
       });
       populateGradeClass('login');
