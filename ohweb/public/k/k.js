@@ -19,13 +19,12 @@ export const chip = (cls, text) => `<span class="k-chip ${cls ? 'k-chip--' + cls
 import { LOGO_SVG } from 'https://kakainfo.com/kaka/logo.js?v=1128';
 import { COMCI, nowSlot, courseFor, periodTimes } from './now-class.js?v=1';
 export { nowSlot, courseFor, periodTimes, hm } from './now-class.js?v=1';
-import { captionHub } from 'https://kakainfo.com/kaka/caption.js?v=3';
 
 // 로그인: 선생님 계정이 아니면 로그인 버튼만 보여 주고 멈춘다.
 export function requireAdmin() {
   return new Promise(resolve => {
     onAuthStateChanged(auth, user => {
-      if (user && user.email === ADMIN_EMAIL && user.emailVerified) { resolve(user); captions(); return; }
+      if (user && user.email === ADMIN_EMAIL && user.emailVerified) { resolve(user); return; }
       document.body.innerHTML = header('') + `<main class="k-page"><div class="k-page__head"><h1 class="t-display">선생님 로그인</h1>
         <p class="k-muted" style="margin:0">${user ? esc(user.email) + ' 계정은 선생님 계정이 아닙니다.' : '구글 계정으로 로그인하세요.'}</p></div>
         <button class="k-btn k-btn--primary" id="login">구글로 로그인</button></main>`;
@@ -176,9 +175,4 @@ export function lastOpenFor(ordered, cls) {
   return [...ordered].reverse().find(l => (l.openTo || []).includes(cls)) || null;
 }
 
-// 실시간 자막(kakainfo.com/kaka/caption.js, PLATFORM-DESIGN §8.45): 선생님 화면 어디서나 왼쪽 아래 [자막].
-// 켤 때 과목·반을 고른다(시간표 안 봄). 켜 두면 화면을 옮겨도 이어 간다. 작은 창(pop)·액자 안에서는 안 띄움.
-export function captions() {
-  if (window.top !== window || new URLSearchParams(location.search).has('pop')) return null;
-  return captionHub({ db, idToken: () => auth.currentUser.getIdToken(), courses: loadCourses });
-}
+// 실시간 자막은 따로 연 화면 k/caption.html 에서만(2026-12-01: 화면을 옮기면 끊겨서 화면마다 띄우던 [자막] 단추를 뺌).

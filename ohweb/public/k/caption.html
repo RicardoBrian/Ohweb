@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2f6a4f">
+<title>실시간 자막 · kaká</title>
+<link rel="icon" href="https://kakainfo.com/kaka/favicon.svg" type="image/svg+xml">
+<!-- 폰 홈 화면에 추가해 앱처럼(2026-12-01 사용자: 웹앱으로) -->
+<link rel="manifest" href="caption.webmanifest">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="kaká 자막">
+<link rel="stylesheet" href="https://kakainfo.com/kaka/kaka.css?v=1128">
+<link rel="stylesheet" href="k.css?v=1128">
+<style>
+  .cap { max-width: 560px; display: grid; gap: var(--space-4); }
+  .cls { display: grid; gap: var(--space-2); }
+  .cls button { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); width: 100%; min-height: 52px; padding: 10px 14px; border: 1px solid var(--line-strong, #ccc); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: 600 17px/24px var(--font-sans); text-align: left; cursor: pointer; }
+  .cls button small { font: 400 13px/18px var(--font-sans); color: var(--ink-2); }
+  .cls button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .go { width: 100%; min-height: 64px; font-size: 19px; }
+  .go.is-on { background: var(--danger, #c92a2a); border-color: var(--danger, #c92a2a); }
+  /* teacherCaption 이 그리는 작은 창(.kcc-t)을 이 화면에서는 크게, 제자리에 */
+  #live:empty { display: none; }
+  .k-header a { white-space: nowrap; }
+  #live .kcc-t { position: static; display: block; width: 100%; box-sizing: border-box; max-width: none; padding: 12px 14px; border-radius: var(--radius-md); background: var(--surface-2); color: var(--ink); font: 400 16px/1.5 var(--font-sans); }
+  #live .kcc-t__ko { white-space: normal; font-size: 18px; min-height: 27px; }
+  #live .kcc-t input { display: block; width: 100%; box-sizing: border-box; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line-strong, #ccc); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font-size: 16px; }
+  .sent { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+  .sent li { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-md); font: 400 14px/20px var(--font-sans); }
+  .sent li b { display: block; font: 400 13px/18px var(--font-sans); color: var(--ink-2); }
+  .sent li span { display: block; font: 500 16px/23px var(--font-sans); color: var(--ink); }
+  .sent li span i { font-style: normal; font: 600 11px/16px var(--font-sans); color: var(--ink-3); margin-right: 6px; }
+  .sent li em { font-style: normal; font: 600 11px/16px var(--font-sans); color: var(--ink-3); margin-left: 4px; }
+</style>
+</head>
+<body>
+<div class="sk-head" aria-hidden="true"><span class="sk" style="width:92px;height:22px"></span><span class="sk" style="width:96px;height:16px"></span></div>
+<script type="module">
+// 실시간 자막 — 따로 연 화면(폰에 띄워 두는 용도, 2026-12-01 사용자: 화면을 옮기면 끊겨서 번역기만 따로).
+// 내 말(크롬 음성 인식) → 번역 → 고른 반 학생 중 한국어가 아닌 언어로 보는 학생 화면 아래 자막. 학생 쪽은 그대로(kaka/caption.js studentCaption).
+// 이 화면을 켜 두는 동안만 듣는다. 화면이 꺼지지 않게 Wake Lock 을 건다.
+import { $, esc, header, requireAdmin, loadCourses, db, doc } from './k.js?v=1201';
+import { auth } from '../firebase-config.js';
+import { teacherCaption, capId } from 'https://kakainfo.com/kaka/caption.js?v=3';
+import { onSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
+await requireAdmin();
+const norm = v => String(v ?? '').replace(/\s+/g, '').replace(/학년|반/g, '');
+const LAST = 'kaka-cc-last';
+let last = null; try { last = localStorage.getItem(LAST); } catch {}
+const targets = (await loadCourses()).filter(c => c.status !== 'archived').flatMap(c => (c.classes || []).map(cl => ({
+  id: capId({ school: c.schoolName, grade: c.grade, cls: cl }), label: `${norm(c.grade)}학년 ${norm(cl)}반`, name: c.name, school: c.schoolName || '' })))
+  .sort((a, b) => (b.id === last) - (a.id === last));
+let pick = targets[0] || null, eng = null, unsub = null, lock = null;
+const sent = [];
+
+document.body.innerHTML = header('tools') + `<main class="k-page"><div class="k-page__head"><h1 class="t-display">실시간 자막</h1>
+  <p class="k-muted" style="margin:0">이 화면(폰)을 켜 두고 말하면, 고른 반 학생 중 영어·중국어·러시아어로 보는 학생 화면 아래에 번역이 뜹니다. 아래에 학생에게 간 최근 두 줄이 보입니다. 폰 브라우저 메뉴의 <b>홈 화면에 추가</b>로 앱처럼 쓸 수 있습니다.</p></div>
+  <div class="cap">
+    <div class="cls" id="cls">${targets.map((t, i) => `<button type="button" data-t="${i}">${esc(t.label)} · ${esc(t.name)}<small>${esc(t.school)}${t.id === last ? ' · 지난번' : ''}</small></button>`).join('') || '<p class="k-muted">반이 있는 과목이 없습니다.</p>'}</div>
+    <button class="k-btn k-btn--primary go" id="go" ${pick ? '' : 'disabled'}>자막 시작</button>
+    <div id="live"></div>
+    <ul class="sent" id="sent"></ul>
+  </div></main>`;
+
+const paintCls = () => $('#cls').querySelectorAll('[data-t]').forEach(b => { b.setAttribute('aria-pressed', String(targets[b.dataset.t] === pick)); b.disabled = !!eng?.isOn(); });
+function paintGo() {
+  const on = !!eng?.isOn();
+  $('#go').classList.toggle('is-on', on);
+  $('#go').textContent = on ? `자막 끄기 · ${pick.label} ${pick.name}` : '자막 시작';
+  paintCls();
+}
+function paintSent() {
+  $('#sent').innerHTML = sent.map(l => `<li><b>${esc(l.ko)}</b>${['en', 'zh', 'ru'].map(k => l[k] ? `<span><i>${{ en: 'EN', zh: '中', ru: 'RU' }[k]}</i>${esc(l[k])}</span>` : '').join('')}<em>${l.ai ? 'AI 번역' : '구글 번역'}</em></li>`).join('');
+}
+async function wake(on) {
+  try { if (on && !lock && navigator.wakeLock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } else if (!on) { await lock?.release(); lock = null; } } catch {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && eng?.isOn()) wake(true); });
+
+$('#cls').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b || eng?.isOn()) return; pick = targets[b.dataset.t]; paintCls(); });
+$('#go').onclick = () => {
+  if (eng?.isOn()) { eng.stop(); return; }
+  if (!pick) return;
+  try { localStorage.setItem(LAST, pick.id); } catch {}
+  eng = teacherCaption({ db, docId: pick.id, label: pick.label, idToken: () => auth.currentUser.getIdToken(), host: () => $('#live'),
+    onChange: on => { paintGo(); wake(on); if (!on) { unsub?.(); unsub = null; } } });
+  sent.length = 0; paintSent();
+  // 학생에게 간 줄(구글 → AI 로 덮어씀)을 아래에 보여 준다
+  unsub?.(); unsub = onSnapshot(doc(db, 'appSettings', pick.id), s => {
+    const l = s.data()?.line; if (!l?.id || !l.ko) return;
+    const i = sent.findIndex(x => x.id === l.id);
+    if (i >= 0) sent[i] = l; else { sent.unshift(l); sent.length = Math.min(sent.length, 2); }
+    paintSent();
+  });
+  eng.start();
+};
+addEventListener('pagehide', () => eng?.stop());
+paintGo();
+</script>
+</body>
+</html>

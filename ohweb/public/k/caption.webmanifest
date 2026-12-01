@@ -1,0 +1,14 @@
+{
+  "id": "/k/caption.html",
+  "name": "kaká 실시간 자막",
+  "short_name": "kaká 자막",
+  "start_url": "/k/caption.html",
+  "scope": "/k/",
+  "display": "standalone",
+  "background_color": "#f4f6f4",
+  "theme_color": "#2f6a4f",
+  "icons": [
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
