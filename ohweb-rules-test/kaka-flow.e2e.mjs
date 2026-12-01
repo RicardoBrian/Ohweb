@@ -158,8 +158,10 @@ try {
   ok('5. 차시 목록이 화면 왼쪽 끝에 붙음', await sp.evaluate(() => document.querySelector('.side').getBoundingClientRect().left === 0));
   if (process.env.SIDE_SHOT) await sp.screenshot({ path: process.env.SIDE_SHOT + '/side-on.png', clip: { x: 0, y: 0, width: 1280, height: 420 } });
   await sp.click('#side-btn');
-  ok('5. [목록] 단추로 숨김 → 본문 가운데', await sp.evaluate(() => !document.querySelector('.side').offsetWidth && document.getElementById('side-btn').getAttribute('aria-expanded') === 'false'
-    && Math.abs(document.querySelector('main').getBoundingClientRect().left + document.querySelector('main').getBoundingClientRect().right - innerWidth) < 30));
+  // 파이썬 칸이 있는 차시 → 오른쪽 "제출할 것"이 있다(2026-12-01). 본문은 왼쪽 끝 ~ 오른쪽 칸 사이 가운데
+  ok('5. [목록] 단추로 숨김 → 본문 가운데(오른쪽 칸 왼쪽까지)', await sp.evaluate(() => { const m = document.querySelector('main').getBoundingClientRect(), r = document.querySelector('.rail'); return !document.querySelector('.side').offsetWidth && document.getElementById('side-btn').getAttribute('aria-expanded') === 'false'
+    && !!r?.offsetWidth && Math.abs(m.left + m.right - r.getBoundingClientRect().left) < 60; }));
+  ok('5. 오른쪽 제출할 것: 연습 파이썬 칸 · 진도 상태 · [열기]', /이름 받아 인사하기/.test(await sp.textContent('.rail__it')) && /안 함|하는 중|끝/.test(await sp.textContent('.rail__it .kd-assess__st')) && await sp.isVisible('.rail__it [data-rail-open]'), await sp.textContent('.rail'));
   if (process.env.SIDE_SHOT) await sp.screenshot({ path: process.env.SIDE_SHOT + '/side-off.png', clip: { x: 0, y: 0, width: 1280, height: 420 } });
   await sp.reload(); await sp.waitForSelector('.kd-tool__slot a');
   ok('5. 숨긴 것을 기억(새로고침 뒤에도)', await sp.evaluate(() => !document.querySelector('.side').offsetWidth));
@@ -170,7 +172,8 @@ try {
   ok('5. 영어로 바꾸면 번역된 차시', (await sp.textContent('main')).includes('[en] input() 으로 이름을'));
   await sp.evaluate(() => localStorage.setItem('ohinfo_lang', 'ko')); await sp.reload();
   await sp.waitForSelector('.kd-tool__slot a');
-  // [열기] → 노트 안에 펼쳐 열림(차시 화면 그대로, 도구 화면은 로고·돌아가기 숨김) · 크게 보기 · Esc · 접기
+  // [열기] → 노트 안에 펼쳐 열림(차시 화면 그대로, 도구 화면은 로고·돌아가기 숨김) · 크게 보기 · Esc · 접기 — 좁은 화면(넓으면 오른쪽 칸)
+  await sp.setViewportSize({ width: 1000, height: 860 });
   await sp.click('.kd-tool__slot a');
   await sp.waitForSelector('.kd-frame iframe');
   const fr = sp.frameLocator('.kd-frame iframe');
@@ -185,6 +188,7 @@ try {
   ok('5. Esc → 노트 안 크기로', await sp.evaluate(() => !document.querySelector('.kd-frame').classList.contains('is-big')));
   await sp.click('[data-frame="close"]');
   ok('5. 접기 → 칸 없어지고 [열기]로', await sp.evaluate(() => !document.querySelector('.kd-frame')) && (await sp.textContent('.kd-tool__slot a')) === '열기');
+  await sp.setViewportSize({ width: 1280, height: 860 });
   // [보고서] 도구: 설문지 문항이 카드 아래에 펼쳐짐 → 쓰는 중 답은 남고(닫았다 열어도) → [내기] → 설문 응답 · 고치기 허용이면 낸 답을 다시 불러옴
   {
     const L0 = await read('course_lessons/' + lesson0.id), D0 = await read('docs/' + L0.docId);
@@ -196,9 +200,9 @@ try {
     await sp.reload(); await sp.waitForSelector('.kd-tool[data-block="rp1"] .kd-tool__slot a');
     ok('5. 보고서 카드: [보고서] 표시 · [열기]', (await sp.textContent('.kd-tool[data-block="rp1"] .k-tag')) === '보고서');
     // 넓은 화면: 오른쪽 "제출할 것"에 보고서 · 안 냄(2026-11-30 사용자: 설명 왼쪽, 낼 것 오른쪽)
-    await sp.waitForSelector('.rail .rail__it .kd-assess__st');
+    await sp.waitForSelector('.rail .rail__it:has([data-rail-go="rp1"]) .kd-assess__st');
     ok('5. 오른쪽 제출할 것: 보고서 칸 · 안 냄', await sp.evaluate(() => { const r = document.querySelector('.rail'), m = document.querySelector('.layout > main').getBoundingClientRect(); return r.offsetWidth >= 280 && r.getBoundingClientRect().left >= m.right - 1; })
-      && (await sp.textContent('.rail__it .rail__t')) === '보고서보고서 쓰기' && (await sp.textContent('.rail__it .kd-assess__st')) === '안 냄', await sp.evaluate(() => document.querySelector('.rail')?.outerHTML.slice(0, 400)));
+      && (await sp.textContent('.rail__it:has([data-rail-go="rp1"]) .rail__t')) === '보고서보고서 쓰기' && (await sp.textContent('.rail__it:has([data-rail-go="rp1"]) .kd-assess__st')) === '안 냄', await sp.evaluate(() => document.querySelector('.rail')?.outerHTML.slice(0, 400)));
     await sp.click('.kd-tool[data-block="rp1"] .kd-tool__slot a');
     const rf = sp.frameLocator('.rail__frame iframe');
     await rf.locator('textarea').waitFor({ timeout: 15000 });
@@ -210,8 +214,8 @@ try {
     await rf.locator('textarea').fill('펭귄 종류를 맞히는 문제');
     await sp.waitForTimeout(900);
     await sp.click('.rail__bar [data-rail-open]');
-    ok('5. 오른쪽 칸 닫기 → 좁아지고 [열기]', await sp.evaluate(() => !document.querySelector('.rail__frame') && document.querySelector('.rail').offsetWidth < 400) && (await sp.textContent('.rail__it [data-rail-open]')) === '열기');
-    await sp.click('.rail__it [data-rail-open]');
+    ok('5. 오른쪽 칸 닫기 → 좁아지고 [열기]', await sp.evaluate(() => !document.querySelector('.rail__frame') && document.querySelector('.rail').offsetWidth < 400) && (await sp.textContent('.rail__it:has([data-rail-go="rp1"]) [data-rail-open]')) === '열기');
+    await sp.click('.rail__it:has([data-rail-go="rp1"]) [data-rail-open]');
     await rf.locator('textarea').waitFor({ timeout: 15000 });
     ok('5. 보고서: 쓰던 답이 닫았다 열어도 남음', (await rf.locator('textarea').inputValue()) === '펭귄 종류를 맞히는 문제');
     await rf.locator('input.k-input').fill('결정트리');
@@ -220,9 +224,9 @@ try {
     const rs = (await all('student_form_responses')).filter(r => r.formId === 'RF');
     ok('5. 보고서 [내기] → 설문 응답 한 건(학생·답)', rs.length === 1 && rs[0].respondentId === 'StuA' && rs[0].answers[0].answer === '펭귄 종류를 맞히는 문제' && rs[0].answers[1].answer === '결정트리', JSON.stringify(rs));
     await sp.click('.rail__bar [data-rail-open]');
-    await sp.waitForFunction(() => /^냄 /.test(document.querySelector('.rail__it .kd-assess__st')?.textContent || ''), null, { timeout: 10000 }).catch(() => {});
-    ok('5. 닫으면 오른쪽에 "냄 ○시"', /^냄 /.test(await sp.textContent('.rail__it .kd-assess__st')), await sp.textContent('.rail__it'));
-    await sp.click('.rail__it [data-rail-open]');
+    await sp.waitForFunction(() => /^냄 /.test(document.querySelector('.rail__it:has([data-rail-go="rp1"]) .kd-assess__st')?.textContent || ''), null, { timeout: 10000 }).catch(() => {});
+    ok('5. 닫으면 오른쪽에 "냄 ○시"', /^냄 /.test(await sp.textContent('.rail__it:has([data-rail-go="rp1"]) .kd-assess__st')), await sp.textContent('.rail__it:has([data-rail-go="rp1"])'));
+    await sp.click('.rail__it:has([data-rail-go="rp1"]) [data-rail-open]');
     await rf.locator('text=낸 응답을 고치는 중').waitFor({ timeout: 15000 });
     ok('5. 보고서: 다시 열면 낸 답을 불러와 고칠 수 있음', (await rf.locator('textarea').inputValue()) === '펭귄 종류를 맞히는 문제');
     await sp.click('.rail__bar [data-rail-open]');
