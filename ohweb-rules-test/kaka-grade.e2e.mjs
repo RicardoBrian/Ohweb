@@ -30,7 +30,6 @@ await env.withSecurityRulesDisabled(async c => {
     criteria: [{ label: '변수 사용', max: 10, levels: [{ score: 10, desc: '변수를 두 가지 이상 씀' }, { score: 6, desc: '변수를 한 가지 씀' }, { score: 2, desc: '변수를 쓰지 않음' }] }, { label: '설명', max: 10 }],
     sources: [{ type: 'work', lessonId: 'L1', blockId: 'b1', label: '스크래치' }] });
   await S('score_results/SA1_S1', { assessmentId: 'SA1', studentId: 'S1', classKey: CK1, title: '스크래치 수행평가', subject: '정보', term: '2026-2', maxScore: 20, score: 18, status: 'normal', deductions: [], memo: '', published: false, dispute: { text: '설명 점수가 왜 8점인지 궁금해요', at: new Date('2026-11-30T05:00:00Z'), checked: false },
-    agree: { sig: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', at: new Date('2026-11-30T06:00:00Z') },
     items: [{ label: '변수 사용', max: 10, score: 10, reason: '변수를 두 가지 이상 씀' }, { label: '설명', max: 10, score: 8, reason: '설명이 분명함' }] });
   await S('score_templates/T1', { subject: '정보', items: [{ code: 'A1', label: '분량 미달' }] });
   await S('score_ai/SA1', { sugs: { S2: { 0: { level: 1, reason: '점수 변수 하나만 만듦', flag: false } } } });
@@ -137,7 +136,6 @@ try {
   await page.waitForSelector('#side .g-dispute.open');
   if (SHOT) await page.screenshot({ path: SHOT + '/k-grade-disp.png', clip: { x: 0, y: 0, width: 1280, height: 620 } });
   ok('옆 칸: 이의 내용', /설명 점수가 왜 8점인지/.test(await page.textContent('#side .g-dispute')));
-  ok('표·옆 칸: 학생 점수 확인 서명', /서명/.test(await page.textContent('#tb tr[data-sid="S1"]')) && await page.isVisible('#side .g-sign img'));
   await page.click('#b-dispok');
   const dd = await waitDoc('score_results/SA1_S1', d => d.dispute?.checked === true);
   ok('확인함 → dispute.checked(내용은 그대로)', dd?.dispute?.text === '설명 점수가 왜 8점인지 궁금해요' && dd.score === 18);
@@ -267,6 +265,7 @@ try {
   await page.waitForSelector('#tb tr[data-sid="S1"]');
   ok('옛 score.html#a= → 채점 화면', true);
   // ⑩ 채점 목록(grades.html): 목록 → 학기 성적 → 새 평가·고치기·지우기 → 시험에서 가져오기
+  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'score_signs/2026-2_S1'), { studentId: 'S1', term: '2026-2', sig: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', at: new Date('2030-01-01T00:00:00Z'), items: [{ id: 'SA1_S1', title: '스크래치 수행평가', score: 19, max: 20 }] }));
   await page.goto('http://localhost:8094/k/grades.html?term=2026-2');
   await page.waitForSelector('#body tr[data-aid="SA1"]', { timeout: 15000 });
   ok('목록: 이 학기 평가(시험 표시)', (await page.locator('#body tr[data-aid]').count()) === 2 && /시험/.test(await page.textContent('#body tr[data-aid="SA2"]')));
@@ -276,6 +275,10 @@ try {
   const semT = await page.textContent('#body');
   const s1row = await page.textContent('#body tr:has-text("김하늘")');
   ok('학기 성적: 두 평가 합계·등급', /만점 합계 30/.test(semT) && /19\s*7\s*26\s*B/.test(s1row), s1row);
+  ok('학기 성적: 서명 칸 — 서명한 학생 "서명", 안 한 학생 —', /서명/.test(await page.textContent('#body tr:has-text("김하늘") .gs-sign')) && !(await page.$('#body tr:has-text("이도윤") .gs-sign')));
+  await page.click('#body tr:has-text("김하늘") .gs-sign');
+  ok('서명 누르면 서명 그림과 그때 본 점수', await page.isVisible('.gs-sigimg') && /스크래치 수행평가/.test(await page.textContent('.k-dialog')));
+  await page.click('.g-modal [data-x]');
   // 평가 이름이 길어도 이름 칸이 한 글자씩 꺾이지 않는다(2026-12-01 사용자: 칸 크기 배치가 이상함)
   ok('학기 성적: 긴 평가 이름은 머리칸에서 줄바꿈, 이름은 한 줄', await page.evaluate(() => {
     document.querySelectorAll('.gs-sem th.as .t').forEach(t => { t.firstChild.textContent = '다양한 학문 분야의 문제를 해결하는 프로그래밍하기 '; });

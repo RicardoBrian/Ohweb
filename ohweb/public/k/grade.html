@@ -26,7 +26,6 @@
   .g-dispute { padding: var(--space-3) 0; border-bottom: 1px solid var(--line, rgba(0,0,0,.08)); }
   .g-dispute h3 { display: flex; justify-content: space-between; margin: 0 0 6px; font: 600 14px/20px var(--font-sans); }
   .g-dispute.open h3 { color: var(--warn, #b45309); }
-  .g-sign img { display: block; width: 100%; max-width: 280px; background: #fff; border: 1px solid var(--line, rgba(0,0,0,.08)); border-radius: 8px; }
   .g-dispute p { margin: 0 0 8px; white-space: pre-wrap; font: 400 14px/22px var(--font-sans); }
   .g-job { font: 400 13px/20px var(--font-sans); color: var(--ink-2); }
   .g-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 560px); gap: var(--space-5); align-items: start; }
@@ -234,8 +233,6 @@ function rowHtml(s) {
   }
   const d = results[sid]?.dispute;
   if (d) st = (d.checked ? chip('', '이의 확인함') : chip('warn', '이의신청')) + st;
-  const ag = results[sid]?.agree;
-  if (ag) st = (signStale(results[sid]) ? chip('warn', '서명 뒤 점수 바뀜') : chip('done', '서명')) + st;
   if (SUBS.length) st = subChip(sid) + st;
   return `<tr data-sid="${esc(sid)}" aria-selected="${sid === sel}"><td class="num">${esc(s.number)}</td><td>${esc(s.name)}</td>${cells}<td class="num tot">${esc(total)}</td><td>${st}</td></tr>`;
 }
@@ -252,17 +249,9 @@ function paintSide() {
   const files = results[s.id]?.files || [], tabs = [...viewSrcs.map(sourceLabel), ...(files.length ? [`제출 파일 ${files.length}`] : [])];
   if (srcTab >= tabs.length) srcTab = 0;
   const src = tabs.length ? `<div class="g-src"><div class="k-tabs" role="tablist">${tabs.map((x, k) => `<button class="k-tab" role="tab" data-src="${k}" aria-selected="${k === srcTab}">${esc(x)}</button>`).join('')}</div><div class="ss-body" id="srcbody"></div></div>` : '';
-  $('#side').innerHTML = head + dispHtml(s) + signHtml(s) + src + (isExam ? examItems(s) : items(s)) + foot(s);
+  $('#side').innerHTML = head + dispHtml(s) + src + (isExam ? examItems(s) : items(s)) + foot(s);
   if (tabs.length) { const b = $('#srcbody'); b.innerHTML = '<p class="ss-msg">불러오는 중…</p>'; Promise.resolve().then(() => srcTab < viewSrcs.length ? renderSource(b, viewSrcs[srcTab], s) : renderFiles(b, s)).catch(e => { if (b.isConnected) b.innerHTML = `<p class="ss-msg">불러오지 못했습니다: ${esc(e.message)}</p>`; }); }
   if (isExam) translateAnswers(s.id);
-}
-// 학생의 점수 확인 서명(score_results.agree{sig, at}) — 보기만 한다. 서명 뒤 점수를 고치면 학생 화면에서 다시 서명하게 된다.
-const signStale = r => !!r?.agree && tsMs(r.updatedAt) > tsMs(r.agree.at) + 1000;
-function signHtml(s) {
-  const r = results[s.id], a = r?.agree; if (!a) return '';
-  const src = typeof a.sig === 'string' && a.sig.startsWith('data:image/png;base64,') ? a.sig : '';
-  return `<section class="g-dispute g-sign"><h3>점수 확인 서명<span class="pt">${esc(fmtAt(a.at))}</span></h3>${src ? `<img src="${src}" alt="학생 서명">` : ''}
-    ${signStale(r) ? '<p class="g-note">서명한 뒤 점수가 바뀌었습니다. 학생이 다시 확인하고 서명해야 합니다.</p>' : ''}</section>`;
 }
 // 이의신청 — 처리는 직접(오프라인). 여기서는 내용을 보고 '확인함'만 표시한다(옛 화면과 같은 dispute.checked).
 function dispHtml(s) {
