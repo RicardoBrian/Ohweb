@@ -580,8 +580,18 @@ try {
     await sp.fill('#dt', '설계 점수 확인 부탁'); await sp.click('#ds');
     ok('이의신청 → dispute', await until(async () => (await fsGet('score_results/AS1_StuA'))?.dispute?.text === '설계 점수 확인 부탁') && /보냈어요/.test(await sp.textContent('#dm')));
     ok('보낸 뒤: 접수됨 칩·다시 보내기', (await sp.textContent('.k-chip--warn'))?.includes('접수됨') && (await sp.textContent('#ds')) === '다시 보내기');
+    // 점수 확인 서명: 빈 칸이면 안 되고, 그리면 agree{sig, at}
+    await sp.click('#pa');
+    ok('서명: 빈 칸으로 [동의하고 서명] → 안내', /서명해 주세요/.test(await sp.textContent('#pm')));
+    const bx = await sp.locator('#pad').boundingBox();
+    await sp.mouse.move(bx.x + 30, bx.y + 40); await sp.mouse.down(); await sp.mouse.move(bx.x + 120, bx.y + 70, { steps: 6 }); await sp.mouse.move(bx.x + 200, bx.y + 30, { steps: 6 }); await sp.mouse.up();
+    await sp.click('#pa');
+    ok('서명 → agree{sig PNG, at}', await until(async () => { const a = (await fsGet('score_results/AS1_StuA'))?.agree; return a?.sig?.startsWith('data:image/png;base64,') && !!a.at; }));
+    await sp.waitForSelector('.sign img.sig');
+    ok('서명한 뒤: 서명 그림·동의 칩·[다시 서명]', /동의·서명함/.test(await sp.textContent('.chips')) && await sp.isVisible('#pre') && await sp.isHidden('#padw'));
     await sp.click('#back'); await sp.waitForSelector('.list a');
     ok('← 목록으로', (await sp.textContent('#back')).includes('수업으로'));
+    ok('목록에도 동의 칩', /동의·서명함/.test(await sp.textContent('.list')));
     if (SHOT) await sp.screenshot({ path: path.join(SHOT, 'score-student.png'), fullPage: true });
     await sctx.close();
     const ectx = await newCtx(A, 'en'); const ep = await ectx.newPage(); watch(ep);
