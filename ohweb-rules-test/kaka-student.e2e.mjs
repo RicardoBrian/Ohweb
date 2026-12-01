@@ -77,9 +77,10 @@ ok('3반은 2반에만 연 차시를 못 연다', (await call({ action: 'doc', i
 const spoof = await call({ action: 'today', idToken: tok.StuB, studentDocId: 'StuA' });
 ok('남의 학생 ID로 요청 → 403 다시 로그인', spoof.status === 403 && spoof.relogin === true);
 ok('엉터리 토큰 → 403', (await call({ action: 'today', idToken: 'bad', studentDocId: 'StuA' })).status === 403);
-// 깍두기(isTester, 1-3 30번): 자기 반 과목만, 그 안에서는 안 연 차시도(마스터처럼). 다른 학교·지난 학기는 안 보임
-const tt = await call({ action: 'today', idToken: tok.Tester, studentDocId: 'Tester' });
-ok('깍두기: 자기 반 과목만 · 안 연 차시도 보임', tt.courses?.map(c => c.id).join() === 'C1' && tt.courses[0].lessons.map(l => l.id).join() === 'L1,L2,L3', JSON.stringify(tt.courses?.map(c => [c.id, c.lessons?.map(l => l.id)])));
+// 깍두기(isTester, 1-3 30번): 그 반 학생(이학생 1-3)과 똑같이 — 안 연 차시는 안 보임(2026-12-01 사용자)
+const tt = await call({ action: 'today', idToken: tok.Tester, studentDocId: 'Tester' }), tb = await call({ action: 'today', idToken: tok.StuB, studentDocId: 'StuB' });
+const shape = r => JSON.stringify(r.courses?.map(c => [c.id, c.lessons?.map(l => l.id)]));
+ok('깍두기: 그 반 학생과 같은 과목·차시(안 연 차시 안 보임)', shape(tt) === shape(tb) && !/L3/.test(shape(tt)), shape(tt) + ' vs ' + shape(tb));
 const m = await call({ action: 'today', idToken: tok.Master, studentDocId: 'Master' });
 ok('마스터는 진행 중인 과목의 모든 차시', m.courses?.map(c => c.id).sort().join() === 'C1,C2' && m.courses.find(c => c.id === 'C1').lessons.length === 3);
 
