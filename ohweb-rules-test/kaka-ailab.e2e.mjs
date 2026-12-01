@@ -144,6 +144,12 @@ try {
   await p.waitForSelector('.kd-tool .kd-lab', { timeout: 10000 }).catch(() => {});
   ok('차시 카드: 우리 모둠 · 5단계 배포', /5단계/.test(await p.textContent('.kd-tool')) && /박학생/.test(await p.textContent('.kd-tool')), await p.textContent('.kd-tool'));
   if (SHOT) await p.locator('.kd-tool').screenshot({ path: `${SHOT}/ailab-card.png` });
+  await p.setViewportSize({ width: 1280, height: 860 });
+  await p.waitForSelector('.rail .rail__it', { timeout: 10000 }).catch(() => {});
+  ok('넓은 화면: 오른쪽 제출할 것에 AI 실험실 · 5단계 · [열기]', /가위바위보 AI/.test(await p.textContent('.rail__it').catch(() => '')) && /5단계/.test(await p.textContent('.rail__it .kd-assess__st').catch(() => '')) && await p.isVisible('.rail__it [data-rail-open]'), await p.textContent('.rail').catch(() => 'rail 없음'));
+  await p.click('.rail__it [data-rail-open]');
+  ok('오른쪽 [열기] → 오른쪽 칸 안에 AI 실험실', !!await p.waitForSelector('.rail__frame iframe[src*="ailab.html"]', { timeout: 10000 }).catch(() => null));
+  await p.click('.rail__bar [data-rail-open]');
 
   // ── 스크래치 "우리 모둠 AI" 확장 블록 ──
   const call = async body => { const res = await lessonApi({ request: new Request('http://x/api/lesson', { method: 'POST', body: JSON.stringify({ idToken: tokA, studentDocId: 'StuA', ...body }) }), env: apiEnv }); return res.json(); };
