@@ -42,6 +42,17 @@
   .hist .n { color: var(--ink-3); margin-left: auto; white-space: nowrap; }
   .run { min-width: 0; }
   .run iframe { display: block; width: 100%; height: 680px; border: 1px solid var(--line); border-radius: var(--radius-md, 8px); background: #f3f3f3; }
+  /* 제출칸(?embed=1)에서는 칸 높이에 맞춘다: 설명은 왼쪽에서 따로 스크롤, 실행기는 남은 높이 전부(2026-12-01 사용자: 상하가 답답) */
+  .k-embed .ide { max-width: none; padding: var(--space-4); gap: var(--space-4); }
+  @media (min-width: 861px) {
+    html.k-embed, .k-embed body { height: 100%; }
+    .k-embed body { margin: 0; display: flex; flex-direction: column; overflow: hidden; }
+    .k-embed .ide { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+    .k-embed .task { overflow: auto; min-height: 0; padding-right: var(--space-2); }
+    .k-embed .run { min-height: 0; }
+    .k-embed .run iframe { height: 100%; }
+  }
+  @media (max-width: 860px) { .k-embed .run iframe { height: min(680px, calc(100vh - 32px)); } }
   @media (max-width: 860px) { .ide { grid-template-columns: 1fr; padding: var(--space-5) var(--space-4) var(--space-7); } .k-header { gap: var(--space-3); padding: 0 var(--space-4); } }
 </style>
 </head>
@@ -51,7 +62,7 @@
 <div><span class="sk" style="display:block;height:560px;border-radius:8px"></span></div></main>
 <script type="module">
 import { LOGO_SVG } from '/kaka/logo.js?v=1128';
-import { clean } from '/kaka/render.js?v=1142';
+import { clean } from '/kaka/render.js?v=1201';
 import { icon } from '/kaka/icons.js?v=1134';
 import { md5 } from '/kaka/md5.js?v=1128';
 import { session, api, getLang, esc, nameIn, stuNo } from '/k/stu.js?v=1201';
@@ -109,7 +120,7 @@ document.body.innerHTML = `<header class="k-header"><a class="k-logo" href="/k/"
     <p class="stat" id="stat"></p>
     <p class="msg" id="msg" aria-live="polite"></p>
     <span class="k-label" style="display:block;margin-top:var(--space-5)">${esc(t.hist)}</span><ul class="hist" id="hist"></ul></section>
-  <section class="run"><iframe id="run" title="${esc(t.run)}" src="/kaka/aia/run.html?embed=1"></iframe></section></main>`;
+  <section class="run"><iframe id="run" title="${esc(t.run)}" src="/kaka/aia/run.html?embed=1&lang=${lang}"></iframe></section></main>`;
 
 let work = d.work, history = d.history || [], picked = null, showing = null, aiCode = d.aiCode || '', editing = false;
 // 앱 인벤터 코드: 로그인 화면이 칸 네 개라 조각마다 눌러서 복사한다

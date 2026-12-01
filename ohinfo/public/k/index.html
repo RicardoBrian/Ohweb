@@ -51,7 +51,23 @@
   }
   .rail__h { margin: 0; padding: var(--space-4) var(--space-4) var(--space-2); font: 600 15px/22px var(--font-sans); }
   .rail__list { list-style: none; margin: 0; padding: 0 var(--space-3) var(--space-3); display: grid; gap: var(--space-2); align-content: start; overflow: auto; flex: 1; }
-  .rail-open .rail__list { flex: 0 1 auto; max-height: 30vh; }
+  /* 도구를 열면 제목·목록 카드는 숨기고, 위 한 줄(전환 칩 + 넓게·새 탭·닫기)만 남긴다(2026-12-01 사용자: 상하가 답답) */
+  .rail-open .rail__h, .rail-open .rail__list { display: none; }
+  .rail__sw { flex: 1; min-width: 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+  .rail__sw::-webkit-scrollbar { display: none; }
+  .rail__chip { flex: 0 1 auto; min-width: 0; max-width: 260px; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); font: 500 13px/18px var(--font-sans); color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+  .rail__chip span:last-child { overflow: hidden; text-overflow: ellipsis; }
+  .rail__chip:hover { color: var(--ink); border-color: var(--line-strong); }
+  .rail__chip.is-on { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
+  .rail__dot { flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--ink-3); box-sizing: border-box; }
+  .rail__dot.is-doing { border-color: var(--accent); background: linear-gradient(90deg, var(--accent) 50%, transparent 50%); }
+  .rail__dot.is-done { border-color: var(--success, #1a7f37); background: var(--success, #1a7f37); }
+  /* 넓게: 노트를 접고 도구가 화면 전체(다시 누르면 노트와 나란히) */
+  @media (min-width: 1100px) {
+    .layout.rail-max.has-rail, body.side-off .layout.rail-max.has-rail { grid-template-columns: minmax(0, 1fr); }
+    .layout.rail-max > .page, .layout.rail-max > .side { display: none; }
+    .layout.rail-max .rail__grip { display: none; }
+  }
   .rail__it { padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); }
   .rail__it.is-on { border-color: var(--accent); background: var(--accent-soft); }
   .rail__t { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; font: 500 15px/22px var(--font-sans); color: var(--ink); }
@@ -60,8 +76,8 @@
   .rail__m { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 4px; font: 400 13px/18px var(--font-sans); color: var(--ink-2); }
   .rail__b { margin-top: var(--space-2); }
   .rail__frame { flex: 1; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
-  .rail__bar { display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 12px; border-bottom: 1px solid var(--line); background: var(--surface-2); font: 500 14px/20px var(--font-sans); }
-  .rail__bar span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rail__bar { display: flex; align-items: center; gap: 2px; padding: 6px 4px 6px 8px; border-bottom: 1px solid var(--line); background: var(--surface-2); font: 500 14px/20px var(--font-sans); }
+  .rail__bar .k-ibtn[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
   .rail__bar .k-ibtn[data-tip]::after { left: auto; right: 0; transform: none; }
   .rail__frame iframe { flex: 1; width: 100%; border: 0; background: var(--bg); }
   /* 좁은 화면(1100 미만): 위에 [노트 | 제출할 것] 탭(2026-12-01 사용자). 제출할 것 탭 = 넓은 화면의 오른쪽 칸, 도구는 그 안에 꽉 차게.
@@ -143,7 +159,7 @@ import { session, api, getLang, setLang, esc, nameIn, stuNo, logout } from '/k/s
 import { LOGO_SVG } from '/kaka/logo.js?v=1128';
 import { icon } from '/kaka/icons.js?v=1137';
 import { mountBoard, BOARD_CSS } from '/k/board.js?v=1128';
-import { LANGS, fsDecode, localized, renderBlocks, splitSlides, clean, DOC_CSS } from '/kaka/render.js?v=1142';
+import { LANGS, fsDecode, localized, renderBlocks, splitSlides, clean, DOC_CSS } from '/kaka/render.js?v=1201';
 import { openDeck, DECK_CSS } from '/kaka/deck.js?v=1141';
 import { studentLive, LIVE_CSS } from '/kaka/live.js?v=1134';
 import { markReturn, clearReturn } from '/k/back.js';
@@ -215,7 +231,7 @@ async function showLesson(id) {
   const { course, lesson, doc } = docCache[id];
   const unit = course.units.find(u => u.id === lesson.unitId);
   const list = flat(), i = list.findIndex(l => l.id === id), prev = list[i - 1], next = list[i + 1];
-  const body = renderBlocks(localized(doc, lang), { mode: 'read' });
+  const body = renderBlocks(localized(doc, lang), { mode: 'read', lang });
   paint(`<div class="layout">${side(id)}<main class="page">${location.hash.startsWith('#lesson=') ? '' : todoHtml()}<div class="page__head"><span class="k-page__eyebrow">${esc(nm(course))}${unit ? ' · ' + esc(nm(unit)) : ''}</span>
     <h1 class="t-display" style="margin:0">${esc(t().no(lesson.no))} ${esc(nm(lesson))}</h1><div class="help" id="help" aria-live="polite"></div></div>
     <article class="kd" lang="${lang}">${body || `<div class="k-callout"><span>${esc(t().empty)}</span></div>`}</article>
@@ -498,7 +514,7 @@ function startLive() {
     open: async (id, slide) => {
       const d = await loadDoc(id); if (!d) return null;
       // 고정 중에도 학생이 쓰게: 확인 문제(코드 포함) 풀기·도구 [열기](그 도구 화면으로 — 돌아오면 다시 선생님 장을 따라감)
-      const slides = splitSlides(localized(d.doc, lang)).map(s => renderBlocks(s, { mode: 'slide', act: true }));
+      const slides = splitSlides(localized(d.doc, lang)).map(s => renderBlocks(s, { mode: 'slide', act: true, lang }));
       const D = openDeck({ slides, lang, start: slide, locked: true, closable: false, title: nm(d.lesson), eyebrow: nm(d.course), address: 'kakainfo.com' });
       D.el.dataset.lesson = encodeURIComponent(id);
       fillTools(D.el, id, true); paintQuiz(id, D.el);
@@ -526,8 +542,9 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button');
   if (b?.id === 'side-btn') { toggleSide(); return; }
   const rg = e.target.closest('[data-rail-go]');
-  if (rg) { if (tabSub) { tabSub = false; paintRail(currentId()); } const c = document.querySelector(`.kd .kd-tool[data-block="${CSS.escape(rg.dataset.railGo)}"]`); if (c) { c.scrollIntoView({ block: 'center', behavior: 'smooth' }); c.classList.add('is-flash'); setTimeout(() => c.classList.remove('is-flash'), 1400); } return; }
+  if (rg) { if (tabSub || railMax) { tabSub = false; railMax = false; paintRail(currentId()); } const c = document.querySelector(`.kd .kd-tool[data-block="${CSS.escape(rg.dataset.railGo)}"]`); if (c) { c.scrollIntoView({ block: 'center', behavior: 'smooth' }); c.classList.add('is-flash'); setTimeout(() => c.classList.remove('is-flash'), 1400); } return; }
   if (b?.dataset.railOpen !== undefined) { railToggle(b.dataset.railOpen); return; }
+  if (b?.dataset.railMax !== undefined) { railMax = !railMax; paintRail(currentId()); return; }
   if (b?.dataset.ntab) { tabSub = b.dataset.ntab === 'sub'; paintRail(currentId()); scrollTo(0, 0); return; }
   const op = e.target.closest('a[data-inline]');
   if (op && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0 && inRail(op)) { e.preventDefault(); railToggle(op.closest('.kd-tool').dataset.block); return; }
@@ -581,7 +598,7 @@ addEventListener('resize', fitFrames);
 // 그리고 평가가 아닌 연습 칸이라도 내 작업이 남는 도구(파이썬·스크래치·코랩·앱 인벤터·글쓰기). 연습 칸 상태는 진도(끝/하는 중/안 함). 본문의 칸은 제자리에 두고, 펼쳐 여는 도구는 오른쪽 칸 안에 연다(왼쪽 목록은 접힘).
 // 보고서 냄/고침은 학생 본인 응답(student_form_responses)을 읽어 보인다. 좁은 화면은 전처럼 카드 아래에 펼친다.
 const RAIL_MQ = matchMedia('(min-width: 1100px)');
-let railOpen = '', railHidSide = false, tabSub = false;
+let railOpen = '', railHidSide = false, tabSub = false, railMax = false;
 const RAIL_FIT = { scratch: 1024 }; // 이 폭보다 좁으면 줄여서
 // AI 실험실도(2026-12-01 사용자: 3-4 실생활 AI 프로그램 차시에 안 뜸) — 상태는 우리 모둠의 지금 단계
 const RAIL_TOOLS = new Set(['python', 'scratch', 'colab', 'appinventor', 'write', 'ailab', 'report']);
@@ -629,6 +646,17 @@ function paintRail(id) {
   }).join('');
   // 같으면 다시 그리지 않는다(누르는 사이 단추가 바뀌어 클릭이 사라지지 않게)
   const ul = aside.querySelector('.rail__list'); if (ul._h !== listHtml) { ul.innerHTML = listHtml; ul._h = listHtml; }
+  const sw = aside.querySelector('.rail__sw');
+  if (sw) {
+    const chips = items.map(it => {
+      const s = railSt(it), name = it.card.querySelector('.k-tool__name')?.textContent || '', can = INLINE.has(it.tool) && it.href, on = railOpen === it.bid;
+      const dot = s.cls === 'is-done' ? 'is-done' : s.st && s.st !== t().notStarted && s.st !== t().notYet ? 'is-doing' : '';
+      return `<button class="rail__chip${on ? ' is-on' : ''}" ${can ? `data-rail-open="${on ? '' : esc(it.bid)}"` : `data-rail-go="${esc(it.bid)}"`} aria-pressed="${on}" data-tip="${esc([name, s.st, s.due].filter(Boolean).join(' · '))}"><i class="rail__dot ${dot}"></i><span>${esc(name)}</span></button>`;
+    }).join('');
+    if (sw._h !== chips) { sw.innerHTML = chips; sw._h = chips; sw.querySelector('.is-on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+    const mx = aside.querySelector('[data-rail-max]'); if (mx) { mx.hidden = !RAIL_MQ.matches; mx.setAttribute('aria-pressed', railMax); mx.setAttribute('aria-label', railMax ? t().fSmall : t().fBig); mx.dataset.tip = railMax ? t().fSmall : t().fBig; mx.innerHTML = icon('expand'); }
+  }
+  lay.classList.toggle('rail-max', railMax && !!railOpen && RAIL_MQ.matches);
   fitFrames();
 }
 const inRail = a => !!document.querySelector('.layout.has-rail') && railItems(currentId()).some(x => x.bid === a.closest('.kd-tool')?.dataset.block);
@@ -636,7 +664,7 @@ function railToggle(bid) {
   const lay = document.querySelector('.layout'), aside = lay?.querySelector('.rail'), id = currentId(); if (!aside) return;
   const old = aside.querySelector('.rail__frame');
   if (old) { old.hidden = true; old.className = 'rail__closing'; frameSave(old).finally(() => { old.remove(); refreshAssess(id); loadReports(id); }); }
-  if (!bid || railOpen === bid) { railOpen = ''; lay.classList.remove('rail-open'); if (railHidSide) { document.body.classList.remove('side-off'); railHidSide = false; syncSideBtn(); } paintRail(id); return; }
+  if (!bid || railOpen === bid) { railOpen = ''; railMax = false; lay.classList.remove('rail-open', 'rail-max'); if (railHidSide) { document.body.classList.remove('side-off'); railHidSide = false; syncSideBtn(); } paintRail(id); return; }
   const it = railItems(id).find(x => x.bid === bid); if (!it?.href) return;
   // 같은 칸을 본문 아래에 펼쳐 두었으면 접는다(같은 화면 두 개 X)
   const under = it.card.nextElementSibling?.classList.contains('kd-frame') ? it.card.querySelector('a[data-inline]') : null; if (under) toggleFrame(under);
@@ -645,7 +673,7 @@ function railToggle(bid) {
   railOpen = bid; lay.classList.add('rail-open');
   const name = it.card.querySelector('.k-tool__name')?.textContent || '', box = document.createElement('div');
   box.className = 'rail__frame';
-  box.innerHTML = `<div class="rail__bar"><span>${esc(name)}</span><a class="k-ibtn" href="${esc(it.href)}" target="_blank" rel="noopener" aria-label="${esc(t().fTab)}" data-tip="${esc(t().fTab)}">${icon('link')}</a><button class="k-ibtn" data-rail-open="" aria-label="${esc(t().fClose)}" data-tip="${esc(t().fClose)}">${icon('x')}</button></div><iframe title="${esc(name)}" src="${esc(it.href + (it.href.includes('?') ? '&' : '?') + 'embed=1')}" allow="camera; microphone; clipboard-write; fullscreen"></iframe>`;
+  box.innerHTML = `<div class="rail__bar"><nav class="rail__sw" aria-label="${esc(t().railH)}"></nav><button class="k-ibtn" data-rail-max></button><a class="k-ibtn" href="${esc(it.href)}" target="_blank" rel="noopener" aria-label="${esc(t().fTab)}" data-tip="${esc(t().fTab)}">${icon('link')}</a><button class="k-ibtn rail__x" data-rail-open="" aria-label="${esc(t().fClose)}" data-tip="${esc(t().fClose)}">${icon('x')}</button></div><iframe title="${esc(name)}" src="${esc(it.href + (it.href.includes('?') ? '&' : '?') + 'embed=1')}" allow="camera; microphone; clipboard-write; fullscreen"></iframe>`;
   const ifr = box.querySelector('iframe'), vp = document.createElement('div'); vp.className = 'rail__vp'; ifr.replaceWith(vp); vp.append(ifr);
   const minW = RAIL_FIT[it.tool];
   if (minW) new ResizeObserver(() => { const w = vp.clientWidth, h = vp.clientHeight, s = Math.min(1, w / minW); vp.classList.toggle('is-fit', s < 1);

@@ -348,6 +348,14 @@ try {
   await sp.reload();
   await sp.waitForFunction(() => /실행하는 중/.test(document.getElementById('msg')?.textContent || ''), null, { timeout: 20000 });
   ok('앱 인벤터: 다시 열면 마지막 제출을 실행, 기록 2개, 버튼은 다시 제출', (await sp.$$('.hist li button')).length === 2 && (await sp.textContent('#send')) === '다시 제출' && (await sp.frameLocator('#run').locator('#phone-screen button').count()) > 0);
+  { // 제출칸 안(embed): 칸 높이에 맞춤 — 페이지 스크롤 없음, 실행기는 남은 높이 전부, 설명은 따로 스크롤
+    const vs = sp.viewportSize(); await sp.setViewportSize({ width: 1000, height: 760 });
+    await sp.goto(sp.url() + '&embed=1'); await sp.waitForSelector('#run', { timeout: 15000 }); await sp.waitForTimeout(400);
+    const eg = await sp.evaluate(() => ({ sh: document.scrollingElement.scrollHeight, ih: innerHeight, run: document.getElementById('run').getBoundingClientRect().height }));
+    ok('앱 인벤터(제출칸 안): 페이지 스크롤 없이 실행기가 높이 가득', eg.sh <= eg.ih + 1 && eg.run > eg.ih - 60, JSON.stringify(eg));
+    if (SHOT) await sp.screenshot({ path: SHOT + '/aia-stu-embed.png' });
+    await sp.setViewportSize(vs);
+  }
   await tp.goto('http://localhost:8098/k/work.html?lesson=L4');
   await tp.waitForSelector('[data-stu="StuA"]', { timeout: 20000 });
   await tp.waitForFunction(() => /컴포넌트/.test(document.querySelector('[data-stu="StuA"]')?.textContent || ''), null, { timeout: 15000 }).catch(() => {});

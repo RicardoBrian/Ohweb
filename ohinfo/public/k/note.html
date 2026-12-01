@@ -29,7 +29,7 @@
 <body>
 <div class="sk-head" aria-hidden="true"><span class="sk" style="width:92px;height:22px"></span></div>
 <script type="module">
-import { LANGS, fsDecode, localized, renderBlocks, DOC_CSS } from '/kaka/render.js?v=1142';
+import { LANGS, fsDecode, localized, renderBlocks, DOC_CSS } from '/kaka/render.js?v=1201';
 import { LOGO_SVG } from '/kaka/logo.js';
 
 document.head.insertAdjacentHTML('beforeend', `<style>${DOC_CSS}</style>`);
@@ -54,7 +54,7 @@ function paint(state) {
   document.documentElement.lang = lang;
   if (state === 'note') {
     document.title = `${title()} · kaká`;
-    const body = renderBlocks(localized(note, lang), { mode: 'read' });
+    const body = renderBlocks(localized(note, lang), { mode: 'read', lang });
     document.body.innerHTML = top() + `<main class="page"><h1 class="t-display">${esc(title())}</h1>
       <article class="kd" lang="${lang}">${body || `<p class="k-muted">${esc(t().empty)}</p>`}</article></main>`;
   } else if (state === 'lock' || state === 'wrong') {

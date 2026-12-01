@@ -2,6 +2,14 @@
 // 선생님 화면은 https://kakainfo.com/kaka/render.js 로 불러온다(_headers 의 CORS 허용).
 // 문서: { blocks: [{id, type, data}], tr: { zh|ru|en: { [blockId]: { src, data } } } }
 export const LANGS = [['ko', '한국어'], ['zh', '中文'], ['ru', 'Русский'], ['en', 'English']];
+// 학생 화면 언어별 도구 이름(blockHtml 의 lang)
+const TOOLS_TR = {
+  zh: { scratch: 'Scratch', python: 'Python', quiz: '小测验', board: '留言板', colab: 'Colab', ailab: 'AI实验室', exam: '考试', appinventor: 'App Inventor', makecode: 'MakeCode', write: '写作', report: '报告' },
+  ru: { scratch: 'Scratch', python: 'Python', quiz: 'Проверка', board: 'Доска', colab: 'Colab', ailab: 'AI-лаборатория', exam: 'Экзамен', appinventor: 'App Inventor', makecode: 'MakeCode', write: 'Текст', report: 'Отчёт' },
+  en: { scratch: 'Scratch', python: 'Python', quiz: 'Quiz', board: 'Board', colab: 'Colab', ailab: 'AI Lab', exam: 'Exam', appinventor: 'App Inventor', makecode: 'MakeCode', write: 'Writing', report: 'Report' },
+};
+const COPY_L = { ko: ['복사', '복사됨'], zh: ['复制', '已复制'], ru: ['Копировать', 'Скопировано'], en: ['Copy', 'Copied'] };
+const copyL = el => COPY_L[el?.closest?.('[lang]')?.getAttribute('lang')?.slice(0, 2)] || COPY_L.ko;
 export const TOOLS = { scratch: '스크래치', python: '파이썬', quiz: '확인 문제', board: '게시판', colab: '코랩', ailab: 'AI 실험실', exam: '시험', appinventor: '앱 인벤터 실행기', makecode: 'MakeCode', write: '글쓰기', report: '보고서' };
 
 // Firestore는 undefined 값과 배열 안의 배열(표 칸)을 받지 않는다 → 저장할 때 {_a: [...]}로 감싸고, 읽을 때 푼다.
@@ -111,7 +119,7 @@ if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') 
   for (const ev of ['copy', 'cut', 'contextmenu', 'dragstart', 'selectstart']) document.addEventListener(ev, e => { if (e.target.closest?.('.kd-nocopy')) e.preventDefault(); }, true);
   document.addEventListener('click', e => {
     const b = e.target.closest?.('.kd-code__copy'); if (!b) return;
-    navigator.clipboard?.writeText(b.parentElement.querySelector('pre').textContent).then(() => { b.textContent = '복사됨'; setTimeout(() => { b.textContent = '복사'; }, 1200); }).catch(() => {});
+    navigator.clipboard?.writeText(b.parentElement.querySelector('pre').textContent).then(() => { b.textContent = copyL(b)[1]; setTimeout(() => { b.textContent = copyL(b)[0]; }, 1200); }).catch(() => {});
   });
 }
 
@@ -259,7 +267,7 @@ function runHtml(d) {
     <details class="kd-q__stdin"><summary data-kl="input">입력</summary><textarea class="k-input" rows="2" spellcheck="false"></textarea></details></div>
     <pre class="kd-q__out" hidden></pre></div>`;
 }
-export function blockHtml(b, { mode = 'read', act = false } = {}) {
+export function blockHtml(b, { mode = 'read', act = false, lang = 'ko' } = {}) {
   const d = b.data || {}, live = mode === 'read' || act;
   switch (b.type) {
     case 'header': { const lv = Math.min(3, Math.max(1, d.level || 2)); return `<h${lv + 1} class="kd-h kd-h${lv}">${clean(d.text)}</h${lv + 1}>`; }
@@ -274,12 +282,12 @@ export function blockHtml(b, { mode = 'read', act = false } = {}) {
     case 'code': { const lang = CODE_LANGS[d.lang] ? d.lang : '';
       // 파이썬 코드 블록 run: 'show' = 보기 코드(실행만, 고르기·복사 막음) · 'try' = 연습 칸(고치고 실행, 저장 안 함) — §8.24
       if (d.run === 'show' || d.run === 'try') return runHtml(d);
-      return `<div class="k-code kd-code">${lang ? `<span class="kd-code__lang">${CODE_LANGS[lang]}</span>` : ''}<button type="button" class="kd-code__copy" data-copy>복사</button><pre><code${lang ? ` class="language-${PRISM_OF[lang] || lang}"` : ''}>${esc(d.code)}</code></pre></div>`; }
+      return `<div class="k-code kd-code">${lang ? `<span class="kd-code__lang">${CODE_LANGS[lang]}</span>` : ''}<button type="button" class="kd-code__copy" data-copy>${COPY_L[lang]?.[0] || '복사'}</button><pre><code${lang ? ` class="language-${PRISM_OF[lang] || lang}"` : ''}>${esc(d.code)}</code></pre></div>`; }
     case 'math': return d.tex ? `<div class="kd-math"><span class="kd-eq kd-eq--block">${esc(d.tex)}</span></div>` : '';
     case 'bookmark': { if (!/^https?:\/\//i.test(d.url || '')) return ''; let host = d.url; try { host = new URL(d.url).hostname.replace(/^www\./, ''); } catch { /* 그대로 */ }
       return `<a class="kd-bm" href="${esc(d.url)}" target="_blank" rel="noopener"><span class="kd-bm__text"><span class="kd-bm__t">${clean(d.title) || esc(host)}</span>${d.desc ? `<span class="kd-bm__d">${clean(d.desc)}</span>` : ''}<span class="kd-bm__u">${esc(host)}</span></span>${/^https:\/\//.test(d.image || '') ? `<span class="kd-bm__img"><img src="${esc(d.image)}" alt="" loading="lazy" onerror="this.parentNode.remove()"></span>` : ''}</a>`; }
     case 'table': return `<div class="kd-table"><table class="k-table">${(d.content || []).map((r, i) => `<tr>${r.map(c => (i === 0 && d.withHeadings) ? `<th>${clean(c)}</th>` : `<td>${clean(c)}</td>`).join('')}</tr>`).join('')}</table></div>`;
-    case 'tool': return `<div class="k-tool kd-tool" data-block="${esc(b.id)}"><div class="k-tool__head"><span class="k-tag">${esc(TOOLS[d.tool] || d.tool)}</span><span class="k-tool__name">${esc(d.title)}</span></div>${d.desc ? `<p class="k-tool__desc">${clean(d.desc)}</p>` : ''}${d.tool === 'quiz' ? quizHtml(b, live ? 'read' : mode) : ''}${live && (['python', 'scratch', 'colab', 'appinventor', 'makecode', 'write'].includes(d.tool)) ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="${d.tool}"></div>` : ''}${live && d.tool === 'board' && d.board?.name ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="board" data-href="${esc(boardHref(d.board))}" data-board="${esc(JSON.stringify(d.board))}"></div>` : ''}${live && d.tool === 'exam' ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="exam" data-href="/exam.html"></div>` : ''}${live && d.tool === 'report' && d.form?.id ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="report" data-href="/k/form.html?id=${encodeURIComponent(d.form.id)}"></div>` : ''}${live && d.tool === 'ailab' && d.lab?.id ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="ailab" data-href="/ailab.html?as=${encodeURIComponent(d.lab.id)}"></div>` : ''}</div>`;
+    case 'tool': return `<div class="k-tool kd-tool" data-block="${esc(b.id)}"><div class="k-tool__head"><span class="k-tag">${esc(TOOLS_TR[lang]?.[d.tool] || TOOLS[d.tool] || d.tool)}</span><span class="k-tool__name">${esc(d.title)}</span></div>${d.desc ? `<p class="k-tool__desc">${clean(d.desc)}</p>` : ''}${d.tool === 'quiz' ? quizHtml(b, live ? 'read' : mode) : ''}${live && (['python', 'scratch', 'colab', 'appinventor', 'makecode', 'write'].includes(d.tool)) ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="${d.tool}"></div>` : ''}${live && d.tool === 'board' && d.board?.name ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="board" data-href="${esc(boardHref(d.board))}" data-board="${esc(JSON.stringify(d.board))}"></div>` : ''}${live && d.tool === 'exam' ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="exam" data-href="/exam.html"></div>` : ''}${live && d.tool === 'report' && d.form?.id ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="report" data-href="/k/form.html?id=${encodeURIComponent(d.form.id)}"></div>` : ''}${live && d.tool === 'ailab' && d.lab?.id ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="ailab" data-href="/ailab.html?as=${encodeURIComponent(d.lab.id)}"></div>` : ''}</div>`;
     case 'timer': return mode === 'slide' ? `<div class="kd-timer" data-min="${Number(d.minutes) || 5}"><button class="k-btn kd-timer__btn">${Number(d.minutes) || 5}분 타이머 시작</button><span class="kd-timer__label">${esc(d.label)}</span></div>` : '';
     case 'note': case 'slide': return '';
     default: return '';

@@ -149,7 +149,7 @@ try {
   ok('넓은 화면: 오른쪽 제출할 것에 AI 실험실 · 5단계 · [열기]', /가위바위보 AI/.test(await p.textContent('.rail__it').catch(() => '')) && /5단계/.test(await p.textContent('.rail__it .kd-assess__st').catch(() => '')) && await p.isVisible('.rail__it [data-rail-open]'), await p.textContent('.rail').catch(() => 'rail 없음'));
   await p.click('.rail__it [data-rail-open]');
   ok('오른쪽 [열기] → 오른쪽 칸 안에 AI 실험실', !!await p.waitForSelector('.rail__frame iframe[src*="ailab.html"]', { timeout: 10000 }).catch(() => null));
-  await p.click('.rail__bar [data-rail-open]');
+  await p.click('.rail__x');
   // 스크래치는 1024 폭으로 그려 오른쪽 칸에 맞게 줄인다(2026-12-01 사용자: 스크래치가 잘림)
   await p.goto('http://localhost:8099/k/#lesson=L2'); await p.waitForSelector('.rail__it [data-rail-open="s1"]', { timeout: 20000 });
   await p.click('.rail__it [data-rail-open="s1"]');
@@ -157,7 +157,7 @@ try {
   const fit = await p.evaluate(() => { const v = document.querySelector('.rail__vp'), f = v?.querySelector('iframe'); return f && { vw: v.clientWidth, fw: f.offsetWidth, tf: f.style.transform, right: Math.round(f.getBoundingClientRect().right), vr: Math.round(v.getBoundingClientRect().right), bottom: Math.round(f.getBoundingClientRect().bottom), vb: Math.round(v.getBoundingClientRect().bottom) }; });
   ok('스크래치: 오른쪽 칸에 1024 폭을 줄여 꼭 맞게(잘림 없음)', fit && fit.fw === 1024 && /scale\(0\.\d+/.test(fit.tf) && Math.abs(fit.right - fit.vr) <= 2 && Math.abs(fit.bottom - fit.vb) <= 2, JSON.stringify(fit));
   if (SHOT) { await p.waitForTimeout(9000); await p.screenshot({ path: `${SHOT}/rail-scratch.png` }); }
-  await p.click('.rail__bar [data-rail-open]');
+  await p.click('.rail__x');
 
   // ── 스크래치 "우리 모둠 AI" 확장 블록 ──
   const call = async body => { const res = await lessonApi({ request: new Request('http://x/api/lesson', { method: 'POST', body: JSON.stringify({ idToken: tokA, studentDocId: 'StuA', ...body }) }), env: apiEnv }); return res.json(); };
