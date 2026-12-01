@@ -46,6 +46,11 @@
   .file img { display: block; max-width: 100%; border-radius: var(--radius-md); border: 1px solid var(--line); cursor: zoom-in; }
   .file pre { white-space: pre-wrap; word-break: break-word; font: 400 14px/21px var(--font-sans); background: var(--surface-2); border-radius: var(--radius-md); padding: 10px 12px; max-height: 360px; overflow: auto; margin: 0 0 var(--space-2); }
   .disp textarea { margin-top: var(--space-2); }
+  /* 점수 확인 서명(2026-12-01 사용자: 이의신청도 있지만 동의하면 서명도) */
+  .sign canvas { display: block; width: 100%; max-width: 480px; aspect-ratio: 3 / 1; margin-top: var(--space-2); background: #fff; border: 1px dashed var(--line-strong, #bbb); border-radius: var(--radius-md); touch-action: none; cursor: crosshair; }
+  .sign .sig { display: block; width: 100%; max-width: 320px; margin-top: var(--space-2); background: #fff; border: 1px solid var(--line); border-radius: var(--radius-md); }
+  .sign .foot { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); max-width: 480px; }
+  .sign .foot .grow { flex: 1; }
   .disp .foot { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
   .disp .foot .grow { flex: 1; }
   .cnt { font: 400 13px/18px var(--font-sans); color: var(--ink-3); font-variant-numeric: tabular-nums; }
@@ -59,7 +64,7 @@
 // 내 점수(옛 score.html, PLATFORM-DESIGN §8.19). 데이터 그대로: score_results(studentId == 본인, published == true만 — 규칙)
 // {title, subject, term, score, maxScore, status(normal|missing|absent|credited), items[{label, score, max, reason}], deductions[{code, label}],
 //  memo(학생에게 보이는 메모), files[{id, name}](선생님 드라이브 — Apps Script score-drive.gs가 본인 확인 뒤 보내 줌), fromExam,
-//  dispute{text, at, checked}(학생이 쓰는 칸은 이것 하나), publishedAt, updatedAt}
+//  dispute{text, at, checked}, agree{sig(서명 PNG data URL), at}(학생이 쓰는 칸은 이 둘), publishedAt, updatedAt}
 import { LOGO_SVG } from '/kaka/logo.js?v=1128';
 import { session, getLang, esc, stuNo } from '/k/stu.js?v=1201';
 import { authReady } from '/session.js';
@@ -100,7 +105,18 @@ const LANGS = {
 };
 const BACK = { ko: '수업으로', zh: '返回课堂', ru: 'К урокам', en: 'Back to lessons' };
 const ALL = { ko: '목록으로', zh: '返回列表', ru: 'К списку', en: 'All scores' };
+const SIGN = {
+  ko: { sign: '점수 확인 서명', signHelp: '점수와 감점 사유를 확인했고 동의하면 아래 칸에 서명하세요. 이상한 점이 있으면 서명하지 말고 이의신청을 보내세요.', signPh: '아래 칸에 손가락이나 마우스로 서명하세요.',
+        clear: '지우기', agreeBtn: '동의하고 서명', agreed: '동의·서명함', signAgain: '다시 서명', signEmpty: '서명 칸에 서명해 주세요.', signed: '서명했어요.', signChanged: '서명한 뒤 점수가 바뀌었어요. 다시 확인하고 서명해 주세요.' },
+  zh: { sign: '成绩确认签名', signHelp: '确认分数和扣分原因并且同意的话，请在下面签名。如果有问题，请不要签名，先提出异议。', signPh: '请用手指或鼠标在下面签名。',
+        clear: '清除', agreeBtn: '同意并签名', agreed: '已同意并签名', signAgain: '重新签名', signEmpty: '请在签名栏里签名。', signed: '已签名。', signChanged: '签名后分数有变化，请重新确认并签名。' },
+  ru: { sign: 'Подпись: с баллами согласен', signHelp: 'Если вы проверили баллы и причины снижения и согласны, подпишитесь ниже. Если что-то не так, не подписывайте, а отправьте апелляцию.', signPh: 'Подпишитесь ниже пальцем или мышью.',
+        clear: 'Стереть', agreeBtn: 'Согласен, подписать', agreed: 'Согласен, подписано', signAgain: 'Подписать заново', signEmpty: 'Поставьте подпись в поле.', signed: 'Подписано.', signChanged: 'После подписи баллы изменились. Проверьте и подпишите заново.' },
+  en: { sign: 'Sign to agree', signHelp: 'If you have checked your score and deductions and agree, sign below. If something looks wrong, do not sign — send a review request instead.', signPh: 'Sign below with your finger or mouse.',
+        clear: 'Clear', agreeBtn: 'Agree and sign', agreed: 'Agreed and signed', signAgain: 'Sign again', signEmpty: 'Please sign in the box.', signed: 'Signed.', signChanged: 'Your score changed after you signed. Please check and sign again.' },
+};
 const lang = getLang(LANGS), L = LANGS[lang];
+Object.assign(L, SIGN[lang] || SIGN.ko);
 const $ = s => document.querySelector(s);
 document.title = `${L.title} · kaká`;
 document.documentElement.lang = lang;
@@ -121,6 +137,7 @@ const scoreOf = (r, cls) => r.score == null ? `<span class="${cls}"><span class=
 const chips = r => {
   const out = [], st = L.status[r.status];
   if (st) out.push(`<span class="k-chip">${esc(st)}</span>`);
+  if (r.agree) out.push(`<span class="k-chip k-chip--done">${esc(L.agreed)}</span>`);
   if (r.dispute) out.push(`<span class="k-chip ${r.dispute.checked ? 'k-chip--done' : 'k-chip--warn'}">${esc(L.dispute)} · ${esc(r.dispute.checked ? L.checked : L.received)}</span>`);
   return out.length ? `<div class="chips">${out.join('')}</div>` : '';
 };
@@ -149,12 +166,14 @@ function detail(r) {
       ${ded.length ? ded.map(x => `<div class="row"><span class="code">${esc(x.code)}</span><span class="grow">${esc(x.label)}</span></div>`).join('') : `<p class="empty">${esc(L.noDed)}</p>`}</section>` : ''}
     ${(r.files || []).length ? `<section class="sec"><h2>${esc(L.files)}</h2>${r.files.map((f, i) => `<div class="file" data-fi="${i}"><div class="name">${esc(f.name)}</div><div class="body"><p class="hint">${esc(L.loading)}</p></div></div>`).join('')}</section>` : ''}
     ${r.memo ? `<section class="sec"><h2>${esc(L.memo)}</h2><p class="memo">${esc(r.memo)}</p></section>` : ''}
+    ${signHtml(r)}
     <section class="sec disp"><h2>${esc(L.dispute)}</h2>
       ${d ? `<p class="hint">${esc(L.mine)} · ${esc(fmt(d.at))} · ${esc(d.checked ? L.checked : L.received)}</p><p class="quote">${esc(d.text)}</p>` : `<p class="hint" style="margin:0">${esc(L.disputeHelp)}</p>`}
       <textarea class="k-textarea" id="dt" maxlength="500" rows="3" placeholder="${esc(L.disputePh)}"></textarea>
       <div class="foot"><span class="cnt" id="dc">0/500</span><span class="grow"></span><button class="k-btn k-btn--primary" id="ds">${esc(d ? L.resend : L.send)}</button></div>
       <p id="dm"></p></section>`;
   files(r);
+  signWire(r);
   const ta = $('#dt');
   ta.oninput = () => { $('#dc').textContent = `${ta.value.length}/500`; };
   $('#ds').onclick = async () => {
@@ -168,6 +187,42 @@ function detail(r) {
       detail(r);
       $('#dm').className = 'ok'; $('#dm').textContent = L.sent;
     } catch (e) { console.error(e); m.className = 'err'; m.textContent = `${L.error}: ${e.code || e.message}`; $('#ds').disabled = false; }
+  };
+}
+
+// 점수 확인 서명 — 동의하면 서명(손가락·마우스로 그린 그림)을 agree{sig, at}에 남긴다. 서명 뒤 점수가 바뀌면 다시 서명하게.
+const sigSrc = a => typeof a?.sig === 'string' && a.sig.startsWith('data:image/png;base64,') ? a.sig : '';
+const signStale = r => !!r.agree && millis(r.updatedAt) > millis(r.agree.at) + 1000;
+function signHtml(r) {
+  const a = r.agree, done = a && !signStale(r);
+  return `<section class="sec sign"><h2>${esc(L.sign)}</h2>
+    ${a ? `<p class="hint" style="margin:0">${esc(L.agreed)} · ${esc(fmt(a.at))}</p>${sigSrc(a) ? `<img class="sig" src="${sigSrc(a)}" alt="${esc(L.sign)}">` : ''}${signStale(r) ? `<p class="err">${esc(L.signChanged)}</p>` : ''}`
+      : `<p class="hint" style="margin:0">${esc(L.signHelp)}</p>`}
+    <div id="padw" ${done ? 'hidden' : ''}><p class="hint">${esc(L.signPh)}</p><canvas id="pad" width="600" height="200" aria-label="${esc(L.sign)}"></canvas>
+      <div class="foot"><button class="k-btn k-btn--ghost k-btn--sm" id="pc">${esc(L.clear)}</button><span class="grow"></span><button class="k-btn k-btn--primary" id="pa">${esc(L.agreeBtn)}</button></div></div>
+    ${done ? `<p><button class="k-btn k-btn--sm" id="pre">${esc(L.signAgain)}</button></p>` : ''}
+    <p id="pm"></p></section>`;
+}
+function signWire(r) {
+  const cv = $('#pad'); if (!cv) return;
+  const ctx = cv.getContext('2d'); let down = false, any = false, last = null;
+  ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#111';
+  const pt = e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) * cv.width / b.width, (e.clientY - b.top) * cv.height / b.height]; };
+  cv.onpointerdown = e => { down = true; last = pt(e); cv.setPointerCapture?.(e.pointerId); e.preventDefault(); };
+  cv.onpointermove = e => { if (!down) return; const p = pt(e); ctx.beginPath(); ctx.moveTo(...last); ctx.lineTo(...p); ctx.stroke(); last = p; any = true; };
+  cv.onpointerup = cv.onpointercancel = () => { down = false; };
+  $('#pc').onclick = () => { ctx.clearRect(0, 0, cv.width, cv.height); any = false; };
+  if ($('#pre')) $('#pre').onclick = () => { $('#padw').hidden = false; $('#pre').hidden = true; };
+  $('#pa').onclick = async () => {
+    const m = $('#pm');
+    if (!any) { m.className = 'err'; m.textContent = L.signEmpty; return; }
+    $('#pa').disabled = true;
+    try {
+      await updateDoc(doc(db, 'score_results', r.id), { agree: { sig: cv.toDataURL('image/png'), at: serverTimestamp() } });
+      Object.assign(r, (await getDoc(doc(db, 'score_results', r.id))).data());
+      detail(r);
+      $('#pm').className = 'ok'; $('#pm').textContent = L.signed;
+    } catch (e) { console.error(e); m.className = 'err'; m.textContent = `${L.error}: ${e.code || e.message}`; $('#pa').disabled = false; }
   };
 }
 
