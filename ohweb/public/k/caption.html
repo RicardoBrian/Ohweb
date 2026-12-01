@@ -16,10 +16,8 @@
 <link rel="stylesheet" href="k.css?v=1128">
 <style>
   .cap { max-width: 560px; display: grid; gap: var(--space-4); }
-  .cls { display: grid; gap: var(--space-2); }
-  .cls button { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); width: 100%; min-height: 52px; padding: 10px 14px; border: 1px solid var(--line-strong, #ccc); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: 600 17px/24px var(--font-sans); text-align: left; cursor: pointer; }
-  .cls button small { font: 400 13px/18px var(--font-sans); color: var(--ink-2); }
-  .cls button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  /* 과목 - 학급 드롭다운(2026-12-01 사용자: 버튼 말고 드롭다운) */
+  .cls { display: block; width: 100%; box-sizing: border-box; min-height: 52px; padding: 10px 14px; border: 1px solid var(--line-strong, #ccc); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: 600 17px/24px var(--font-sans); }
   .go { width: 100%; min-height: 64px; font-size: 19px; }
   .go.is-on { background: var(--danger, #c92a2a); border-color: var(--danger, #c92a2a); }
   /* teacherCaption 이 그리는 작은 창(.kcc-t)을 이 화면에서는 크게, 제자리에 */
@@ -60,13 +58,13 @@ const sent = [];
 document.body.innerHTML = header('tools') + `<main class="k-page"><div class="k-page__head"><h1 class="t-display">실시간 자막</h1>
   <p class="k-muted" style="margin:0">이 화면(폰)을 켜 두고 말하면, 고른 반 학생 중 영어·중국어·러시아어로 보는 학생 화면 아래에 번역이 뜹니다. 아래에 학생에게 간 최근 두 줄이 보입니다. 폰 브라우저 메뉴의 <b>홈 화면에 추가</b>로 앱처럼 쓸 수 있습니다.</p></div>
   <div class="cap">
-    <div class="cls" id="cls">${targets.map((t, i) => `<button type="button" data-t="${i}">${esc(t.label)} · ${esc(t.name)}<small>${esc(t.school)}${t.id === last ? ' · 지난번' : ''}</small></button>`).join('') || '<p class="k-muted">반이 있는 과목이 없습니다.</p>'}</div>
+    ${targets.length ? `<select class="cls" id="cls" aria-label="과목 - 학급">${targets.map((t, i) => `<option value="${i}">${esc(t.name)} - ${esc(t.label)}${t.id === last ? ' (지난번)' : ''}</option>`).join('')}</select>` : '<p class="k-muted">반이 있는 과목이 없습니다.</p>'}
     <button class="k-btn k-btn--primary go" id="go" ${pick ? '' : 'disabled'}>자막 시작</button>
     <div id="live"></div>
     <ul class="sent" id="sent"></ul>
   </div></main>`;
 
-const paintCls = () => $('#cls').querySelectorAll('[data-t]').forEach(b => { b.setAttribute('aria-pressed', String(targets[b.dataset.t] === pick)); b.disabled = !!eng?.isOn(); });
+const paintCls = () => { const s = $('#cls'); if (!s) return; s.value = String(targets.indexOf(pick)); s.disabled = !!eng?.isOn(); };
 function paintGo() {
   const on = !!eng?.isOn();
   $('#go').classList.toggle('is-on', on);
@@ -81,7 +79,7 @@ async function wake(on) {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && eng?.isOn()) wake(true); });
 
-$('#cls').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b || eng?.isOn()) return; pick = targets[b.dataset.t]; paintCls(); });
+$('#cls')?.addEventListener('change', e => { if (eng?.isOn()) return; pick = targets[e.target.value]; paintCls(); });
 $('#go').onclick = () => {
   if (eng?.isOn()) { eng.stop(); return; }
   if (!pick) return;
