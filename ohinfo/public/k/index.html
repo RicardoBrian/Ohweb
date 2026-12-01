@@ -5,6 +5,29 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>kaká</title>
 <link rel="icon" href="/kaka/favicon.svg" type="image/svg+xml">
+<!-- 빨리 뜨게: kakainfo.com 은 한국 밖(싱가포르) 데이터센터로 응답해 요청 한 번이 0.3초쯤 걸린다.
+     줄줄이 받지 않도록 필요한 파일을 여기서 한꺼번에 미리 받는다. 글꼴 주소는 kaka.css 의 @import 와 똑같아야 한다. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+KR:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600&display=swap">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js">
+<link rel="modulepreload" href="/firebase-config.js">
+<link rel="modulepreload" href="/session.js">
+<!-- 아래 import 줄의 ?v= 를 바꾸면 여기도 같이 바꾼다(다르면 두 번 받는다). -->
+<link rel="modulepreload" href="/k/stu.js?v=1201">
+<link rel="modulepreload" href="/kaka/logo.js?v=1128">
+<link rel="modulepreload" href="/kaka/icons.js?v=1137">
+<link rel="modulepreload" href="/k/board.js?v=1128">
+<link rel="modulepreload" href="/kaka/render.js?v=1201">
+<link rel="modulepreload" href="/kaka/deck.js?v=1141">
+<link rel="modulepreload" href="/kaka/live.js?v=1134">
+<link rel="modulepreload" href="/k/back.js">
+<link rel="modulepreload" href="/exam-lock.js">
+<link rel="modulepreload" href="/escape.js">
+<link rel="modulepreload" href="/kaka/icons.js?v=1134">
 <link rel="stylesheet" href="/kaka/kaka.css?v=1128">
 <style>
   .k-header { position: sticky; top: 0; z-index: 10; }
