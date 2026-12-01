@@ -317,7 +317,7 @@ try {
   await sp.waitForSelector('.kd-tool__slot a', { timeout: 15000 });
   ok('학생: [열기] → /k/aia.html', (await sp.getAttribute('.kd-tool__slot a', 'href')) === '/k/aia.html?lesson=L4&block=ai1');
   await sp.goto(new URL(await sp.getAttribute('.kd-tool__slot a', 'href'), sp.url()).href); // [열기]는 노트 안에 펼침 — 도구 화면은 주소로 직접
-  await sp.waitForSelector('#pick', { timeout: 15000 });
+  await sp.waitForSelector('#send', { timeout: 15000 });
   ok('앱 인벤터: 처음엔 제출 버튼이 꺼져 있음', await sp.isDisabled('#send'));
   ok('앱 인벤터 코드: 열기는 코드 로그인 화면, 코드가 없으면 등록 칸', (await sp.getAttribute('.acts a', 'href')) === 'https://code.appinventor.mit.edu/' && await sp.isVisible('#code-in'));
   await sp.fill('#code-in', 'loss eat - non-foil'); await sp.click('#code-form button');
