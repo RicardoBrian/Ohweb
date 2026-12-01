@@ -211,6 +211,22 @@ try {
     ok('5. 오른쪽에 열면 넓어지고 왼쪽 목록은 접힘, 본문은 왼쪽에 그대로', await sp.evaluate(() => { const r = document.querySelector('.rail').getBoundingClientRect(), m = document.querySelector('.layout > main').getBoundingClientRect(); return r.width >= 440 && !document.querySelector('.side').offsetWidth && m.right <= r.left + 1 && m.width >= 560; }),
       await sp.evaluate(() => JSON.stringify([document.querySelector('.rail').offsetWidth, document.querySelector('.layout > main').offsetWidth])));
     if (SHOT) await sp.screenshot({ path: SHOT + '/flow-rail.png' });
+    // FHD: 노트는 왼쪽에 붙고 오른쪽 칸이 남는 폭을 씀 · [목록] 단추 동작 · 왼쪽 끝 끌어 폭 조절(2026-12-01 사용자)
+    await sp.setViewportSize({ width: 1920, height: 1000 }); await sp.waitForTimeout(300);
+    const geo = () => sp.evaluate(() => { const r = document.querySelector('.rail').getBoundingClientRect(), m = document.querySelector('.layout > main').getBoundingClientRect(); return { rw: Math.round(r.width), rl: Math.round(r.left), ml: Math.round(m.left), mr: Math.round(m.right), side: document.querySelector('.side').offsetWidth }; });
+    let g = await geo();
+    ok('FHD: 노트 왼쪽에 붙음, 오른쪽 칸 1000px 넘게', g.ml < 10 && g.rw >= 1000 && g.mr <= g.rl + 1, JSON.stringify(g));
+    if (SHOT) await sp.screenshot({ path: SHOT + '/flow-rail-fhd.png' });
+    await sp.click('#side-btn'); await sp.waitForTimeout(200); g = await geo();
+    ok('FHD: 펼친 채 [목록] 단추 → 목록 보임(노트는 목록 오른쪽)', g.side > 200 && g.ml >= g.side - 1 && g.rw >= 400, JSON.stringify(g));
+    await sp.click('#side-btn'); await sp.waitForTimeout(200);
+    const gr = await sp.locator('.rail__grip').boundingBox();
+    await sp.mouse.move(gr.x + 4, 500); await sp.mouse.down(); await sp.mouse.move(1200, 500, { steps: 5 }); await sp.mouse.up();
+    g = await geo();
+    ok('끌어서 폭 조절: 왼쪽 끝을 1200 으로 → 칸 폭 720', Math.abs(g.rw - 720) < 6, JSON.stringify(g));
+    ok('폭 기억', await sp.evaluate(() => localStorage.getItem('kaka_rail_w')) === '720px');
+    await sp.evaluate(() => { localStorage.removeItem('kaka_rail_w'); document.querySelector('.layout').style.removeProperty('--rail-user'); });
+    await sp.setViewportSize({ width: 1280, height: 860 });
     await rf.locator('textarea').fill('펭귄 종류를 맞히는 문제');
     await sp.waitForTimeout(900);
     await sp.click('.rail__bar [data-rail-open]');
