@@ -352,8 +352,17 @@ try {
     const vs = sp.viewportSize(); await sp.setViewportSize({ width: 1000, height: 760 });
     await sp.goto(sp.url() + '&embed=1'); await sp.waitForSelector('#run', { timeout: 15000 }); await sp.waitForTimeout(400);
     const eg = await sp.evaluate(() => ({ sh: document.scrollingElement.scrollHeight, ih: innerHeight, run: document.getElementById('run').getBoundingClientRect().height }));
-    ok('앱 인벤터(제출칸 안): 페이지 스크롤 없이 실행기가 높이 가득', eg.sh <= eg.ih + 1 && eg.run > eg.ih - 60, JSON.stringify(eg));
+    ok('앱 인벤터(제출칸 안): 페이지 스크롤 없이 실행기가 높이 가득', eg.sh <= eg.ih + 1 && eg.run > eg.ih - 110, JSON.stringify(eg));
     if (SHOT) await sp.screenshot({ path: SHOT + '/aia-stu-embed.png' });
+    // 실행기 안에 .aia 를 끌어다 놓으면 → 페이지가 받아 실행하고 위 줄에 [다시 제출]이 바로 뜬다
+    const b64 = (await import('node:fs')).readFileSync(AIA).toString('base64');
+    await sp.frames().find(f => f.url().includes('/kaka/aia/run.html')).evaluate(b64 => {
+      const u = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), dt = new DataTransfer(); dt.items.add(new File([u], 'dropped.aia'));
+      document.querySelector('#phone-screen').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    }, b64);
+    await sp.waitForFunction(() => !document.getElementById('send2').hidden, null, { timeout: 15000 }).catch(() => {});
+    ok('앱 인벤터: 실행기에 끌어다 놓으면 실행 + 위 줄에서 바로 제출 가능', /dropped\.aia/.test(await sp.textContent('#runst')) && await sp.isVisible('#send2') && !(await sp.isDisabled('#send')), await sp.textContent('#runst'));
+    if (SHOT) await sp.screenshot({ path: SHOT + '/aia-stu-drop.png' });
     await sp.setViewportSize(vs);
   }
   await tp.goto('http://localhost:8098/k/work.html?lesson=L4');

@@ -97,5 +97,14 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       new MutationObserver(ms => ms.forEach(m => m.type === 'characterData' ? fix(m.target) : m.addedNodes.forEach(fix))).observe(document.body, { childList: true, subtree: true, characterData: true });
     })();
     </script>
+    <script>
+    // 노트 안(?embed=1): 실행기에 끌어다 놓거나 고른 파일은 부모(k/aia.html)로 넘긴다 — 거기서 실행하고 바로 [제출](2026-12-01 사용자: 테스트 따로 제출 따로 X)
+    if (new URLSearchParams(location.search).has('embed') && window.parent !== window) {
+      const hand = f => { if (!f) return; f.arrayBuffer().then(buf => window.parent.postMessage({ type: 'kaka-aia-drop', name: f.name, size: f.size, buf }, location.origin, [buf])); };
+      addEventListener('dragover', e => { e.preventDefault(); e.stopImmediatePropagation(); }, true);
+      addEventListener('drop', e => { e.preventDefault(); e.stopImmediatePropagation(); hand(e.dataTransfer?.files?.[0]); }, true);
+      addEventListener('change', e => { if (e.target?.type !== 'file') return; e.stopImmediatePropagation(); hand(e.target.files?.[0]); e.target.value = ''; }, true);
+    }
+    </script>
   </body>
 </html>
