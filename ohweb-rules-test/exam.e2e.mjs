@@ -25,6 +25,9 @@ await env.withSecurityRulesDisabled(async c => {
   const db = c.firestore();
   await setDoc(doc(db, 'students/StuA'), { name: '김학생', schoolName: 'S중', grade: '1', class: '2', number: 3, registered: true });
   await setDoc(doc(db, 'student_directory/StuA'), { schoolName: 'S중', grade: '1', class: '2', number: 3, registered: true, locked: false, failedAttempts: 0 });
+  // 로그인 화면 학교 순서(관리 → 학교): 학생용 A학교 → S중, 연수용 T연수는 따로 묶음
+  for (const [id, sn] of [['DirA', 'A학교'], ['DirT', 'T연수'], ['DirZ', 'Z학교']]) await setDoc(doc(db, 'student_directory/' + id), { schoolName: sn, grade: '1', class: '1', number: 1, registered: false, locked: false, failedAttempts: 0 });
+  await setDoc(doc(db, 'appSettings/loginSchools'), { student: ['Z학교', 'S중'], training: ['T연수'] });
   // EX1: 객관식 + 서술형 + 코딩. 보기에 HTML처럼 생긴 글자를 넣어 이스케이프를 본다.
   await setDoc(doc(db, 'exams/EX1'), { title: '중간고사' });
   await setDoc(doc(db, 'exam_questions/Q1'), { examId: 'EX1', order: 1, type: 'mc', title: '1+1?', options: ['2', '<b>3</b>'], points: 10 });
@@ -129,6 +132,9 @@ const readProg = async id => { let d; await env.withSecurityRulesDisabled(async 
 // 1) 로그인 (index.html)
 await page.goto('http://localhost:8099/index.html');
 await page.waitForFunction(() => document.querySelectorAll('#loginSchool option').length > 1, null, { timeout: 15000 });
+const schoolGroups = await page.$$eval('#loginSchool optgroup', gs => gs.map(g => g.label + ':' + [...g.children].map(o => o.value).join(',')));
+ok('로그인 학교 목록: 정한 순서(Z학교, S중) + 정하지 않은 학교는 뒤에, 연수용은 따로 묶음', JSON.stringify(schoolGroups) === JSON.stringify(['학생:Z학교,S중,A학교', '연수:T연수']));
+console.log('   ', JSON.stringify(schoolGroups));
 await page.selectOption('#loginSchool', 'S중');
 await page.waitForTimeout(300);
 await page.selectOption('#loginGrade', '1'); await page.waitForTimeout(200);

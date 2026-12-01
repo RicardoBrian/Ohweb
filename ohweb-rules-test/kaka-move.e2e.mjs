@@ -492,6 +492,16 @@ try {
     ok('학교 더하기', (await fsAll('schools')).some(s => s.name === '새학교'));
     await mp.click('tr[data-name="새학교"] [data-act="delschool"]'); await dlg();
     ok('학교 지우기', await until(async () => !(await fsAll('schools')).some(s => s.name === '새학교')));
+    // 로그인 화면 학교 순서: 학생용 / 연수용(2026-12-01 사용자)
+    const ordOf = () => mp.$$eval('#ord [data-cat]', ss => ss.map(s => s.dataset.cat + ':' + [...s.querySelectorAll('li[data-school]')].map(l => l.dataset.school).join(',')));
+    await mp.waitForFunction(() => !document.querySelector('#ord li[data-school="새학교"]') && document.querySelector('#ord li[data-school]'));
+    ok('학교 순서: 처음엔 모두 학생용', JSON.stringify(await ordOf()) === JSON.stringify(['student:체험학교,S중', 'training:']), JSON.stringify(await ordOf()));
+    await mp.click('li[data-school="S중"] [data-ord="up"]');
+    ok('위로 → 순서 바뀌고 저장', JSON.stringify(await ordOf()) === JSON.stringify(['student:S중,체험학교', 'training:']) && await until(async () => JSON.stringify((await fsGet('appSettings/loginSchools'))?.student) === '["S중","체험학교"]'));
+    await mp.click('li[data-school="체험학교"] [data-ord="move"]');
+    ok('연수로 → 연수용 칸, 저장', JSON.stringify(await ordOf()) === JSON.stringify(['student:S중', 'training:체험학교']) && await until(async () => { const d = await fsGet('appSettings/loginSchools'); return JSON.stringify(d?.training) === '["체험학교"]' && JSON.stringify(d?.student) === '["S중"]'; }));
+    await mp.reload(); await mp.waitForSelector('#ord li[data-school]');
+    ok('다시 열어도 그대로', JSON.stringify(await ordOf()) === JSON.stringify(['student:S중', 'training:체험학교']));
 
     await mp.click('[data-tab="apps"]'); await mp.waitForSelector('#a-school');
     await mp.selectOption('#a-school', 'S중'); await mp.waitForSelector('tr[data-row]');
