@@ -16,7 +16,7 @@ import {
 import { loadSession, verifyStudentAuth, authReady, clearSession } from './session.js';
 import { escHtml } from './escape.js';
 import * as C from './ai-core.js?v=202611290001';
-import { makeT, getLang, setLang } from './ai-i18n.js?v=202611300001';
+import { makeT, getLang, setLang } from './ai-i18n.js?v=202612010001';
 import { prepareImage, prepareCover, bindDropZone, clearZones, fetchFirstImage, onStrayDrop } from './ai-image.js?v=202611290001';
 import { Uploader, driveConfigured, trashFile, fetchTrainPhotos, refetchTrainPhoto, saveModelToDrive, deviceId, devPhotoPut, devPhotoGet, devPhotoDel } from './ai-drive.js?v=202611290001';
 import { loadModel, predict, imageFromSrc, imageFromBlob, trainModel, loadDriveModel, rememberModel, TRAIN_PARAMS } from './ai-model.js?v=202611290001';
@@ -728,7 +728,7 @@ function step5Code() {
     ${!p.published || dirty || S.busy.pub ? `<button class="btn primary" data-act="publish" ${S.busy.pub ? 'disabled' : ''}>${E(S.busy.pub ? t('publishing') : (p.published ? t('saveChanges') : t('codePublish')))}</button>` : ''}
     ${p.published ? `<div class="note ok">${E(t('codePublished'))}</div>
       <a class="btn primary big" data-code-link href="${E(codeUrl())}" target="_blank" rel="noopener">${E(t('codeWithAi'))} ↗</a>
-      <p class="muted sm">${E(t('codeHelpPost'))}</p>
+      <p class="muted sm">${E(t(S.asg && S.asg.board && S.asg.board.name ? 'codeHelpPost' : 'codeHelpSaved'))}</p>
       <button class="btn ghost" data-act="newmodel">＋ ${E(t('newModel'))}</button>` : ''}</div>`;
   if (TBon() && !TBon().isClass()) main += TBon().unitCard();
   if (p.published && !isTable()) main += fbCard();
