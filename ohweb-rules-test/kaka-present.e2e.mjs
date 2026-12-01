@@ -209,6 +209,10 @@ try {
   ok('영어 학생: 구글 번역이 먼저(흐리게) + 한국어 원문 작게', !!await until(async () => (await sp.textContent('.kcap__tr').catch(() => '')) === '[en] 두 번째 문장' && await sp.isVisible('.kcap.is-on') && await sp.locator('.kcap__tr.is-g').count() === 1, 8000)
     && (await sp.textContent('.kcap__ko')) === '두 번째 문장');
   ok('AI가 오면 같은 자리를 AI 번역으로', !!await until(async () => (await sp.textContent('.kcap__tr')) === 'AI-en: 두 번째 문장' && await sp.locator('.kcap__tr.is-g').count() === 0, 8000));
+  ok('첫 줄은 앞 줄 없음', !(await sp.textContent('.kcap__prev')));
+  await tq.fill('#live .kcc-t input', '세 번째 문장'); await tq.press('#live .kcc-t input', 'Enter');
+  ok('두 줄: 새 줄 아래, 바로 앞 줄(번역+한국어)은 위에 흐리게', !!await until(async () => (await sp.textContent('.kcap__tr')) === 'AI-en: 세 번째 문장' && (await sp.textContent('.kcap__ptr')) === 'AI-en: 두 번째 문장' && (await sp.textContent('.kcap__pko')) === '두 번째 문장', 8000));
+  ok('한국어 원문은 번역보다 작게', await sp.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.kcap__ko')).fontSize) < parseFloat(getComputedStyle(document.querySelector('.kcap__tr')).fontSize) * .7));
   const pos = await sp.evaluate(() => { const c = document.querySelector('.kcap').getBoundingClientRect(), v = document.querySelector('.kdeck .kdeck__canvas').getBoundingClientRect(); return { band: innerHeight - v.bottom, h: c.height, top: c.top, vb: v.bottom, bottom: c.bottom, H: innerHeight, inFs: document.querySelector('.kcap').parentNode === (document.fullscreenElement || document.documentElement) }; });
   ok('자막 자리: 화면 안, 슬라이드 아래 띠가 넉넉하면 슬라이드를 안 가림', pos.inFs && pos.bottom <= pos.H && (pos.band < pos.h + 8 || pos.top >= pos.vb - 1), JSON.stringify(pos));
   if (SHOT) { await sp.screenshot({ path: SHOT + '/caption-student.png' }); await tq.setViewportSize({ width: 390, height: 844 }); await tq.screenshot({ path: SHOT + '/caption-teacher-phone.png', fullPage: true }); }

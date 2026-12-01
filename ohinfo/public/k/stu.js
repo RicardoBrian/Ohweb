@@ -123,7 +123,7 @@ if (!window.__kUm) { window.__kUm = 1; if (document.body) mountUm(); else addEve
 // 실시간 자막(kaka/caption.js): 선생님이 이 반을 고르고 말하면, 한국어가 아닌 언어로 보는 학생 화면 아래에 번역.
 if (!inFrame && !isPop && !window.__kCap && session?.class) {
   window.__kCap = 1;
-  Promise.all([import('/firebase-config.js'), import('/kaka/caption.js?v=3')]).then(([{ db }, { studentCaption }]) => studentCaption({
+  Promise.all([import('/firebase-config.js'), import('/kaka/caption.js?v=4')]).then(([{ db }, { studentCaption }]) => studentCaption({
     db, me: { school: session.schoolName, grade: session.grade, cls: session.class },
     getLang: () => { try { return localStorage.getItem(LANG_KEY) || 'ko'; } catch { return 'ko'; } },
   })).catch(e => console.warn('자막 준비 실패', e?.message || e));

@@ -256,13 +256,17 @@ const STU_CSS = `
 .kcap.is-top { bottom: auto; top: calc(10px + env(safe-area-inset-top, 0px)); }
 .kcap__tr { font-size: clamp(15px, 1.6vw + 6px, 23px); line-height: 1.35; font-weight: 500; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .kcap__tr.is-g { opacity: .72; }
-.kcap__ko { font-size: clamp(11px, .7vw + 6px, 14px); line-height: 1.4; opacity: .62; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kcap__ko { font-size: clamp(10px, .5vw + 5px, 12px); line-height: 1.35; opacity: .55; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kcap__prev { opacity: .62; margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,.16); }
+.kcap__prev:empty { display: none; }
+.kcap__ptr { font-size: clamp(13px, 1.1vw + 5px, 18px); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.kcap__pko { font-size: clamp(9px, .45vw + 5px, 11px); line-height: 1.3; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kcap__x { position: absolute; right: -8px; top: -8px; width: 22px; height: 22px; border-radius: 50%; border: 0; padding: 0; background: rgba(16,18,17,.9); color: #fff; font-size: 13px; line-height: 22px; cursor: pointer; pointer-events: auto; opacity: .75; }
 .kcap__x:hover { opacity: 1; }
 .kcap-pill { position: fixed; left: 10px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); z-index: 2147483000; padding: 3px 8px; border-radius: 999px; border: 0; background: rgba(16,18,17,.7); color: #fff; font: 600 12px/18px var(--font-sans, system-ui); cursor: pointer; }
 .kcap-pill.is-new { background: rgba(47,106,79,.95); }
 @media (max-width: 640px) { .kcap { max-width: calc(100vw - 84px); padding: 5px 10px 6px; } }
-@media (max-height: 480px) { .kcap__ko { display: none; } }
+@media (max-height: 480px) { .kcap__ko, .kcap__pko { display: none; } }
 `;
 const CC_TXT = { en: { hide: 'Hide captions', show: 'CC' }, zh: { hide: '隐藏字幕', show: '字幕' }, ru: { hide: 'Скрыть субтитры', show: 'Субт.' } };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -272,7 +276,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
  * 한국어로 보는 동안은 아무것도 듣지 않는다.
  */
 export function studentCaption({ db, getLang, me }) {
-  let subs = [], lang = 'ko', el = null, pill = null, hideT = 0, last = null, seen = {};
+  let subs = [], lang = 'ko', el = null, pill = null, hideT = 0, last = null, prev = null, seen = {};
   const OFF_KEY = 'kaka_cc_off';
   const isOff = () => { try { return sessionStorage.getItem(OFF_KEY) === '1'; } catch { return false; } };
   const setOff = v => { try { v ? sessionStorage.setItem(OFF_KEY, '1') : sessionStorage.removeItem(OFF_KEY); } catch {} };
@@ -302,17 +306,19 @@ export function studentCaption({ db, getLang, me }) {
 
   function show(line) {
     if (!line || lang === 'ko' || !line[lang]) return;
+    if (last && last.id !== line.id) prev = last; // 같은 줄(구글 → AI 덮어쓰기)이면 앞 줄은 그대로
     last = line;
     if (isOff()) { pill?.classList.add('is-new'); return; }
     ensureCss();
     if (!el) {
       el = document.createElement('div'); el.className = 'kcap'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
-      el.innerHTML = '<div class="kcap__tr"></div><div class="kcap__ko"></div><button type="button" class="kcap__x">×</button>';
+      el.innerHTML = '<div class="kcap__prev"></div><div class="kcap__tr"></div><div class="kcap__ko"></div><button type="button" class="kcap__x">×</button>';
       el.querySelector('.kcap__x').addEventListener('click', e => { e.stopPropagation(); setOff(true); hide(); paintPill(); });
     }
     el.querySelector('.kcap__x').title = el.querySelector('.kcap__x').ariaLabel = CC_TXT[lang].hide;
     const tr = el.querySelector('.kcap__tr'); tr.textContent = line[lang]; tr.classList.toggle('is-g', !line.ai);
     el.querySelector('.kcap__ko').textContent = line.ko || '';
+    el.querySelector('.kcap__prev').innerHTML = prev?.[lang] ? `<div class="kcap__ptr">${esc(prev[lang])}</div><div class="kcap__pko">${esc(prev.ko || '')}</div>` : '';
     place(); el.classList.add('is-on');
     clearTimeout(hideT);
     hideT = setTimeout(hide, Math.min(15000, Math.max(6000, 4000 + 90 * (line[lang] || '').length)));
@@ -342,7 +348,7 @@ export function studentCaption({ db, getLang, me }) {
         const d = snap.exists() ? snap.data() : null;
         const key = d?.line ? `${d.line.id}:${d.line.ai ? 1 : 0}` : '';
         if (!(id in seen)) { seen[id] = key; return; } // 처음 받은 것 = 들어오기 전에 한 말
-        if (!d?.on) { seen[id] = ''; if (last && el?.classList.contains('is-on')) hide(); return; }
+        if (!d?.on) { seen[id] = ''; prev = null; if (last && el?.classList.contains('is-on')) hide(); return; }
         if (!key || key === seen[id]) return;
         seen[id] = key; show(d.line);
       }, () => {}));
