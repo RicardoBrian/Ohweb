@@ -3,6 +3,7 @@
 import { TOOLS, driveImg, embedHtml, blockHtml, CODE_LANGS, COLORS } from 'https://kakainfo.com/kaka/render.js?v=1142';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1134';
 import { ASSESSABLE } from 'https://kakainfo.com/kaka/progress.js?v=1129';
+const RAIL_TOOLS = ['python', 'scratch', 'colab', 'appinventor', 'write', 'ailab', 'report']; // 학생 오른쪽 '제출할 것'에 뜨는 도구(ohinfo k/index.html 과 같게)
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 // 입력칸 값 변경은 DOM이 안 바뀌어 편집기가 모른다 → 직접 알려야 자동 저장된다.
@@ -317,7 +318,7 @@ export class Tool {
   static get toolbox() { return { title: '도구', icon: icon('tool') }; }
   static get isReadOnlySupported() { return true; }
   static get enableLineBreaks() { return true; }
-  constructor({ data, block, config }) { this.block = block; this.course = config?.course || null; this.data = { tool: data.tool || 'scratch', title: data.title || '', desc: data.desc || '', starter: data.starter || '', starterId: data.starterId || '', starterName: data.starterName || '', boards: data.boards || {}, labs: data.labs || {}, form: data.form?.id ? { id: data.form.id, title: data.form.title || '' } : null, assess: data.assess ? { areaId: data.assess.areaId || '', scoreId: data.assess.scoreId || '', due: { ...(data.assess.due || {}) } } : null, questions: (data.questions || []).map(q => ({ ...q, options: [...(q.options || [])] })) }; }
+  constructor({ data, block, config }) { this.block = block; this.course = config?.course || null; this.data = { optional: !!data.optional, tool: data.tool || 'scratch', title: data.title || '', desc: data.desc || '', starter: data.starter || '', starterId: data.starterId || '', starterName: data.starterName || '', boards: data.boards || {}, labs: data.labs || {}, form: data.form?.id ? { id: data.form.id, title: data.form.title || '' } : null, assess: data.assess ? { areaId: data.assess.areaId || '', scoreId: data.assess.scoreId || '', due: { ...(data.assess.due || {}) } } : null, questions: (data.questions || []).map(q => ({ ...q, options: [...(q.options || [])] })) }; }
   render() {
     const w = el('div', 'kb-tool k-tool');
     const head = el('div', 'k-tool__head');
@@ -502,7 +503,14 @@ export class Tool {
         : '이 도구 연결은 다음 단계에서 붙입니다.';
     };
     sel.addEventListener('change', sync); sync();
-    w.append(head, this.desc, starter, sb, file, bd, fm, qz, as, hint);
+    // 꼭 안 내도 되는 칸(예: 채점 안 하는 계획서) → 학생 오른쪽 '제출할 것'에 '선택'으로(2026-12-01 사용자)
+    const opt = el('label', 'row'); opt.style.cssText = 'gap:6px;align-items:center;margin:0';
+    const ocb = el('input'); ocb.type = 'checkbox'; ocb.checked = !!this.data.optional; ocb.style.accentColor = 'var(--accent)';
+    ocb.addEventListener('change', () => { this.data.optional = ocb.checked; this.block?.dispatchChange(); });
+    opt.append(ocb, el('span', '', '꼭 안 내도 됨(학생 화면에 "선택"으로 표시)'));
+    const syncOpt = () => { opt.style.display = RAIL_TOOLS.includes(sel.value) && !this.data.assess ? 'flex' : 'none'; };
+    sel.addEventListener('change', syncOpt); as.addEventListener('change', () => setTimeout(syncOpt)); syncOpt();
+    w.append(head, this.desc, starter, sb, file, bd, fm, qz, as, opt, hint);
     Object.assign(this, { sel, title, starter });
     return watch(this, w);
   }
@@ -513,6 +521,7 @@ export class Tool {
       ...(sc && this.data.starterId ? { starterId: this.data.starterId, starterName: this.data.starterName } : {}),
       ...(sc && Object.keys(this.data.labs || {}).length ? { labs: { ...this.data.labs } } : {}),
       ...(this.sel.value === 'report' && this.data.form ? { form: { ...this.data.form } } : {}),
+      ...(RAIL_TOOLS.includes(this.sel.value) && this.data.optional && !this.data.assess ? { optional: true } : {}),
       ...(ASSESSABLE.includes(this.sel.value) && this.data.assess ? { assess: { areaId: this.data.assess.areaId, scoreId: this.data.assess.scoreId, due: { ...this.data.assess.due } } } : {}),
       ...(this.sel.value === 'quiz' ? { questions: this.data.questions.filter(q => q.q.trim()).map(q => q.type === 'mc'
         ? { id: q.id, type: 'mc', q: q.q, options: q.options.map(o => o.trim()).filter(Boolean), answer: Number(q.answer) || 0, explain: q.explain || '' }

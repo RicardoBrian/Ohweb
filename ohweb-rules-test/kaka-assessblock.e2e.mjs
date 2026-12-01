@@ -34,7 +34,7 @@ await env.withSecurityRulesDisabled(async c => {
     { id: 'wr1', type: 'tool', data: { tool: 'write', title: 'AI 윤리 보고서', desc: '세 문단으로 쓰세요.' } },
     { id: 'py1', type: 'tool', data: { tool: 'python', title: '합 구하기', desc: '', starter: '', assess: { areaId: 'ar2', scoreId: '', due: { 2: '2026-01-01T09:00', 3: '2099-12-31T23:00' } } } },
     { id: 'cb1', type: 'tool', data: { tool: 'colab', title: '노트북 내기', desc: '', assess: { areaId: 'ar2', scoreId: '', due: {} } } },
-    { id: 'py2', type: 'tool', data: { tool: 'python', title: '연습', desc: '', starter: '' } },
+    { id: 'py2', type: 'tool', data: { tool: 'python', title: '연습', desc: '', starter: '', optional: true } },
   ], tr: { en: { wr1: { src: 'x', data: { tool: 'write', title: 'AI ethics report', desc: 'Three paragraphs.' } } } } });
 });
 const signUp = async (email, password) => {
@@ -190,7 +190,7 @@ try {
   ok('차시: 코랩 띠 = [열기]에서 제출 안내(버튼 없음)', /열기/.test(await sp.textContent('.kd-assess[data-assess="cb1"]')) && !(await sp.$('[data-submit="cb1"]')));
   ok('차시: 연습 칸엔 띠 없음', !(await sp.$('.kd-assess[data-assess="py2"]')));
   const railRows = await sp.$$eval('.rail__it', e => e.map(x => x.textContent.replace(/\s+/g, ' ').trim()));
-  ok('차시: 오른쪽 "제출할 것" = 수행평가 칸 셋 + 연습 칸(진도 상태), 띠와 같은 상태', railRows.length === 4 && /AI 윤리 보고서.*안 냄/.test(railRows[0]) && /합 구하기.*냄 .*늦음/.test(railRows[1]) && /노트북 내기/.test(railRows[2]) && /연습.*안 함/.test(railRows[3]) && await sp.isVisible('.rail__it:nth-child(4) [data-rail-open]'), JSON.stringify(railRows));
+  ok('차시: 오른쪽 "제출할 것" = 수행평가 칸 셋 + 연습 칸(진도 상태), 띠와 같은 상태', railRows.length === 4 && /AI 윤리 보고서.*안 냄/.test(railRows[0]) && /합 구하기.*냄 .*늦음/.test(railRows[1]) && /노트북 내기/.test(railRows[2]) && /연습.*선택.*안 함/.test(railRows[3]) && !/선택/.test(railRows.slice(0, 3).join()) && await sp.isVisible('.rail__it:nth-child(4) [data-rail-open]'), JSON.stringify(railRows));
   await sp.click('[data-submit="wr1"]');
   await sp.waitForSelector('.kd-assess__err', { timeout: 10000 });
   ok('빈 글 [제출] → "낼 것이 없습니다"', /낼 것이 없습니다/.test(await sp.textContent('.kd-assess__err')));
