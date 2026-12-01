@@ -63,5 +63,39 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       </aside>
     </main>
 
+    <script>
+    // 실행기 화면 글자 번역(?lang=zh|ru|en). 빌드된 실행기는 그대로 두고, 보이는 글자만 바꾼다(2026-12-01).
+    (() => {
+      const L = new URLSearchParams(location.search).get('lang');
+      const D = {
+        zh: { '앱인벤터 실행기': 'App Inventor 运行器', '파일 열기': '打开文件', '휴대폰의 뒤로 버튼': '手机返回键', '.aia 파일을 여기로 끌어오세요': '把 .aia 文件拖到这里', '또는 클릭해서 고르기': '或点击选择', '처음부터 다시 실행': '从头重新运行', '알림': '提示', '사용 방법': '使用方法',
+          '앱인벤터에서': '在 App Inventor 中选择', '프로젝트 → 선택된 프로젝트 (.aia)를 내 컴퓨터로 내보내기': '项目 → 导出所选项目 (.aia) 到我的电脑', '내려받은 .aia 파일을 이 화면으로 끌어다 놓기': '把下载的 .aia 文件拖到这个页面', '블록을 고쳤으면 다시 내보내서 끌어다 놓기': '修改了积木就重新导出再拖进来',
+          '파일은 이 컴퓨터 밖으로 전송되지 않습니다. 확인용 실행기라서 일부 기능은 지원하지 않을 수 있습니다.': '文件不会发送到这台电脑以外。这是用于检查的运行器，部分功能可能不支持。',
+          '아직 연 파일이 없습니다.': '还没有打开文件。', '.aia 파일을 끌어다 놓으면': '拖入 .aia 文件后', '여기서 앱이 실행됩니다': '应用会在这里运行', '.aia 파일을 놓으세요': '请放下 .aia 文件', '.aia 파일만 열 수 있습니다.': '只能打开 .aia 文件。', '읽는 중…': '读取中…',
+          '문제없이 실행 중입니다.': '运行正常。', '앱이 종료되었습니다': '应用已结束', '처음부터 다시 실행을 누르세요': '请点击“从头重新运行”', '열 수 없는 파일입니다': '无法打开的文件', '확인 필요': '需要检查', '오류': '错误', '정보': '信息', '취소': '取消' },
+        ru: { '앱인벤터 실행기': 'Запуск App Inventor', '파일 열기': 'Открыть файл', '휴대폰의 뒤로 버튼': 'Кнопка «Назад» телефона', '.aia 파일을 여기로 끌어오세요': 'Перетащите сюда файл .aia', '또는 클릭해서 고르기': 'или нажмите, чтобы выбрать', '처음부터 다시 실행': 'Запустить заново', '알림': 'Сообщения', '사용 방법': 'Как пользоваться',
+          '앱인벤터에서': 'В App Inventor:', '프로젝트 → 선택된 프로젝트 (.aia)를 내 컴퓨터로 내보내기': 'Projects → Export selected project (.aia) to my computer', '내려받은 .aia 파일을 이 화면으로 끌어다 놓기': 'Перетащите скачанный файл .aia на этот экран', '블록을 고쳤으면 다시 내보내서 끌어다 놓기': 'Изменили блоки — экспортируйте и перетащите снова',
+          '파일은 이 컴퓨터 밖으로 전송되지 않습니다. 확인용 실행기라서 일부 기능은 지원하지 않을 수 있습니다.': 'Файл не покидает этот компьютер. Это проверочный запуск, некоторые функции могут не работать.',
+          '아직 연 파일이 없습니다.': 'Файл ещё не открыт.', '.aia 파일을 끌어다 놓으면': 'Перетащите файл .aia —', '여기서 앱이 실행됩니다': 'и приложение запустится здесь', '.aia 파일을 놓으세요': 'Отпустите файл .aia', '.aia 파일만 열 수 있습니다.': 'Можно открыть только файл .aia.', '읽는 중…': 'Чтение…',
+          '문제없이 실행 중입니다.': 'Работает без ошибок.', '앱이 종료되었습니다': 'Приложение закрыто', '처음부터 다시 실행을 누르세요': 'Нажмите «Запустить заново»', '열 수 없는 파일입니다': 'Не удаётся открыть файл', '확인 필요': 'Проверьте', '오류': 'Ошибка', '정보': 'Инфо', '취소': 'Отмена' },
+        en: { '앱인벤터 실행기': 'App Inventor runner', '파일 열기': 'Open file', '휴대폰의 뒤로 버튼': 'Phone back button', '.aia 파일을 여기로 끌어오세요': 'Drag an .aia file here', '또는 클릭해서 고르기': 'or click to choose', '처음부터 다시 실행': 'Restart', '알림': 'Messages', '사용 방법': 'How to use',
+          '앱인벤터에서': 'In App Inventor:', '프로젝트 → 선택된 프로젝트 (.aia)를 내 컴퓨터로 내보내기': 'Projects → Export selected project (.aia) to my computer', '내려받은 .aia 파일을 이 화면으로 끌어다 놓기': 'Drag the downloaded .aia file onto this screen', '블록을 고쳤으면 다시 내보내서 끌어다 놓기': 'Changed blocks? Export again and drag it in',
+          '파일은 이 컴퓨터 밖으로 전송되지 않습니다. 확인용 실행기라서 일부 기능은 지원하지 않을 수 있습니다.': 'The file never leaves this computer. This is a preview runner, so some features may not work.',
+          '아직 연 파일이 없습니다.': 'No file opened yet.', '.aia 파일을 끌어다 놓으면': 'Drop an .aia file', '여기서 앱이 실행됩니다': 'and the app runs here', '.aia 파일을 놓으세요': 'Drop the .aia file', '.aia 파일만 열 수 있습니다.': 'Only .aia files can be opened.', '읽는 중…': 'Reading…',
+          '문제없이 실행 중입니다.': 'Running fine.', '앱이 종료되었습니다': 'The app has closed', '처음부터 다시 실행을 누르세요': 'Press Restart', '열 수 없는 파일입니다': 'Cannot open this file', '확인 필요': 'Check', '오류': 'Error', '정보': 'Info', '취소': 'Cancel' },
+      }[L];
+      if (!D) return;
+      document.documentElement.lang = L; document.title = D['앱인벤터 실행기'];
+      const app = e => !!e.closest('#phone-screen, #phone-title') && !e.closest('.device-empty'); // 학생 앱 화면 글자는 그대로(빈 화면 안내만 번역)
+      const fix = n => {
+        if (n.nodeType === 3) { if (n.parentElement && app(n.parentElement)) return; const k = n.nodeValue.trim(); if (D[k]) n.nodeValue = n.nodeValue.replace(k, D[k]); return; }
+        if (n.nodeType !== 1 || app(n)) return;
+        if (n.title && D[n.title]) n.title = D[n.title];
+        const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); let x; while ((x = w.nextNode())) if (!app(x.parentElement)) fix(x);
+      };
+      fix(document.body);
+      new MutationObserver(ms => ms.forEach(m => m.type === 'characterData' ? fix(m.target) : m.addedNodes.forEach(fix))).observe(document.body, { childList: true, subtree: true, characterData: true });
+    })();
+    </script>
   </body>
 </html>
