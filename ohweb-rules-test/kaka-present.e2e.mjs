@@ -191,9 +191,9 @@ try {
   const tq = await ctx.newPage(); watchErr(tq, '선생님(자막): ');
   await tq.goto('http://localhost:8098/k/tools.html'); await tq.waitForSelector('.tools a');
   ok('도구: 실시간 자막 링크, 왼쪽 아래 [자막] 단추는 없음', !!(await tq.$('.tools a[href="caption.html"]')) && !(await tq.$('.kcc-fab')));
-  await tq.goto('http://localhost:8098/k/caption.html'); await tq.waitForSelector('#cls [data-t]', { timeout: 20000 });
-  ok('자막 화면: 과목·반 고르기', (await tq.textContent('#cls')).includes('1학년 2반 · 정보') && (await tq.textContent('#cls')).includes('1학년 3반 · 정보'));
-  await tq.evaluate(() => [...document.querySelectorAll('#cls [data-t]')].find(b => b.textContent.includes('2반')).click());
+  await tq.goto('http://localhost:8098/k/caption.html'); await tq.waitForSelector('select#cls option', { state: 'attached', timeout: 20000 });
+  ok('자막 화면: 과목 - 학급 드롭다운', (await tq.textContent('#cls')).includes('정보 - 1학년 2반') && (await tq.textContent('#cls')).includes('정보 - 1학년 3반'));
+  await tq.selectOption('#cls', { label: '정보 - 1학년 2반' });
   await tq.click('#go');
   ok('[자막 시작] → 반 문서 on·끄기 단추·글로 넣기 칸', !!await until(async () => (await cap())?.on === true) && /자막 끄기 · 1학년 2반/.test(await tq.textContent('#go')) && await tq.isVisible('#live .kcc-t input'));
   await tq.fill('#live .kcc-t input', '첫 번째 문장이에요'); await tq.press('#live .kcc-t input', 'Enter');
@@ -224,9 +224,9 @@ try {
   await tq.click('#go');
   ok('[자막 끄기] → 문서 off, 학생 자막 사라짐', !!await until(async () => (await cap())?.on === false && !(await sp.isVisible('.kcap.is-on'))) && /자막 시작/.test(await tq.textContent('#go')));
   // 다른 반(3반)에 보내면 2반 학생에겐 안 뜸. 다시 열면 지난번 반이 맨 위
-  await tq.reload(); await tq.waitForSelector('#cls [data-t]');
-  ok('다시 열면 지난번 반(2반)이 맨 위', (await tq.textContent('#cls [data-t]')).includes('2반') && (await tq.textContent('#cls')).includes('지난번'));
-  await tq.evaluate(() => [...document.querySelectorAll('#cls [data-t]')].find(b => b.textContent.includes('3반')).click());
+  await tq.reload(); await tq.waitForSelector('select#cls option', { state: 'attached' });
+  ok('다시 열면 지난번 반(2반)이 맨 위·골라져 있음', (await tq.textContent('#cls option')).includes('2반 (지난번)') && (await tq.$eval('#cls', s => s.selectedOptions[0].textContent)).includes('2반'));
+  await tq.selectOption('#cls', { label: '정보 - 1학년 3반' });
   await tq.click('#go'); await until(async () => (await cap3())?.on === true);
   await tq.fill('#live .kcc-t input', '삼반에게 하는 말'); await tq.press('#live .kcc-t input', 'Enter');
   ok('3반 문서에 쓰고 2반 학생 화면엔 안 뜸', !!await until(async () => (await cap3())?.line?.ai === true, 8000) && (await sp.waitForTimeout(1500), !(await sp.isVisible('.kcap.is-on'))));
