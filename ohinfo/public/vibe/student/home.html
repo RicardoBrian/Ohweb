@@ -570,7 +570,7 @@
 
   document.getElementById('loadingOverlay').style.display = 'flex';
   // 마스터 계정: 전체 앱 공개
-  if (student.isMaster || student.isTester) {
+  if (student.isMaster) { // 깍두기(isTester)는 그 반 학생과 같은 공개를 따른다
     enabledApps = Object.keys(APP_META);
     window._renderApps();
     document.getElementById('loadingOverlay').style.display = 'none';
