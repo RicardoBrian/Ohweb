@@ -172,23 +172,26 @@ try {
   ok('5. 영어로 바꾸면 번역된 차시', (await sp.textContent('main')).includes('[en] input() 으로 이름을'));
   await sp.evaluate(() => localStorage.setItem('ohinfo_lang', 'ko')); await sp.reload();
   await sp.waitForSelector('.kd-tool__slot a');
-  // [열기] → 노트 안에 펼쳐 열림(차시 화면 그대로, 도구 화면은 로고·돌아가기 숨김) · 크게 보기 · Esc · 접기 — 좁은 화면(넓으면 오른쪽 칸)
-  await sp.setViewportSize({ width: 1000, height: 860 });
+  // 좁은 화면(1100 미만): 위에 [노트 | 제출할 것] 탭. [열기] → 제출할 것 탭 안에 꽉 차게, 탭을 바꿔도 도구는 그대로(2026-12-01 사용자)
+  await sp.setViewportSize({ width: 1000, height: 860 }); await sp.waitForTimeout(200);
+  ok('5. 좁은 화면: 탭 [노트 | 제출할 것 1], 노트가 골라져 있음', await sp.isVisible('.ntabs') && (await sp.textContent('.ntabs')) === '노트제출할 것1' && (await sp.getAttribute('[data-ntab="note"]', 'aria-selected')) === 'true' && await sp.isVisible('.layout > main'));
   await sp.click('.kd-tool__slot a');
-  await sp.waitForSelector('.kd-frame iframe');
-  const fr = sp.frameLocator('.kd-frame iframe');
+  const fr = sp.frameLocator('.rail__frame iframe');
   await fr.locator('.cm-content').waitFor({ timeout: 15000 });
   const inFrame = await sp.frames().find(f => f.url().includes('embed=1')).evaluate(() => ({ logo: getComputedStyle(document.querySelector('.k-header > .k-logo')).display, back: [...document.querySelectorAll('.k-header .back')].every(x => getComputedStyle(x).display === 'none') }));
-  ok('5. [열기] → 노트 안에 펼쳐 열림(주소 그대로, 도구 화면 로고·돌아가기 숨김)', sp.url().endsWith('/k/') && inFrame.logo === 'none' && inFrame.back && (await sp.textContent('.kd-tool__slot a')) === '접기', JSON.stringify(inFrame));
-  ok('5. 펼친 칸은 읽기 폭보다 넓다', await sp.evaluate(() => document.querySelector('.kd-frame').offsetWidth > document.querySelector('main').clientWidth));
-  if (process.env.SIDE_SHOT) { await sp.waitForTimeout(500); await sp.locator('.kd-frame').screenshot({ path: process.env.SIDE_SHOT + '/frame.png' }); }
-  await sp.click('[data-frame="big"]');
-  ok('5. [크게 보기] → 머리글 아래 화면 전체', await sp.evaluate(() => { const r = document.querySelector('.kd-frame').getBoundingClientRect(); return document.querySelector('.kd-frame').classList.contains('is-big') && r.left === 0 && Math.abs(r.width - innerWidth) < 2; }));
-  await sp.keyboard.press('Escape');
-  ok('5. Esc → 노트 안 크기로', await sp.evaluate(() => !document.querySelector('.kd-frame').classList.contains('is-big')));
-  await sp.click('[data-frame="close"]');
-  ok('5. 접기 → 칸 없어지고 [열기]로', await sp.evaluate(() => !document.querySelector('.kd-frame')) && (await sp.textContent('.kd-tool__slot a')) === '열기');
+  ok('5. [열기] → 제출할 것 탭으로, 도구가 화면 폭 가득(주소 그대로, 로고·돌아가기 숨김)', sp.url().endsWith('/k/') && inFrame.logo === 'none' && inFrame.back && !(await sp.isVisible('.layout > main')) && (await sp.getAttribute('[data-ntab="sub"]', 'aria-selected')) === 'true'
+    && await sp.evaluate(() => { const r = document.querySelector('.rail__frame').getBoundingClientRect(); return r.width >= innerWidth - 20 && r.height > 400; }), JSON.stringify(inFrame));
+  if (SHOT) await sp.screenshot({ path: SHOT + '/flow-tabs.png' });
+  await sp.frames().find(f => f.url().includes('embed=1')).evaluate(() => { window.__keep = 1; });
+  await sp.click('[data-ntab="note"]');
+  ok('5. [노트] 탭 → 노트 보임, 도구는 숨기기만(닫지 않음)', await sp.isVisible('.layout > main') && !(await sp.isVisible('.rail')) && !!(await sp.$('.rail__frame iframe')));
+  await sp.click('[data-ntab="sub"]');
+  ok('5. 다시 [제출할 것] → 같은 도구 화면 그대로(다시 불러오지 않음)', await sp.frames().find(f => f.url().includes('embed=1')).evaluate(() => window.__keep === 1));
+  await sp.click('.rail__bar [data-rail-open]');
+  ok('5. 닫기 → 탭은 제출할 것에 남고 [열기]로', !(await sp.$('.rail__frame')) && (await sp.textContent('.rail__it [data-rail-open]')) === '열기');
+  await sp.click('[data-ntab="note"]');
   await sp.setViewportSize({ width: 1280, height: 860 });
+  ok('5. 넓히면 탭 없음', !(await sp.isVisible('.ntabs')));
   // [보고서] 도구: 설문지 문항이 카드 아래에 펼쳐짐 → 쓰는 중 답은 남고(닫았다 열어도) → [내기] → 설문 응답 · 고치기 허용이면 낸 답을 다시 불러옴
   {
     const L0 = await read('course_lessons/' + lesson0.id), D0 = await read('docs/' + L0.docId);
@@ -246,12 +249,12 @@ try {
     await rf.locator('text=낸 응답을 고치는 중').waitFor({ timeout: 15000 });
     ok('5. 보고서: 다시 열면 낸 답을 불러와 고칠 수 있음', (await rf.locator('textarea').inputValue()) === '펭귄 종류를 맞히는 문제');
     await sp.click('.rail__bar [data-rail-open]');
-    // 좁은 화면(1100 미만): 오른쪽 칸 없이 전처럼 카드 아래에 펼침
+    // 좁은 화면: 보고서도 [제출할 것] 탭 안에, 가로 넘침 없음
     await sp.setViewportSize({ width: 1000, height: 860 }); await sp.reload(); await sp.waitForSelector('.kd-tool[data-block="rp1"] .kd-tool__slot a');
     await sp.click('.kd-tool[data-block="rp1"] .kd-tool__slot a');
-    await sp.frameLocator('.kd-tool[data-block="rp1"] + .kd-frame iframe').locator('textarea').waitFor({ timeout: 15000 });
-    ok('5. 좁은 화면: 오른쪽 칸 없음, 카드 아래에 펼침', await sp.evaluate(() => !document.querySelector('.rail')?.offsetWidth && document.documentElement.scrollWidth <= innerWidth));
-    await sp.click('.kd-tool[data-block="rp1"] + .kd-frame [data-frame="close"]');
+    await sp.frameLocator('.rail__frame iframe').locator('textarea').waitFor({ timeout: 15000 });
+    ok('5. 좁은 화면: 보고서 → 제출할 것 탭 안에(카드 아래 아님), 가로 넘침 없음', await sp.evaluate(() => !document.querySelector('.kd-frame') && document.querySelector('.layout').classList.contains('tab-sub') && document.documentElement.scrollWidth <= innerWidth));
+    await sp.click('.rail__bar [data-rail-open]');
     await sp.setViewportSize({ width: 1280, height: 860 });
     await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'docs/' + L0.docId), D0); });
     await sp.reload(); await sp.waitForSelector('.kd-tool__slot a');
