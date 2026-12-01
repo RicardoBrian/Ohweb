@@ -5,6 +5,32 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>로그인 — kaká</title>
+  <script>
+    // 이미 로그인한 학생은 이 화면을 그리지 않고 바로 넘긴다(아래 모듈의 loadSession·takeRedirect 와 같은 규칙).
+    // 예전엔 CSS·글꼴·Firebase 를 다 받은 뒤에야 넘겨서, 넘어간 화면에서 같은 걸 또 받았다.
+    (function () {
+      try {
+        var s = JSON.parse(localStorage.getItem('ohinfo_student') || 'null');
+        if (!s || !s._loginAt || Date.now() > s._loginAt + 3600000) return;
+        var dest = sessionStorage.getItem('ohinfo_redirect'), to = '/k/';
+        sessionStorage.removeItem('ohinfo_redirect');
+        try { var u = new URL(dest, location.href); if (dest && u.origin === location.origin) to = u.href; } catch (e) {}
+        location.replace(to);
+      } catch (e) {}
+    })();
+  </script>
+  <!-- 빨리 뜨게: kakainfo.com 은 한국 밖(싱가포르) 데이터센터로 응답해 요청 한 번이 0.3초쯤 걸린다.
+     줄줄이 받지 않도록 필요한 파일을 여기서 한꺼번에 미리 받는다. 글꼴 주소는 kaka.css 의 @import 와 똑같아야 한다. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+KR:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600&display=swap">
+  <link rel="modulepreload" href="/vibe/shared/fake-firebase/firebase-app.js">
+  <link rel="modulepreload" href="/vibe/shared/fake-firebase/firebase-auth.js">
+  <link rel="modulepreload" href="/vibe/shared/fake-firebase/firebase-firestore.js">
+  <link rel="modulepreload" href="/firebase-config.js">
+  <link rel="modulepreload" href="/session.js">
+  <link rel="modulepreload" href="/student-auth.js">
   <link rel="icon" type="image/svg+xml" href="kaka/favicon.svg">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="stylesheet" href="kaka/kaka.css?v=1129">
