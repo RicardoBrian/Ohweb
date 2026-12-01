@@ -428,7 +428,7 @@ service cloud.firestore {
     match /score_assessments/{id} { allow read, write: if isAdmin(); }
     // 결과(문서 ID `${평가ID}_${학생ID}`): 학생은 본인 것 중 공개된 것만 읽는다 —
     // 목록 조회는 where studentId == 본인, published == true 로 해야 규칙을 통과한다.
-    // 학생이 쓸 수 있는 건 이의신청(dispute)과 점수 확인 서명(agree)뿐: 점수·상태·공개 여부는 못 건드리고,
+    // 학생이 쓸 수 있는 건 이의신청(dispute)뿐: 점수·상태·공개 여부는 못 건드리고,
     // 교사의 "확인함"(checked)을 스스로 켤 수 없다. 처리는 오프라인으로 한다.
     function scoreDisputeOnly() {
       let d = request.resource.data.dispute;
@@ -438,14 +438,6 @@ service cloud.firestore {
         && d.at == request.time
         && d.checked == false;
     }
-    // 점수 확인 서명(agree): 동의하면 손으로 그린 서명(PNG data URL)과 시각만. 점수 등은 못 건드린다.
-    function scoreAgreeOnly() {
-      let a = request.resource.data.agree;
-      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['agree'])
-        && a is map && a.keys().hasOnly(['sig', 'at'])
-        && a.sig is string && a.sig.size() <= 200000 && a.sig.matches('data:image/png;base64,[A-Za-z0-9+/=]+')
-        && a.at == request.time;
-    }
     match /score_results/{id} {
       allow read: if isAdmin()
           || (isOwnStudentAuth(resource.data.get('studentId', '')) && resource.data.get('published', false) == true);
@@ -453,7 +445,23 @@ service cloud.firestore {
       allow update: if isAdmin()
           || (isOwnStudentAuth(resource.data.get('studentId', ''))
               && resource.data.get('published', false) == true
-              && (scoreDisputeOnly() || scoreAgreeOnly()));
+              && scoreDisputeOnly());
+    }
+    // 학기 점수 확인 서명(score_signs/{학기}_{학생}): 학생 본인이 그 학기 점수를 보고 손으로 그린 서명(PNG data URL)을 남긴다.
+    // items 는 서명할 때 본 점수(보기용). 점수 자체는 score_results 에서만 바뀐다.
+    function termSignOk(id) {
+      let p = id.split('_');
+      let d = request.resource.data;
+      return p.size() == 2 && isOwnStudentAuth(p[1])
+        && d.keys().hasAll(['studentId', 'term', 'sig', 'at', 'items']) && d.keys().hasOnly(['studentId', 'term', 'sig', 'at', 'items'])
+        && d.studentId == p[1] && d.term == p[0] && d.term.matches('[0-9]{4}-[12]')
+        && d.sig is string && d.sig.size() <= 200000 && d.sig.matches('data:image/png;base64,[A-Za-z0-9+/=]+')
+        && d.at == request.time && d.items is list && d.items.size() <= 40;
+    }
+    match /score_signs/{id} {
+      allow read: if isAdmin() || (id.split('_').size() == 2 && isOwnStudentAuth(id.split('_')[1]));
+      allow create, update: if isAdmin() || termSignOk(id);
+      allow delete: if isAdmin();
     }
     // 점수 수정 이력 — 교사만 본다(학생에게 안 보임).
     match /score_results/{id}/history/{hid} { allow read, write: if isAdmin(); }

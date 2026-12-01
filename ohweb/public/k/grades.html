@@ -28,6 +28,8 @@
   .gs-sem th, .gs-sem td { white-space: nowrap; vertical-align: bottom; }
   .gs-sem th.as .t { display: inline-block; max-width: 10em; white-space: normal; word-break: keep-all; line-height: 18px; text-align: right; }
   .gs-sem td { vertical-align: middle; }
+  .gs-sign { cursor: pointer; border: 0; }
+  .gs-sigimg { display: block; width: 100%; max-width: 360px; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
   .gs-note { color: var(--ink-2); font: 400 13px/20px var(--font-sans); margin: 0 0 var(--space-2); }
 </style>
 </head>
@@ -185,6 +187,18 @@ async function semResults(ids) {
   }
   return sem.cache;
 }
+// 학생 학기 점수 확인 서명(score_signs/{학기}_{학생}) — 서명 뒤 이 표의 점수가 바뀌었거나 새로 공개됐으면 '서명 뒤 바뀜'
+async function semSigns(t) {
+  if (!sem.signs?.[t]) { const s = await getDocs(query(collection(db, 'score_signs'), where('term', '==', t))); (sem.signs ||= {})[t] = Object.fromEntries(s.docs.map(d => [d.data().studentId, d.data()])); }
+  return sem.signs[t];
+}
+const tsMsG = v => !v ? 0 : v.toMillis ? v.toMillis() : v.seconds ? v.seconds * 1000 : (Date.parse(v) || 0);
+function signCell(sg, sid, use, cache) {
+  if (!sg) return '<span class="gs-meta">—</span>';
+  const ids = new Set((sg.items || []).map(x => x.id)), at = tsMsG(sg.at);
+  const stale = use.some(a => { const r = cache[a.id]?.[sid]; return r?.published && (!ids.has(SC.resultId(a.id, sid)) || tsMsG(r.updatedAt) > at + 1000 || tsMsG(r.publishedAt) > at + 1000); });
+  return `<button class="k-chip ${stale ? 'k-chip--warn' : 'k-chip--done'} gs-sign" data-sign="${esc(sid)}" title="${esc(new Date(at).toLocaleString('ko-KR'))}">${stale ? '서명 뒤 바뀜' : '서명'}</button>`;
+}
 async function paintSem() {
   const el = $('#body');
   const inTerm = assessments.filter(a => a.term === term), subjOf = a => a.subject || '과목 없음';
@@ -205,6 +219,7 @@ async function paintSem() {
   let cache; try { cache = await semResults(use.map(a => a.id)); } catch (e) { el.innerHTML = head + `<p class="g-err">점수를 불러오지 못했습니다: ${esc(e.message)}</p>`; return; }
   const cls = classes.filter(c => SC.gradeKeyOf(c.key) === sem.gk).map(c => classByKey[c.key]);
   const studs = cls.flatMap(c => c.students.map(s => ({ ...s, _ck: c.key })));
+  const signs = await semSigns(term);
   const { maxTotal, rows } = SC.semesterRows(studs, use, cache, sem.cuts);
   sem.data = { use, rows, maxTotal };
   const dist = { A: 0, B: 0, C: 0, D: 0, E: 0 }; rows.forEach(r => { if (r.grade) dist[r.grade]++; });
@@ -212,9 +227,17 @@ async function paintSem() {
   el.innerHTML = head + `<p class="gs-note">만점 합계 <b>${esc(maxTotal)}</b>점${maxTotal !== 100 ? ' — 100점이 아니라서 총점 ÷ 만점 × 100으로 등급을 냅니다' : ''}. 미제출은 평가의 기본점수, 결과가 없는 칸은 0점으로 더하고 —로 보입니다.</p>
     <p class="gs-note">${Object.entries(dist).map(([g, n]) => `${g} ${n}명`).join(' · ')}${blanks ? ` · ${chip('warn', `빈 칸 있는 학생 ${blanks}명`)}` : ''}</p>
     ${use.length ? cls.map(c => { const rs = rows.filter(r => r.student._ck === c.key); return `<p class="gs-h">${c.grade}학년 ${c.cls}반 · ${rs.length}명</p>
-      <table class="k-table gs-tbl gs-sem"><thead><tr><th class="num">번호</th><th>이름</th>${use.map(a => `<th class="num as" title="${esc(a.title)}"><span class="t">${esc(a.title)} <span class="gs-meta">/${esc(a.maxScore ?? '-')}</span></span></th>`).join('')}<th class="num">총점 /${esc(maxTotal)}</th><th>등급</th></tr></thead>
-      <tbody>${rs.map(r => `<tr><td class="num">${esc(r.student.number)}</td><td>${esc(r.student.name)}</td>${r.scores.map(v => `<td class="num">${v == null ? '<span class="gs-meta">—</span>' : esc(v)}</td>`).join('')}<td class="num"><b>${esc(r.total ?? '—')}</b></td><td><b>${esc(r.grade)}</b></td></tr>`).join('')}</tbody></table>`; }).join('') : '<p class="k-muted">합칠 평가를 하나 이상 고르세요.</p>'}`;
+      <table class="k-table gs-tbl gs-sem"><thead><tr><th class="num">번호</th><th>이름</th>${use.map(a => `<th class="num as" title="${esc(a.title)}"><span class="t">${esc(a.title)} <span class="gs-meta">/${esc(a.maxScore ?? '-')}</span></span></th>`).join('')}<th class="num">총점 /${esc(maxTotal)}</th><th>등급</th><th>서명</th></tr></thead>
+      <tbody>${rs.map(r => `<tr><td class="num">${esc(r.student.number)}</td><td>${esc(r.student.name)}</td>${r.scores.map(v => `<td class="num">${v == null ? '<span class="gs-meta">—</span>' : esc(v)}</td>`).join('')}<td class="num"><b>${esc(r.total ?? '—')}</b></td><td><b>${esc(r.grade)}</b></td><td>${signCell(signs[r.student.id], r.student.id, use, cache)}</td></tr>`).join('')}</tbody></table>`; }).join('') : '<p class="k-muted">합칠 평가를 하나 이상 고르세요.</p>'}`;
 }
+$('#body').addEventListener('click', e => {
+  const b = e.target.closest('[data-sign]'); if (!b) return;
+  const sg = sem.signs?.[term]?.[b.dataset.sign]; if (!sg) return;
+  const src = typeof sg.sig === 'string' && sg.sig.startsWith('data:image/png;base64,') ? sg.sig : '';
+  box('학기 점수 확인 서명', `<p class="gs-note">${esc(new Date(tsMsG(sg.at)).toLocaleString('ko-KR'))} 서명 · 그때 본 점수</p>
+    <table class="k-table gs-tbl"><tbody>${(sg.items || []).map(x => `<tr><td>${esc(x.title)}</td><td class="num">${esc(x.score ?? '-')} / ${esc(x.max ?? '-')}</td></tr>`).join('')}</tbody></table>
+    ${src ? `<img class="gs-sigimg" src="${src}" alt="학생 서명">` : ''}`);
+});
 $('#body').addEventListener('change', e => {
   const t = e.target;
   if (t.id === 's-subj') { sem.subject = t.value; sem.gk = ''; paintSem(); }

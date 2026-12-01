@@ -580,18 +580,23 @@ try {
     await sp.fill('#dt', '설계 점수 확인 부탁'); await sp.click('#ds');
     ok('이의신청 → dispute', await until(async () => (await fsGet('score_results/AS1_StuA'))?.dispute?.text === '설계 점수 확인 부탁') && /보냈어요/.test(await sp.textContent('#dm')));
     ok('보낸 뒤: 접수됨 칩·다시 보내기', (await sp.textContent('.k-chip--warn'))?.includes('접수됨') && (await sp.textContent('#ds')) === '다시 보내기');
-    // 점수 확인 서명: 빈 칸이면 안 되고, 그리면 agree{sig, at}
-    await sp.click('#pa');
-    ok('서명: 빈 칸으로 [동의하고 서명] → 안내', /서명해 주세요/.test(await sp.textContent('#pm')));
-    const bx = await sp.locator('#pad').boundingBox();
-    await sp.mouse.move(bx.x + 30, bx.y + 40); await sp.mouse.down(); await sp.mouse.move(bx.x + 120, bx.y + 70, { steps: 6 }); await sp.mouse.move(bx.x + 200, bx.y + 30, { steps: 6 }); await sp.mouse.up();
-    await sp.click('#pa');
-    ok('서명 → agree{sig PNG, at}', await until(async () => { const a = (await fsGet('score_results/AS1_StuA'))?.agree; return a?.sig?.startsWith('data:image/png;base64,') && !!a.at; }));
-    await sp.waitForSelector('.sign img.sig');
-    ok('서명한 뒤: 서명 그림·동의 칩·[다시 서명]', /동의·서명함/.test(await sp.textContent('.chips')) && await sp.isVisible('#pre') && await sp.isHidden('#padw'));
     await sp.click('#back'); await sp.waitForSelector('.list a');
     ok('← 목록으로', (await sp.textContent('#back')).includes('수업으로'));
-    ok('목록에도 동의 칩', /동의·서명함/.test(await sp.textContent('.list')));
+    // 학기 점수 확인 서명: 목록 아래 학기마다 한 칸. 빈 칸이면 안 되고, 그리면 score_signs/{학기}_{학생}
+    ok('학기 서명 칸: 그 학기 점수 목록', /2026년 2학기 점수 확인 서명/.test(await sp.textContent('.sign')) && /1차 수행평가/.test(await sp.textContent('.sign .sumtbl')) && !(await sp.$('#main .big')));
+    ok('학기 칸: 과목 총점·등급(18/20 = 90% → A)', /정보 총점\s*18\s*\/\s*20\s*등급\s*A/.test(await sp.innerText('.sign .row.tot')), await sp.innerText('.sign .row.tot'));
+    await sp.click('#pa20262');
+    ok('학기 서명: 빈 칸으로 [동의하고 서명] → 안내', /서명해 주세요/.test(await sp.textContent('#pm20262')));
+    const bx = await sp.locator('#pad20262').boundingBox();
+    await sp.mouse.move(bx.x + 30, bx.y + 40); await sp.mouse.down(); await sp.mouse.move(bx.x + 120, bx.y + 70, { steps: 6 }); await sp.mouse.move(bx.x + 200, bx.y + 30, { steps: 6 }); await sp.mouse.up();
+    await sp.click('#pa20262');
+    ok('학기 서명 → score_signs{sig PNG, at, items}', await until(async () => { const a = await fsGet('score_signs/2026-2_StuA'); return a?.sig?.startsWith('data:image/png;base64,') && !!a.at && a.items?.[0]?.id === 'AS1_StuA'; }));
+    await sp.waitForSelector('.sign img.sig');
+    ok('서명한 뒤: 서명 그림·[다시 서명], 서명 칸 숨김', await sp.isVisible('#pre20262') && await sp.isHidden('#padw20262'));
+    // 서명 뒤 점수가 바뀌면 다시 서명하라고
+    await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'score_results/AS1_StuA'), { score: 17, updatedAt: Timestamp.fromMillis(Date.now() + 5000) }, { merge: true }); });
+    await sp.reload(); await sp.waitForSelector('.sign');
+    ok('서명 뒤 점수 바뀜 → 다시 서명 안내·서명 칸 다시 보임', /다시 확인하고 서명/.test(await sp.textContent('.sign')) && await sp.isVisible('#pad20262'));
     if (SHOT) await sp.screenshot({ path: path.join(SHOT, 'score-student.png'), fullPage: true });
     await sctx.close();
     const ectx = await newCtx(A, 'en'); const ep = await ectx.newPage(); watch(ep);
