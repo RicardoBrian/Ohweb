@@ -276,6 +276,12 @@ try {
   const semT = await page.textContent('#body');
   const s1row = await page.textContent('#body tr:has-text("김하늘")');
   ok('학기 성적: 두 평가 합계·등급', /만점 합계 30/.test(semT) && /19\s*7\s*26\s*B/.test(s1row), s1row);
+  // 평가 이름이 길어도 이름 칸이 한 글자씩 꺾이지 않는다(2026-12-01 사용자: 칸 크기 배치가 이상함)
+  ok('학기 성적: 긴 평가 이름은 머리칸에서 줄바꿈, 이름은 한 줄', await page.evaluate(() => {
+    document.querySelectorAll('.gs-sem th.as .t').forEach(t => { t.firstChild.textContent = '다양한 학문 분야의 문제를 해결하는 프로그래밍하기 '; });
+    const name = document.querySelector('.gs-sem tbody td:nth-child(2)'), th = document.querySelector('.gs-sem th.as');
+    const r = [name.getBoundingClientRect().height, th.getBoundingClientRect().width, name.getBoundingClientRect().width]; return r[0] < 60 && r[1] < 220 && r[2] > 40; }));
+  if (SHOT) await page.locator('.gs-sem').first().screenshot({ path: SHOT + '/k-grades-semtbl.png' });
   if (SHOT) await page.screenshot({ path: SHOT + '/k-grades-sem.png', clip: { x: 0, y: 0, width: 1280, height: 560 } });
   const [sdl] = await Promise.all([page.waitForEvent('download'), page.click('#b-semcsv')]);
   ok('학기 성적 CSV', /김하늘,19,7,26,B/.test(readFileSync(await sdl.path(), 'utf8')));
