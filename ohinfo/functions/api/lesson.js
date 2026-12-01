@@ -30,8 +30,9 @@ function inCourse(course, student) {
   return course.status !== 'archived' && course.schoolName === (student.schoolName || '')
     && normGC(course.grade) === normGC(student.grade) && (course.classes || []).includes(normGC(student.class));
 }
-// 깍두기(isTester, 반마다 30번 — 선생님 테스트용): 자기 반 과목 안에서는 마스터처럼 안 연 차시도 본다(다른 반·학교는 못 봄)
-const isOpen = (lesson, student) => student.isMaster || student.isTester || (lesson.openTo || []).includes(normGC(student.class));
+// 깍두기(isTester, 반마다 30번 — 선생님 테스트용)는 그 반 학생과 똑같이 연 차시만 본다
+// (2026-12-01 사용자: 깍두기에 보여서 준비됐다고 믿었는데 학생에겐 안 열린 경우가 있었다)
+const isOpen = (lesson, student) => student.isMaster || (lesson.openTo || []).includes(normGC(student.class));
 const pickCourse = c => ({ id: c.id, name: c.name, i18n: c.i18n || {}, grade: c.grade, units: (c.units || []).map(u => ({ id: u.id, name: u.name, i18n: u.i18n || {} })) });
 const pickLesson = l => ({ id: l.id, no: l.no, unitId: l.unitId, name: l.name, i18n: l.i18n || {}, hasDoc: !!l.docId });
 

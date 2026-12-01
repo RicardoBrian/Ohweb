@@ -279,9 +279,9 @@ async function verifyStudent(idToken, studentDocId, env) {
 // 학년·반 값은 "1학년", "2반", "1" 등 섞여 들어와 있어서 숫자만 남겨 비교한다
 // (exam.html이 예전에 쓰던 _nv와 같은 규칙).
 const normGC = v => String(v ?? '').replace(/학년|년급|학|반|班|кл\./g, '').trim();
-// 마스터 = 모든 시험. 깍두기(isTester, 반마다 30번 — 선생님 테스트용) = 자기 반 시험만, 그 안에서는 마스터처럼
-// 닫힌 시험도 열고 코드·입장 마감 없이 들어간다. 시험 시간 잠금은 반 학생과 똑같이 걸린다(잠금도 시험해 볼 수 있게).
-const canBypass = s => !!(s.isMaster || s.isTester);
+// 마스터 = 모든 시험, 닫힌 시험도 코드·입장 마감 없이. 깍두기(isTester, 반마다 30번)는 그 반 학생과 똑같다(2026-12-01 사용자:
+// 깍두기에 보이면 학생에게도 열린 것). 시험 시간 잠금도 반 학생과 똑같이 걸린다.
+const canBypass = s => !!s.isMaster;
 function isTarget(a, student) {
   if (student.isMaster) return true;
   const gradeOk = !a.grade || normGC(a.grade) === normGC(student.grade);
