@@ -16,15 +16,14 @@
 <body>
 <script type="module">
 // 선생님 발표 — 엔진은 kakainfo.com/kaka/deck.js(ohnotion 발표와 같은 모양·조작, PLATFORM-DESIGN §3.4). 주소 #3 = 3번째 장(표지가 1).
-import { requireAdmin, captions, db, doc, getDoc } from './k.js?v=1201';
+import { requireAdmin, db, doc, getDoc } from './k.js?v=1201';
 import { LANGS, fsDecode, localized, renderBlocks, splitSlides, DOC_CSS } from 'https://kakainfo.com/kaka/render.js?v=1142';
 import { openDeck, DECK_CSS } from 'https://kakainfo.com/kaka/deck.js?v=1141';
 import { teacherLive, LIVE_CSS, LIVE_BUTTONS } from 'https://kakainfo.com/kaka/live.js?v=1134';
 import { answersPanel, ANS_BUTTON, ANS_CSS } from './present-answers.js?v=1140';
-import { CAPTION_BUTTON, CAPTION_CSS } from 'https://kakainfo.com/kaka/caption.js?v=3';
 
 await requireAdmin();
-document.head.insertAdjacentHTML('beforeend', `<style>${DOC_CSS}${DECK_CSS}${LIVE_CSS}${ANS_CSS}${CAPTION_CSS}</style>`);
+document.head.insertAdjacentHTML('beforeend', `<style>${DOC_CSS}${DECK_CSS}${LIVE_CSS}${ANS_CSS}</style>`);
 const q = new URLSearchParams(location.search);
 const snap = await getDoc(doc(db, 'docs', q.get('doc') || '-'));
 if (!snap.exists()) { document.body.innerHTML = '<main class="k-page"><p>문서를 찾지 못했습니다.</p></main>'; throw new Error('no doc'); }
@@ -39,10 +38,7 @@ let deck = null, reopening = false;
 const live = data.courseId && data.lessonId ? teacherLive({ db, courseId: data.courseId, lessonId: data.lessonId, D: () => deck }) : null;
 // 반 응답(확인 문제) — 학생이 고정 화면에서 푼 답을 이 장 문제마다(R)
 const ans = data.lessonId ? answersPanel({ data, course, D: () => deck }) : null;
-// 실시간 자막(kaka/caption.js): 내 말 → 번역 → 고른 반 학생 중 한국어가 아닌 언어로 보는 학생 화면 아래
-// 선생님 화면 어디서나 쓰는 것과 같은 자막 — 발표 중엔 표시를 발표 안에, 이 차시 과목의 반을 골라 켠다(반이 하나면 바로). 발표를 닫아도 자막은 계속.
-const hub = captions();
-const cc = data.courseId && hub ? { toggle: () => hub.toggle(data.courseId), opened: () => hub.setHost(() => deck?.el), closed: () => hub.setHost(null) } : null;
+// 실시간 자막은 따로 연 화면(k/caption.html, 폰)에서 — 발표 화면엔 단추 없음.
 
 function open(start) {
   const slides = splitSlides(localized(data, lang)).map(s => renderBlocks(s, { mode: 'slide' }));
@@ -52,18 +48,17 @@ function open(start) {
     title: nameIn(lesson, lang) || '발표',
     eyebrow: [course?.name, nameIn(unit, lang)].filter(Boolean).join(' · '),
     address: 'kakainfo.com',
-    extra: (live ? LIVE_BUTTONS + (cc ? CAPTION_BUTTON : '') + (ans ? ANS_BUTTON : '') + '<span class="kdeck__sep"></span>' : '') + LANGS.map(([k, n]) => `<button type="button" class="lang" data-a="lang:${k}" aria-pressed="${k === lang}" aria-label="${n}" title="${n}">${{ ko: '한', zh: '中', ru: 'Ру', en: 'En' }[k]}</button>`).join(''),
+    extra: (live ? LIVE_BUTTONS + (ans ? ANS_BUTTON : '') + '<span class="kdeck__sep"></span>' : '') + LANGS.map(([k, n]) => `<button type="button" class="lang" data-a="lang:${k}" aria-pressed="${k === lang}" aria-label="${n}" title="${n}">${{ ko: '한', zh: '中', ru: 'Ру', en: 'En' }[k]}</button>`).join(''),
     onSlide: i => { history.replaceState(null, '', `?doc=${q.get('doc')}&lang=${lang}#${i + 1}`); live?.slide(); ans?.slide(); },
     onBlank: () => live?.blank(),
-    onAction: a => { if (a === 'ans') return ans?.toggle(); if (a === 'cc') return cc?.toggle(); if (a === 'follow' || a === 'pen') return live?.action(a); if (a.startsWith('lang:')) { const at = deck.index(); lang = a.slice(5); reopening = true; deck.close(); reopening = false; open(at); } },
+    onAction: a => { if (a === 'ans') return ans?.toggle(); if (a === 'follow' || a === 'pen') return live?.action(a); if (a.startsWith('lang:')) { const at = deck.index(); lang = a.slice(5); reopening = true; deck.close(); reopening = false; open(at); } },
     onClose: () => {
       const w = live?.closed(!reopening); if (reopening) return;
-      cc?.closed();
       const leave = () => { if (history.length > 1) history.back(); else location.href = data.lessonId ? `lesson.html?id=${data.lessonId}` : 'index.html'; };
       Promise.race([Promise.resolve(w), new Promise(r => setTimeout(r, 2000))]).finally(leave);
     },
   });
-  live?.opened(); ans?.opened(); cc?.opened();
+  live?.opened(); ans?.opened();
 }
 open(Math.max(0, Number(location.hash.slice(1)) - 1 || 0));
 </script>
