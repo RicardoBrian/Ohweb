@@ -103,6 +103,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       const hand = f => { if (!f) return; f.arrayBuffer().then(buf => window.parent.postMessage({ type: 'kaka-aia-drop', name: f.name, size: f.size, buf }, location.origin, [buf])); };
       addEventListener('dragover', e => { e.preventDefault(); e.stopImmediatePropagation(); }, true);
       addEventListener('drop', e => { e.preventDefault(); e.stopImmediatePropagation(); hand(e.dataTransfer?.files?.[0]); }, true);
+      // 빈 화면(아직 파일 없음)을 누르면 파일 고르기(올리기 단추 없앰)
+      addEventListener('click', e => { if (!e.target.closest('.device-empty')) return; const i = document.createElement('input'); i.type = 'file'; i.accept = '.aia'; i.onchange = () => hand(i.files?.[0]); i.click(); }, true);
+      document.head.insertAdjacentHTML('beforeend', '<style>.embed .device-empty{cursor:pointer}</style>');
       addEventListener('change', e => { if (e.target?.type !== 'file') return; e.stopImmediatePropagation(); hand(e.target.files?.[0]); e.target.value = ''; }, true);
     }
     </script>
