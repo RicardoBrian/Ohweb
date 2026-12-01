@@ -559,7 +559,8 @@ addEventListener('resize', fitFrames);
 // 보고서 냄/고침은 학생 본인 응답(student_form_responses)을 읽어 보인다. 좁은 화면은 전처럼 카드 아래에 펼친다.
 const RAIL_MQ = matchMedia('(min-width: 1100px)');
 let railOpen = '';
-const RAIL_TOOLS = new Set(['python', 'scratch', 'colab', 'appinventor', 'write', 'report']);
+// AI 실험실도(2026-12-01 사용자: 3-4 실생활 AI 프로그램 차시에 안 뜸) — 상태는 우리 모둠의 지금 단계
+const RAIL_TOOLS = new Set(['python', 'scratch', 'colab', 'appinventor', 'write', 'ailab', 'report']);
 const reportSt = {}; // 설문 ID → { submittedAt, editedAt }(ms) | null(안 냄)
 function railItems(id) {
   const as = docCache[id]?.assess || {};
@@ -572,6 +573,8 @@ function railItems(id) {
 }
 function railSt(it) {
   if (it.a) { const [st, cls] = assessSt(it.a); return { due: it.a.due ? t().dueBy(fmtAt(dueMs(it.a.due))) : '', st, cls }; }
+  if (it.tool === 'ailab') { const L = docCache[currentId()]?.labs?.[it.bid]; if (!L) return { st: '', cls: '' }; if (!L.group) return { st: t().notStarted, cls: '' };
+    return { st: t().labStep(L.step, L.kind === 'table' && L.step === 2 ? t().labTs2 : t().labSteps[L.step - 1] || ''), cls: L.step >= 5 ? 'is-done' : '' }; }
   if (it.tool !== 'report') { const p = docCache[currentId()]?.progress?.[it.bid]; return p === 'done' ? { st: t().done, cls: 'is-done' } : p === 'doing' ? { st: t().doing, cls: '' } : { st: t().notStarted, cls: '' }; }
   const r = reportSt[it.formId];
   if (r === undefined) return { st: '', cls: '' };
