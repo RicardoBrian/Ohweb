@@ -257,7 +257,7 @@ try {
   await ap.goto('http://localhost:8098/k/qna.html');
   await ap.waitForFunction(() => document.querySelectorAll('.threads button').length === 2);
   ok('선생님: 최근 대화 먼저, 이상한 ID·질문 없는 빈 대화방은 뺌', (await ap.$$eval('.th__name', e => e.map(x => x.textContent))).join() === '김학생새 질문,이학생');
-  ok('선생님: 새 질문 수·머리글 [질문]', (await ap.textContent('#sum')) === '대화 2개, 안 읽은 질문 1개' && (await ap.title()).startsWith('(1)') && await ap.evaluate(() => document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '질문'));
+  ok('선생님: 새 질문 수·머리글 질문 아이콘에 불', (await ap.textContent('#sum')) === '대화 2개, 안 읽은 질문 1개' && (await ap.title()).startsWith('(1)') && await ap.evaluate(() => document.querySelector('.k-header__end a[aria-current="page"]')?.getAttribute('href') === 'qna.html'));
   await ap.check('#unread');
   ok('안 읽은 것만', (await ap.$$('.threads button')).length === 1);
   await ap.uncheck('#unread');
@@ -321,7 +321,7 @@ try {
   {
     const tctx = await newCtx(A); const tp = await tctx.newPage(); watch(tp);
     await tp.goto('http://localhost:8098/k/tools.html'); await tp.waitForSelector('.tools a');
-    ok('도구: 머리글 [도구], 타이머·공지 메모·자리 배치', (await tp.$$eval('.tools b', e => e.map(x => x.textContent))).join() === '타이머,실시간 자막,공지 메모,자리 배치,정보 게시판,AI 실험실,시험,채점,관찰 기록,학생 기록장,세특,설명글,설문지' && await tp.evaluate(() => document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '도구'));
+    ok('도구: 머리글 [도구], 타이머·공지 메모·자리 배치', (await tp.$$eval('.tools b', e => e.map(x => x.textContent))).join() === '타이머,실시간 자막,공지 메모,자리 배치,정보 게시판,AI 실험실,설문지,설명글' && await tp.evaluate(() => document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '도구'));
     await tp.goto('http://localhost:8098/timer.html'); await tp.waitForURL('**/k/timer.html'); await tp.waitForSelector('.presets');
     ok('옛 timer.html → k/timer.html', true);
     await tp.fill('#title', '문제 풀기');
@@ -462,7 +462,7 @@ try {
     });
     const dlg = async (fill = {}) => { await mp.waitForSelector('.k-dialog'); for (const [k, v] of Object.entries(fill)) { if (typeof v === 'boolean') await mp.setChecked(`.k-dialog [name="${k}"]`, v); else await mp.fill(`.k-dialog [name="${k}"]`, v); } await mp.click('.k-dialog .k-dialog__actions button:last-child'); await mp.waitForSelector('.k-dialog', { state: 'detached' }); };
     await mp.goto('http://localhost:8098/admin.html#students'); await mp.waitForURL('**/k/manage.html#students'); await mp.waitForSelector('.k-table tbody tr');
-    ok('옛 admin.html#students → k/manage.html, 머리글 [관리]', await mp.evaluate(() => document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '관리' && document.querySelector('[data-tab="students"]').getAttribute('aria-selected') === 'true'));
+    ok('옛 admin.html#students → k/manage.html, 머리글 톱니에 불, [학생 계정] 탭', await mp.evaluate(() => document.querySelector('.k-header__end a[aria-current="page"]')?.getAttribute('href') === 'manage.html' && document.querySelector('[data-tab="students"]').getAttribute('aria-selected') === 'true' && document.querySelector('[data-tab="students"]').textContent === '학생 계정'));
     ok('공개 명단 맞춤: 빠진 학생 추가, 지워진 학생 정리', await until(async () => (await fsGet('student_directory/StuA'))?.schoolName === 'S중' && !(await fsGet('student_directory/Gone'))));
     await mp.selectOption('#f-school', 'S중');
     ok('학교 고르면 그 학교 학생만(이름 순서·잠김 표시)', (await mp.$$eval('.k-table tbody tr td b', e => e.map(x => x.textContent))).join() === '김학생,이학생' && (await mp.textContent('.sum')) === '2명, 잠김 1명');
@@ -614,8 +614,8 @@ try {
     ok('영어', (await ep.textContent('h1')) === 'My scores' && (await ep.textContent('.list')).includes('Request a review'));
     await ectx.close();
     const tctx = await newCtx(A); const tp2 = await tctx.newPage(); watch(tp2);
-    await tp2.goto('http://localhost:8098/score.html'); await tp2.waitForURL('**/k/grades.html**'); await tp2.waitForSelector('.k-nav a[aria-current="page"]');
-    ok('선생님 옛 score.html → kaká 채점 목록', await tp2.evaluate(() => document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '도구'));
+    await tp2.goto('http://localhost:8098/score.html'); await tp2.waitForURL('**/k/grades.html**'); await tp2.waitForSelector('h1');
+    ok('선생님 옛 score.html → kaká 채점 목록(과목 없이 열면 머리글 불 없음)', await tp2.evaluate(() => document.querySelector('h1').textContent === '채점' && !document.querySelector('.k-header [aria-current="page"]')));
     await tctx.close();
   }
   // ── 시험 관리(선생님, admin.html — 모양만 kaká) ──
@@ -623,7 +623,8 @@ try {
     const fsAll = async col => { let d; await env.withSecurityRulesDisabled(async c => { d = (await getDocs(collection(c.firestore(), col))).docs.map(x => ({ id: x.id, ...x.data() })); }); return d; };
     const xctx = await newCtx(A); const xp = await xctx.newPage(); watch(xp);
     await xp.goto('http://localhost:8098/admin.html'); await xp.waitForSelector('#section-exam.active #examTab-list:not(.hidden)');
-    ok('admin.html = 시험 관리(첫 구역), kaká 머리글 [도구], 옛 메뉴 없음', await xp.evaluate(() => document.body.classList.contains('kaka') && document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '도구'
+    await xp.waitForSelector('.k-header__end a[href="k/manage.html"]');
+    ok('admin.html = 시험 관리(첫 구역), kaká 공통 머리글(k/ 주소), 옛 메뉴 없음', await xp.evaluate(() => document.body.classList.contains('kaka') && document.querySelector('.k-nav a')?.getAttribute('href') === 'k/index.html'
       && !document.querySelector('nav.nav') && !document.querySelector('.side-menu') && document.title === '시험 관리 · kaká'));
     ok('kaká 모양: 탭 밑줄·카드 테두리 없음', await xp.evaluate(() => { const c = getComputedStyle(document.querySelector('#examTab-list .pane-list')); const t = getComputedStyle(document.getElementById('examSubTab-list'));
       return c.borderTopWidth === '0px' && c.boxShadow === 'none' && t.boxShadow.includes('inset'); }));
@@ -664,7 +665,7 @@ try {
     await env.withSecurityRulesDisabled(async c => { await deleteDoc(doc(c.firestore(), 'exam_assignments/ASL1')); });   // 아래 [평가] 탭 검사의 배정 수에 안 끼게
     if (SHOT) await xp.screenshot({ path: path.join(SHOT, 'exam-admin.png'), fullPage: true });
     await xp.goto('http://localhost:8098/k/tools.html'); await xp.waitForSelector('.tools');
-    ok('[도구]에 시험', await xp.evaluate(() => !!document.querySelector('.tools a[href="../admin.html#exam"]')));
+    ok('[도구]엔 시험 없음(과목 [평가] 탭 → 시험 관리)', await xp.evaluate(() => !document.querySelector('.tools a[href="../admin.html#exam"]')));
     await xctx.close();
   }
   // ── 과목 [평가] 탭: 시험 채점 현황 → [채점]이 문항별 채점을 그 배정으로 연다(§8.22) ──

@@ -30,10 +30,6 @@
   .td-chk a { display: block; padding: 10px 0; color: var(--ink); text-decoration: none; font: 400 15px/22px var(--font-sans); }
   .td-chk a:hover b { text-decoration: underline; text-underline-offset: 3px; }
   .td-chk .td-m { margin: 0; }
-  .td-courses { list-style: none; margin: 0 0 var(--space-3); padding: 0; font: 400 14px/24px var(--font-sans); }
-  .td-courses a { color: var(--ink); }
-  .td-courses span { color: var(--ink-3); font-size: 13px; }
-  details summary { cursor: pointer; color: var(--ink-2); font: 500 14px/22px var(--font-sans); }
 </style>
 </head>
 <body>
@@ -42,7 +38,7 @@
 import {
   $, esc, header, toast, dialog, requireAdmin, translateName, loadCourses, loadLessons, orderLessons, nextFor, lastOpenFor, loadClassLogs, lastLogFor, loadToday, hm,
   courseLabel, classLabel, nv, db, collection, getDocs, getDoc, addDoc, doc, updateDoc, query, where, serverTimestamp,
-} from './k.js?v=1201';
+} from './k.js?v=1202';
 import { pendingNotion, importAll } from './notion-batch.js?v=1132';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import { classKey } from '../score-core.js';
@@ -99,7 +95,6 @@ async function autoImport() {
 
 function render() {
   const active = courses.filter(c => c.status !== 'archived');
-  const old = courses.filter(c => c.status === 'archived');
   const today = new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
   const ib = (href, ic, tip, attrs = '') => `<a class="k-ibtn" href="${href}" data-tip="${tip}" aria-label="${tip}"${attrs}>${icon(ic, 18)}</a>`;
   // 한 반 한 줄: 제목 = 반·과목, 설명 = 다음 공개할 차시 · 마지막 공개 · 일지. 단추 = 공개 · 발표 · 현황판 · 관찰 · 일지
@@ -124,7 +119,7 @@ function render() {
     <span><span class="td-t">${esc(p.grade)}학년 ${esc(p.class)}반 ${esc(p.subjectName)}</span><span class="td-m">kaká 과목 없음</span></span><span></span></li>`;
   const tl = todayList;
   const left = !active.length
-    ? `<p class="k-muted">아직 과목이 없습니다. 오른쪽 [새 과목]으로 만들고 단원과 차시를 넣으세요.</p>`
+    ? `<p class="k-muted">아직 과목이 없습니다. 오른쪽 위 <a href="manage.html#courses">관리(톱니)</a>에서 [새 과목]을 만드세요.</p>`
     : tl?.length
     ? `<h2>오늘 수업</h2><ol class="td-list" id="today">${tl.map(p => p.course && lessonsBy[p.course.id] ? classRow(p.course, p.cls, p) : otherRow(p)).join('')}</ol>`
     : `<h2>${tl ? '오늘은 시간표에 수업이 없습니다 · 반마다 다음 차시' : '반마다 다음 차시'}</h2>${active.map(c => `<ol class="td-list" data-course="${c.id}">${(c.classes || []).map(cls => classRow(c, cls)).join('') || '<li class="td-row"><span></span><span class="td-m">듣는 반이 없습니다. 과목 설정에서 반을 넣으세요.</span></li>'}</ol>`).join('')}`;
@@ -139,12 +134,7 @@ function render() {
     const by = {}; ck.disputes.forEach(d => (by[d.assessmentId] ||= []).push(d));
     Object.entries(by).forEach(([aid, ds]) => rows.push(`<a href="grade.html?a=${encodeURIComponent(aid)}"><b>확인 안 한 이의신청 ${ds.length}개</b> — ${esc(ck.titles[aid] || '평가')}</a>`));
   }
-  const right = `<h2>확인할 것</h2>${!ck ? '<p class="k-muted t-small">살펴보는 중…</p>' : rows.length ? `<ul class="td-chk" id="checks">${rows.map(r => `<li>${r}</li>`).join('')}</ul>` : '<p class="k-muted" id="checks" style="margin:0 0 var(--space-6)">답할 질문·도움 요청·이의신청이 없습니다.</p>'}
-    <section id="courses"><h2>과목</h2>
-      ${active.length ? `<ul class="td-courses">${active.map(c => `<li><a href="course.html?id=${c.id}">${esc(courseLabel(c))}</a> <span>${c.year}-${c.semester} · ${(c.classes || []).map(nv).join('·') || '반 없음'}반</span></li>`).join('')}</ul>` : ''}
-      <div class="row"><button class="k-btn k-btn--sm" id="new-course">${icon('plus', 16)} 새 과목</button></div>
-      ${old.length ? `<details style="margin-top:var(--space-3)"><summary>지난 과목 ${old.length}개</summary><ul class="td-courses">${old.map(c => `<li><a href="course.html?id=${c.id}">${esc(courseLabel(c))}</a> <span>${c.year}-${c.semester} · ${esc(c.schoolName)}</span></li>`).join('')}</ul></details>` : ''}
-    </section>`;
+  const right = `<h2>확인할 것</h2>${!ck ? '<p class="k-muted t-small">살펴보는 중…</p>' : rows.length ? `<ul class="td-chk" id="checks">${rows.map(r => `<li>${r}</li>`).join('')}</ul>` : '<p class="k-muted" id="checks" style="margin:0 0 var(--space-6)">답할 질문·도움 요청·이의신청이 없습니다.</p>'}`;
   document.body.innerHTML = header('today') + `<main class="k-page">
     <div class="k-page__head"><span class="k-page__eyebrow">${esc(today)}</span><h1 class="t-display">오늘</h1></div>
     <div class="td"><div>${left}</div><aside>${right}</aside></div></main>`;
@@ -153,7 +143,6 @@ function render() {
 document.addEventListener('click', async e => {
   const b = e.target.closest('button');
   if (!b) return;
-  if (b.id === 'new-course') return newCourse();
   if (b.dataset.open) {
     const ls = lessonsBy[b.dataset.open], l = ls.find(x => x.id === b.dataset.lesson), cls = b.dataset.cls;
     b.disabled = true;
@@ -164,33 +153,6 @@ document.addEventListener('click', async e => {
     } catch (err) { b.disabled = false; toast('공개하지 못했습니다: ' + err.code); }
   }
 });
-
-async function newCourse() {
-  const schools = (await getDocs(collection(db, 'schools'))).docs.map(d => d.data().name).filter(Boolean);
-  const now = new Date(), y = now.getMonth() >= 10 ? now.getFullYear() + 1 : now.getFullYear();
-  const v = await dialog({
-    title: '새 과목', ok: '과목 만들기',
-    fields: [
-      { key: 'name', label: '과목 이름', placeholder: '정보' },
-      { key: 'grade', label: '학년', value: '1', hint: '학생 계정의 학년과 같게 씁니다.' },
-      { key: 'classes', label: '듣는 반', placeholder: '1, 2, 3, 4', hint: '쉼표로 나눕니다.' },
-      { key: 'schoolName', label: '학교', value: schools.includes('관산중학교') ? '관산중학교' : (schools[0] || ''), hint: '학생 계정의 학교 이름과 같게 씁니다.' },
-      { key: 'year', label: '학년도', value: String(y), type: 'number' },
-      { key: 'semester', label: '학기', value: now.getMonth() >= 6 && now.getMonth() < 10 ? '2' : '1', type: 'number' },
-    ],
-  });
-  if (!v) return;
-  if (!v.name.trim()) return toast('과목 이름을 쓰세요.');
-  const classes = [...new Set(v.classes.split(/[,\s]+/).map(nv).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko', { numeric: true }));
-  toast('과목을 만들고 이름을 번역하는 중입니다.');
-  const name = v.name.trim();
-  const ref = await addDoc(collection(db, 'courses'), {
-    name, i18n: await translateName(name), year: Number(v.year) || y, semester: Number(v.semester) === 2 ? 2 : 1,
-    schoolName: v.schoolName.trim(), grade: nv(v.grade), classes, units: [], status: 'active',
-    createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
-  });
-  location.href = 'course.html?id=' + ref.id;
-}
 
 load().catch(err => { document.body.innerHTML = header('today') + `<main class="k-page"><div class="k-callout k-callout--warn"><span class="k-callout__label">불러오지 못했습니다</span><span>${esc(err.code || err.message)}</span></div></main>`; });
 </script>

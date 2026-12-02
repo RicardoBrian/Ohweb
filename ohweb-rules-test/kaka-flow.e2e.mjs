@@ -100,9 +100,9 @@ const STARTER = "name = input()\n";
 
 try {
   // ── 1. 선생님: 과목·단원·차시 ──
-  await tp.goto('http://localhost:8098/k/index.html');
-  await tp.waitForSelector('#new-course', { timeout: 15000 });
-  await tp.click('#new-course');
+  await tp.goto('http://localhost:8098/k/manage.html#courses');
+  await tp.waitForSelector('[data-act="new-course"]', { timeout: 15000 });
+  await tp.click('[data-act="new-course"]');
   await dlg({ name: '정보', grade: '1', classes: '2, 3', schoolName: 'S중', year: '2027', semester: '1' });
   await tp.waitForURL(/course\.html\?id=/);
   const courseId = new URL(tp.url()).searchParams.get('id');

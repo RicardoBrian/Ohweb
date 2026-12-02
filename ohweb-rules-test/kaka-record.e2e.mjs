@@ -161,10 +161,10 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('#ed .rc-e').length >= 8, null, { timeout: 15000 });
   ok('세특 주소로 열기', (await page.inputValue('#course')) === 'C1');
   if (SHOT) await page.screenshot({ path: SHOT + '/k-record.png', fullPage: true });
-  // ⑥ 도구 목록
-  await page.goto('http://localhost:8094/k/tools.html');
-  await page.waitForSelector('a[href="record.html"]', { timeout: 15000 });
-  ok('도구 목록에 학생 기록장', true);
+  // ⑥ 기록장·세특·관찰은 도구가 아니라 과목 [학생] 탭에서(2026-12-02)
+  await page.goto('http://localhost:8094/k/course.html?id=C1#students');
+  await page.waitForSelector('a[href^="setuk.html"]', { timeout: 15000 });
+  ok('과목 학생 탭: 반마다 관찰 기록·세특 링크', !!(await page.$('a[href^="obs.html?class="]')) && (await page.getAttribute('a[href^="setuk.html"]', 'href')).includes('subject='));
   ok('오류 없음', !errors.length, errors.join(' / '));
 } catch (e) { fails++; console.log('❌ 진행 중 오류 — ' + e.message + ' / 화면: ' + (await page.textContent('body').catch(() => '')).slice(0, 400) + ' / ' + errors.join(' / ')); if (SHOT) await page.screenshot({ path: SHOT + '/k-record-error.png' }); }
 await browser.close(); srv.close(); await env.cleanup();

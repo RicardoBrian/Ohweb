@@ -42,7 +42,7 @@
 // 학생 기록장 — PLATFORM-DESIGN §5.4·§8.29. 학생 한 명 × 과목. 시간순 또는 성취기준별.
 // 새로 저장하는 것 없음: 채점·비고·시험 서술 답·도구 작업·도움 요청·관찰·게시판·질문·AI 실험실을 그 자리에서 읽어 묶는다.
 // 외국어 글은 한국어를 옆에(게시판은 저장된 번역, 나머지는 /api/translate — 저장하지 않음).
-import { header, requireAdmin, esc, toast, $, chip, nv, db, collection, doc, getDoc, getDocs, query, where, loadCourses, loadLessons, courseLabel, termLabel, classLabel } from './k.js?v=1201';
+import { header, markCourse, requireAdmin, esc, toast, $, chip, nv, db, collection, doc, getDoc, getDocs, query, where, loadCourses, loadLessons, courseLabel, termLabel, classLabel } from './k.js?v=1202';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import * as SC from '../score-core.js';
 import { loadPlan } from './assess-view.js?v=1204';
@@ -57,7 +57,7 @@ const S = { course: courses.find(c => c.id === P.get('course')) || fromSetuk[0] 
   cls: P.get('class') || '', sid: P.get('s') || '', view: P.get('v') === 'std' ? 'std' : 'time', kind: '' };
 let students = [], lessons = [], plan = null, assessments = [], notesBy = {}, entries = null, trCache = new Map(), loadSeq = 0;
 
-document.body.innerHTML = header('tools') + `<main class="k-page"><div class="k-page__head"><h1 class="t-display">학생 기록장</h1>
+document.body.innerHTML = header('course', S.course?.id) + `<main class="k-page"><div class="k-page__head"><h1 class="t-display">학생 기록장</h1>
   <p class="k-muted" style="margin:0;max-width:640px">한 학생이 이 과목에서 남긴 것을 한곳에서 봅니다. 새로 저장하지 않고 채점·작업·관찰·게시판 등 원래 자리에서 읽어 옵니다.</p></div>
   <div class="rc-bar"><select class="k-select" id="course" aria-label="과목"></select><select class="k-select" id="cls" aria-label="반"></select></div>
   <div class="rc-cols"><div><table class="k-table rc-list"><thead><tr><th class="num">번호</th><th>이름</th></tr></thead><tbody id="list"></tbody></table></div>
@@ -187,7 +187,7 @@ function paintStudent() {
   $('#ed').innerHTML = head + sum + body;
 }
 
-$('#course').onchange = e => { S.course = courses.find(c => c.id === e.target.value); S.sid = ''; S.cls = ''; openCourse(); };
+$('#course').onchange = e => { S.course = courses.find(c => c.id === e.target.value); markCourse(S.course?.id); S.sid = ''; S.cls = ''; openCourse(); };
 $('#cls').onchange = e => { S.cls = e.target.value; S.sid = ''; paintList(); $('#ed').innerHTML = '<p class="k-muted">학생을 고르세요.</p>'; saveUrl(); };
 $('#list').onclick = e => { const tr = e.target.closest('tr[data-sid]'); if (tr) openStudent(tr.dataset.sid); };
 $('#ed').onclick = e => {

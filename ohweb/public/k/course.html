@@ -33,12 +33,13 @@
 import {
   $, esc, chip, skel, header, toast, dialog, requireAdmin, translateName, loadLessons, orderLessons, stripLessonNo, newId, nv,
   courseLabel, termLabel, classLabel, db, collection, doc, getDoc, getDocs, addDoc, updateDoc, deleteDoc, query, where, serverTimestamp, writeBatch,
-} from './k.js?v=1201';
+} from './k.js?v=1202';
 import { pendingNotion, importAll } from './notion-batch.js?v=1132';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import { examGradeRows } from './exam-status.js?v=1137';
 import { loadPlan, planView, openAreas, onPlanClick, weekSelect, loadScoreStatus, PLAN_CSS } from './assess-view.js?v=1204';
 import { weekLabel } from './assess-plan.js?v=1201';
+import { classKey } from '../score-core.js';
 document.head.insertAdjacentHTML('beforeend', `<style>${PLAN_CSS}</style>`);
 
 await requireAdmin();
@@ -66,7 +67,7 @@ function render() {
   window.__kakaOpen = open;
   const counts = { lessons: lessons.length, assess: exams ? exams.length : '', students: students ? students.length : '', setup: '' };
   document.title = `${courseLabel(course)} · kaká`;
-  document.body.innerHTML = header('course') + `<main class="k-page">
+  document.body.innerHTML = header('course', id) + `<main class="k-page">
     <div class="k-page__head"><span class="k-page__eyebrow">${esc(termLabel(course))} · ${esc(course.schoolName)}${course.status === 'archived' ? ' · 지난 과목' : ''}</span><h1 class="t-display">${esc(courseLabel(course))}</h1></div>
     <div class="k-tabs" role="tablist" style="margin-bottom:20px">${TABS.map(([k, n]) => `<button class="k-tab" role="tab" aria-selected="${tab === k}" data-tab="${k}">${n} ${counts[k] !== '' ? `<span class="k-count">${counts[k]}</span>` : ''}</button>`).join('')}</div>
     <div id="body">${tab === 'lessons' ? vLessons() : tab === 'assess' ? vAssess() : tab === 'students' ? vStudents() : vSetup()}</div></main>`;
@@ -122,8 +123,10 @@ async function loadScoreSt() {
   render();
 }
 const ib = (href, ic, tip) => `<a class="k-ibtn" href="${href}" data-tip="${esc(tip)}" aria-label="${esc(tip)}">${icon(ic)}</a>`;
+// 과목에 딸린 평가 화면으로 가는 길(2026-12-02 머리글 다시 짬: 채점·학기 성적·시험은 과목 [평가] 탭에서 들어간다)
+const linkLine = items => `<p class="k-muted t-small" style="margin:0 0 16px">${items.map(([h, n]) => `<a href="${h}">${esc(n)}</a>`).join(' · ')}</p>`;
 function vAssess() {
-  return planView(plan, lessons, window.__kakaOpen || new Set(), scoreSt && scoreSt !== 'loading' ? scoreSt : null) + `<h2 class="t-heading" style="margin:0 0 12px">시험 채점 현황</h2>` + vExams();
+  return linkLine([[`grades.html?course=${encodeURIComponent(id)}`, '채점 목록 · 새 평가'], [`grades.html?course=${encodeURIComponent(id)}&tab=sem`, '학기 성적'], ['../admin.html#exam', '시험 관리']]) + planView(plan, lessons, window.__kakaOpen || new Set(), scoreSt && scoreSt !== 'loading' ? scoreSt : null) + `<h2 class="t-heading" style="margin:0 0 12px">시험 채점 현황</h2>` + vExams();
 }
 function vExams() {
   if (!exams) return skel(4);
@@ -160,7 +163,9 @@ function vStudents() {
   if (!students) return skel(6);
   if (!students.length) return `<div class="k-callout"><span class="k-callout__label">학생이 없습니다</span><span>학생 계정의 학교·학년·반이 이 과목과 같은지 설정 탭에서 확인하세요(${esc(course.schoolName)} ${esc(course.grade)}학년 ${course.classes.map(classLabel).join(' ')}).</span></div>`;
   const by = course.classes.map(c => [c, students.filter(s => nv(s.class) === c)]);
-  return `<p class="k-muted" style="margin:0 0 12px">${by.map(([c, l]) => `${classLabel(c)} ${l.length}명`).join(' · ')}</p>
+  const ck = c => encodeURIComponent(classKey(course.schoolName, course.grade, c)), term = encodeURIComponent(`${course.year}-${course.semester}`);
+  // 반마다: 인원 · 관찰 기록 · 세특. 이름을 누르면 학생 기록장
+  return `<ul class="k-muted" style="list-style:none;margin:0 0 12px;padding:0;font:400 14px/26px var(--font-sans)">${by.map(([c, l]) => `<li>${classLabel(c)} ${l.length}명 — <a href="obs.html?class=${ck(c)}">관찰 기록</a> · <a href="setuk.html?term=${term}&subject=${encodeURIComponent(course.name)}&class=${ck(c)}">세특</a></li>`).join('')}</ul>
     <div style="overflow-x:auto"><table class="k-table"><thead><tr><th>반</th><th class="num">번호</th><th>이름</th><th>계정</th></tr></thead><tbody>
     ${students.map(s => `<tr><td>${classLabel(s.class)}</td><td class="num">${esc(s.number)}</td><td><a href="record.html?course=${encodeURIComponent(id)}&s=${encodeURIComponent(s.id)}">${esc(s.name)}</a></td><td>${s.registered ? '가입함' : chip('warn', '가입 전')}</td></tr>`).join('')}
     </tbody></table></div>`;

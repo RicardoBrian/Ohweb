@@ -8,7 +8,8 @@
 <link rel="stylesheet" href="https://kakainfo.com/kaka/kaka.css?v=1128">
 <link rel="stylesheet" href="k.css?v=1128">
 <style>
-  .tools { list-style: none; margin: 0; padding: 0; max-width: 640px; }
+  .tools { list-style: none; margin: 0 0 var(--space-6); padding: 0; max-width: 640px; }
+  .tools-h { font: 600 13px/20px var(--font-sans); color: var(--ink-3); margin: 0 0 var(--space-1); letter-spacing: .02em; }
   .tools a { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 2px var(--space-3); padding: var(--space-3) 10px; margin: 0 -10px; border-radius: var(--radius-md); color: var(--ink); text-decoration: none; }
   .tools a:hover { background: var(--surface-2); }
   .tools svg { grid-row: span 2; margin-top: 2px; color: var(--ink-2); }
@@ -19,28 +20,31 @@
 <body>
 <div class="sk-head" aria-hidden="true"><span class="sk" style="width:92px;height:22px"></span><span class="sk" style="width:96px;height:16px"></span></div>
 <script type="module">
-// 선생님 도구 모음(§7.3 메뉴 '도구'). 옛 관리자 화면에서 옮긴 도구가 늘어날 때마다 여기에 더한다(PLATFORM-DESIGN §8.19).
-import { header, requireAdmin, esc } from './k.js?v=1201';
+import { header, requireAdmin, esc } from './k.js?v=1202';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 
 await requireAdmin();
-const TOOLS = [
-  ['timer.html', 'clock', '타이머', '제목을 네 언어로 띄우는 큰 숫자 타이머. 끝나면 소리'],
-  ['caption.html', 'message', '실시간 자막', '폰에 켜 두고 말하면 고른 반 학생 화면(영·중·러)에 번역 자막. 화면을 옮겨도 안 끊김'],
-  ['notice.html', 'message', '공지 메모', '칠판(TV)에 한국어·중국어·러시아어 안내를 함께 띄우기'],
-  ['../seats.html', 'users', '자리 배치', '교실 모양, 뽑기로 자리 정하기, 고정석·결석, 저장·인쇄'],
-  ['boards.html', 'board', '정보 게시판', '반마다 게시판 만들기·켜고 끄기, 선생님 안내·칼럼, 학생 글 번역 채우기'],
-  ['ailab.html', 'ai', 'AI 실험실', 'AI 수업 배정, 모둠 만들기, 현황판, 결과 보기'],
-  ['../admin.html#exam', 'pencil', '시험', '시험 만들기, 문제·배정, 실시간 현황, 결과·채점'],
-  ['grades.html', 'check', '채점', '평가 목록·새 평가·시험에서 가져오기, 요소별 채점·AI 제안·공개, 이의신청, 제출물, 점수 파일(CSV·엑셀), 학기 성적'],
-  ['obs.html', 'eye', '관찰 기록', '수업 중 학생을 누르고 한 줄 — 폰은 자리판만(홈 화면에 추가), 관찰 기간 띠, 반별·학생별 목록. 세특 근거로 들어감'],
-  ['record.html', 'history', '학생 기록장', '한 학생의 채점 사유·서술 답·도구 작업·관찰·게시판·질문·AI 실험실을 시간순·성취기준별로. 외국어 글은 한국어를 옆에'],
-  ['setuk.html', 'note', '세특', '채점 사유·서술 답·설문 글을 근거로 AI 초안, 바이트·금지어·겹침 검사, 확정·복사·CSV'],
-  ['notes.html', 'note', '설명글', '연수·공지·안내 글 — 로그인 없이 주소로, 비밀번호 선택, 네 언어. 노션 연수 페이지 옮기기'],
-  ['forms.html', 'form', '설문지', '학생이 만든 설문과 응답 보기 — 반별·학생별, CSV, 마감·지우기'],
+// 도구 = 과목과 상관없이 쓰는 것만(2026-12-02 머리글 다시 짬). 채점·시험·학기 성적은 과목 [평가] 탭, 관찰·기록장·세특은 과목 [학생] 탭에서.
+// 학생 활동(게시판·AI 실험실·설문지)은 반에 배정하는 것이라 원래 과목 [수업] 탭 자리 — 옛 화면을 감싼 것이라 학기 중엔 여기 둔다.
+const GROUPS = [
+  ['교실에 띄우기', [
+    ['timer.html', 'clock', '타이머', '제목을 네 언어로 띄우는 큰 숫자 타이머. 끝나면 소리'],
+    ['caption.html', 'message', '실시간 자막', '폰에 켜 두고 말하면 고른 반 학생 화면(영·중·러)에 번역 자막. 화면을 옮겨도 안 끊김'],
+    ['notice.html', 'message', '공지 메모', '칠판(TV)에 한국어·중국어·러시아어 안내를 함께 띄우기'],
+    ['../seats.html', 'users', '자리 배치', '교실 모양, 뽑기로 자리 정하기, 고정석·결석, 저장·인쇄'],
+  ]],
+  ['학생 활동', [
+    ['boards.html', 'board', '정보 게시판', '반마다 게시판 만들기·켜고 끄기, 선생님 안내·칼럼, 학생 글 번역 채우기'],
+    ['ailab.html', 'ai', 'AI 실험실', 'AI 수업 배정, 모둠 만들기, 현황판, 결과 보기'],
+    ['forms.html', 'form', '설문지', '학생이 만든 설문과 응답 보기 — 반별·학생별, CSV, 마감·지우기'],
+  ]],
+  ['글', [
+    ['notes.html', 'note', '설명글', '연수·공지·안내 글 — 로그인 없이 주소로, 비밀번호 선택, 네 언어. 노션 연수 페이지 옮기기'],
+  ]],
 ];
-document.body.innerHTML = header('tools') + `<main class="k-page"><div class="k-page__head"><h1 class="t-display">도구</h1></div>
-  <ul class="tools">${TOOLS.map(([h, ic, n, d]) => `<li><a href="${h}">${icon(ic, 20)}<b>${esc(n)}</b><span>${esc(d)}</span></a></li>`).join('')}</ul></main>`;
+document.body.innerHTML = header('tools') + `<main class="k-page"><div class="k-page__head"><h1 class="t-display">도구</h1>
+  <p class="k-muted" style="margin:0;max-width:640px">과목과 상관없이 쓰는 것. 채점·시험은 과목 [평가] 탭, 관찰·기록장·세특은 과목 [학생] 탭에 있습니다.</p></div>
+  ${GROUPS.map(([g, ts]) => `<h2 class="tools-h">${esc(g)}</h2><ul class="tools">${ts.map(([h, ic, n, d]) => `<li><a href="${h}">${icon(ic, 20)}<b>${esc(n)}</b><span>${esc(d)}</span></a></li>`).join('')}</ul>`).join('')}</main>`;
 </script>
 </body>
 </html>

@@ -485,11 +485,13 @@
   </defs>
 </svg>
 
-<!-- kaká 머리글(k/k.js header('tools') 와 같은 모양). 옛 .nav·와플·왼쪽 메뉴(admin-nav.js)는 이제 없다 — 남은 구역은 시험뿐(PLATFORM-DESIGN 8.19) -->
+<!-- kaká 머리글(k/k.js header() 와 같은 모양). 옛 .nav·와플·왼쪽 메뉴(admin-nav.js)는 이제 없다 — 남은 구역은 시험뿐(PLATFORM-DESIGN 8.19) -->
 <header class="k-header"><a class="k-logo" href="k/index.html" aria-label="kaká 오늘" id="kLogo">kaká</a>
-  <nav class="k-nav"><a href="k/index.html">오늘</a><a href="k/qna.html">질문</a><a href="k/tools.html" aria-current="page">도구</a><a href="k/manage.html">관리</a></nav>
+  <nav class="k-nav"><a href="k/index.html">오늘</a><a href="k/tools.html">도구</a></nav>
   <div class="k-header__end"><span class="k-avatar" aria-label="오범석">오</span></div></header>
-<script type="module">import('https://kakainfo.com/kaka/logo.js?v=1128').then(m => { document.getElementById('kLogo').innerHTML = m.LOGO_SVG; }).catch(() => {});</script>
+<script type="module">/* 머리글은 kaká 화면과 같은 것으로 바꿔 끼운다(과목 탭·질문·관리). 못 불러오면 위 고정 머리글 그대로 */
+import('https://kakainfo.com/kaka/logo.js?v=1128').then(m => { document.getElementById('kLogo').innerHTML = m.LOGO_SVG; }).catch(() => {});
+import('./k/k.js?v=1202').then(m => { document.querySelector('header.k-header').outerHTML = m.header('', '', 'k/'); }).catch(() => {});</script>
 
 
 <!-- 메뉴 모달 (와플) -->
