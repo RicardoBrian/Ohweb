@@ -1,6 +1,6 @@
 // 과목 [평가] 탭의 평가 계획 보기·고치기(PLATFORM-DESIGN §4.2·§8.27). 저장은 assess_plans/{과목ID} 배열을 통째로.
 // 계산(기본점수·나올 수 있는 점수·논술형)은 assess-plan.js — 저장하지 않는다.
-import { esc, chip, dialog, toast, newId, nv, classLabel, db, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, collection, query, where, serverTimestamp } from './k.js?v=1202';
+import { esc, chip, dialog, toast, newId, nv, classLabel, db, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, collection, query, where, serverTimestamp } from './k.js?v=1203';
 import { classKey } from '../score-core.js?v=1201';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import { subsOf, leavesOf, areaBase, essayPoints, itemPoints, possibleScores, planSummary, planIssues, levelsText, parseLevels, weekLabel, parseStds } from './assess-plan.js?v=1201';

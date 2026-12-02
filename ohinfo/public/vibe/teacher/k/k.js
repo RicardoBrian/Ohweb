@@ -40,7 +40,9 @@ export function requireAdmin() {
 const NAV_KEY = 'k_nav_courses', NAV_MAX = 5;
 const nav = { cur: '', cid: '', courses: (() => { try { return JSON.parse(localStorage.getItem(NAV_KEY)) || []; } catch { return []; } })(), qna: 0, fetched: false, asked: false, base: '' };
 export function rememberCourses(list) {
-  nav.courses = list.filter(c => c.status !== 'archived').map(c => ({ id: c.id, label: courseLabel(c) }));
+  // 탭 이름 = 과목 이름만(학년마다 과목이 달라서, 사용자 2026-12-02). 같은 이름이 둘 이상일 때만 학년을 붙인다.
+  const act = list.filter(c => c.status !== 'archived'), dup = n => act.filter(c => c.name === n).length > 1;
+  nav.courses = act.map(c => ({ id: c.id, label: dup(c.name) ? courseLabel(c) : c.name }));
   try { localStorage.setItem(NAV_KEY, JSON.stringify(nav.courses)); } catch {}
   paintNav();
 }

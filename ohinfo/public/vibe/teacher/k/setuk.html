@@ -42,7 +42,7 @@
 // 학기·과목·반을 고르면 학생마다: 맥 AI 초안(근거 번호 달림) → 선생님이 다듬어 저장·확정 → 복사·CSV.
 // 초안은 맥 워커(tools/ai-grading/setuk-job.mjs)가 쓴다: setuk_jobs/{학기_과목_반}.aiJob 요청 → setuk/{학기_과목_학생}.
 // 검사: NEIS 바이트(1500), 금지어(appSettings/setuk.banned — 학교 목록), 같은 반 다른 학생과 겹치는 문장.
-import { header, requireAdmin, esc, toast, $, db, collection, doc, getDoc, getDocs, setDoc, query, where, serverTimestamp } from './k.js?v=1202';
+import { header, requireAdmin, esc, toast, $, db, collection, doc, getDoc, getDocs, setDoc, query, where, serverTimestamp } from './k.js?v=1203';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import * as SC from '../score-core.js';
 import { neisBytes, setukId, jobId, DEFAULT_BANNED, bannedHits, overlaps, styleIssues, MAX_BYTES } from '../setuk-core.js?v=2';

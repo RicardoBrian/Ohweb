@@ -81,7 +81,7 @@
 // 저장하는 곳은 지금 그대로: 평가 요소 점수·사유·상태 → score_results(바꾸면 history), 비고 → score_notes,
 // 시험에서 온 평가의 문항 점수·사유 → exam_results(teacherGradedAt), 공개하면 exam-score-sync 로 점수 확인에.
 // 옛 score.html 은 여기·grades.html 로 넘긴다(§8.39). admin.html 문항별 채점은 그대로. 목록·새 평가·학기 성적·감점 사유는 grades.html.
-import { header, requireAdmin, esc, toast, $, chip, db, collection, doc, getDoc, getDocs, setDoc, updateDoc, query, where, serverTimestamp, writeBatch } from './k.js?v=1202';
+import { header, requireAdmin, esc, toast, $, chip, db, collection, doc, getDoc, getDocs, setDoc, updateDoc, query, where, serverTimestamp, writeBatch } from './k.js?v=1203';
 import { arrayUnion, arrayRemove } from '/vibe/shared/fake-firebase/firebase-firestore.js';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import * as SC from '../score-core.js';
