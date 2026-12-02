@@ -446,9 +446,9 @@ try {
   const pr = (td, id) => td.courses[0].lessons.find(l => l.id === id)?.progress;
   ok('서버 today: 다 맞힌 확인 문제·제출한 앱 = 끝, 안 한 학생은 안 들어옴, 셀 블록 없는 차시는 표시 없음',
     pr(tdA, 'L5') === 'done' && pr(tdA, 'L4') === 'done' && pr(tdB, 'L5') === 'doing' && pr(tdB, 'L4') === 'none' && pr(tdA, 'L1') === null, JSON.stringify(tdA.courses[0].lessons.map(l => [l.id, l.progress])) + JSON.stringify(tdB.courses[0].lessons.map(l => [l.id, l.progress])));
-  await sp.goto('http://localhost:8099/k/#list');
-  await sp.waitForSelector('.k-lesson', { timeout: 15000 });
-  ok('학생 내 과목: 끝낸 차시에 끝 표시', await sp.locator('a.k-lesson--done[href="#lesson=L5"] .k-chip--done').count() === 1 && await sp.locator('a.k-lesson--done[href="#lesson=L1"]').count() === 0);
+  await sp.goto('http://localhost:8099/k/');
+  await sp.waitForSelector('.side a[href="#lesson=L5"]', { state: 'attached', timeout: 15000 });
+  ok('학생 왼쪽 차시 목록: 끝낸 차시에 끝 표시', await sp.locator('.side a[href="#lesson=L5"] .k-done').count() === 1 && await sp.locator('.side a[href="#lesson=L1"] .k-done').count() === 0);
   await sp.goto('http://localhost:8099/k/#lesson=L4');
   await sp.waitForSelector('.kd-tool .kd-state', { timeout: 15000 });
   ok('학생 차시: 도구 카드 머리에 끝', (await sp.textContent('.kd-tool .kd-state')) === '끝');
