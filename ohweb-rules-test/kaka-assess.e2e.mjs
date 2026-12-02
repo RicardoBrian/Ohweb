@@ -24,6 +24,8 @@ await env.withSecurityRulesDisabled(async c => {
   await setDoc(doc(db, 'courses/C0'), { name: '빈 과목', year: 2026, semester: 2, schoolName: 'S중', grade: '3', classes: ['1'], units: [{ id: 'u1', name: '단원' }], status: 'active' });
   await setDoc(doc(db, 'students/S1'), { name: '김하늘', schoolName: 'S중', grade: '1', class: '1', number: 1, registered: true });
   await setDoc(doc(db, 'students/S2'), { name: '이도윤', schoolName: 'S중', grade: '1', class: '1', number: 2, registered: true });
+  await setDoc(doc(db, 'students/S3'), { name: '박서준', schoolName: 'S중', grade: '1', class: '1', number: 3, registered: true });
+  await setDoc(doc(db, 'score_results/SA1_S3'), { assessmentId: 'SA1', studentId: 'S3', classKey: 'S중__g1__c1', score: 12, status: 'normal', published: false }); // 안 냈지만 기본점수를 받음 = 미응시 아님
   await setDoc(doc(db, 'score_assessments/SA1'), { title: '스크래치 1차', subject: '정보', term: '2026-2', maxScore: 25, baseScore: 12, classKeys: ['S중__g1__c1'], publishedClasses: [], criteria: [{ label: '변수', max: 25 }], sources: [{ type: 'work', lessonId: 'L1', blockId: 'b1' }] });
   await setDoc(doc(db, 'work/S1_L1_b1'), { studentId: 'S1', lessonId: 'L1', blockId: 'b1', content: '' }); // 내기만 하고 빈 것 = 응시
   await setDoc(doc(db, 'score_assessments/SA0'), { title: '다른 학기', subject: '정보', term: '2026-1', maxScore: 10, classKeys: [], publishedClasses: [] });
@@ -166,10 +168,10 @@ try {
   await page.click('.k-dialog .k-dialog__actions button:last-child');
   await page.waitForSelector('details[data-open-id="a1"] a[href*="grade.html?a=SA1"]');
   const line = await page.textContent('details[data-open-id="a1"] .pa-body');
-  ok('채점 현황: 반별 채점 수·남음', /1반 1\/2명/.test(line) && /남음 1/.test(line), line.slice(0, 300));
-  ok('미응시: 낸 기록 없는 학생만(빈 제출은 응시)', /미응시 1/.test(line) && /미응시\(낸 기록 없음\) — 1반 2 이도윤/.test(line) && !/김하늘/.test(line), line.slice(0, 400));
+  ok('채점 현황: 반별 채점 수·남음', /1반 2\/3명/.test(line) && /남음 1/.test(line), line.slice(0, 300));
+  ok('미응시: 낸 기록 없는 학생만(빈 제출은 응시)', /미응시 1/.test(line) && /미응시\(낸 기록 없음\) — 1반 2 이도윤/.test(line) && !/김하늘/.test(line) && !/박서준/.test(line), line.slice(0, 400));
   ok('채점 현황: 계획과 다른 기본점수 알림', /계획과 다름: 기본점수 12/.test(line));
-  ok('채점 현황: 요약 줄에 채점 수·미응시', /채점 1\/2 · 미응시 1/.test(await page.textContent('details[data-open-id="a1"] summary')));
+  ok('채점 현황: 요약 줄에 채점 수·미응시', /채점 2\/3 · 미응시 1/.test(await page.textContent('details[data-open-id="a1"] summary')));
   ok('채점 잇기: DB', (await readDoc('assess_plans/BWlWY7L3740zvSTOFYHB')).areas[0].scoreId === 'SA1');
   const href = await page.getAttribute('details[data-open-id="a1"] .pa-body a[href*="&c="]', 'href');
   ok('반 이름 = 그 반 채점 화면', href === 'grade.html?a=SA1&c=' + encodeURIComponent('S중__g1__c1'), href);
