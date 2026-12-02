@@ -32,6 +32,7 @@
     "test:kaka-move": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node kaka-move.e2e.mjs\"",
     "test:kaka-obs": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node kaka-obs.e2e.mjs\"",
     "test:kaka-assess": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node kaka-assess.e2e.mjs\"",
+    "test:kaka-absent": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node kaka-absent.e2e.mjs\"",
     "test:kaka-all": "bash ./kaka-all.sh",
     "test:kaka-record": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node kaka-record.e2e.mjs\"",
     "test:kaka-grade": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node kaka-grade.e2e.mjs\"",

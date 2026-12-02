@@ -31,6 +31,21 @@
   .gs-sign { cursor: pointer; border: 0; }
   .gs-sigimg { display: block; width: 100%; max-width: 360px; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
   .gs-note { color: var(--ink-2); font: 400 13px/20px var(--font-sans); margin: 0 0 var(--space-2); }
+  /* 미응시 모아 보기 */
+  .ab-subj { margin: var(--space-5) 0 var(--space-2); font: 600 17px/24px var(--font-sans); }
+  .ab-a { margin: 0 0 var(--space-3); padding-left: var(--space-3); border-left: 2px solid var(--line); }
+  .ab-a > p { margin: 0 0 2px; }
+  .ab-t a { color: inherit; font-weight: 600; text-decoration: none; }
+  .ab-t a:hover, .ab-row a:hover { text-decoration: underline; }
+  .ab-row { display: flex; align-items: center; gap: 6px; font: 400 14px/26px var(--font-sans); }
+  .ab-row > a { color: inherit; font-weight: 600; text-decoration: none; white-space: nowrap; }
+  .ab-row .ab-n { color: var(--warn); white-space: nowrap; }
+  .ab-row.on { color: var(--ink-3); }
+  .ab-row.on .ab-n { color: inherit; }
+  .ab-row .k-ibtn { width: 26px; height: 26px; }
+  .ab-row .k-ibtn[aria-pressed="true"] { color: var(--accent); }
+  .ab-a details > summary { cursor: pointer; color: var(--ink-3); font: 400 14px/26px var(--font-sans); }
+  .ab-a details .ab-row { padding-left: var(--space-3); }
 </style>
 </head>
 <body>
@@ -38,10 +53,12 @@
 // 채점 목록(PLATFORM-DESIGN §8.38·§8.39) — 옛 score.html 목록 화면을 kaká로: 평가 목록·새 평가·시험에서 가져오기·학기 성적·감점 사유.
 // 데이터는 그대로(score_assessments·score_results·score_templates). 옛 score.html 은 여기로 넘긴다.
 import { header, requireAdmin, esc, toast, $, chip, db, collection, doc, getDoc, getDocs, addDoc, updateDoc, deleteDoc, query, where, serverTimestamp } from './k.js?v=1203';
-import { arrayUnion } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { arrayUnion, arrayRemove } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import * as SC from '../score-core.js';
 import { syncExamToScore } from '../exam-score-sync.js';
+import { submittedIds } from './assess-view.js?v=1203';
+import { absentRows, groupBySubject, visibleRows, absentCount } from './absent-core.js?v=1';
 import { box, BOX_CSS, assessForm, classesOf, currentTerm, download, readRows } from './assess-form.js?v=2';
 document.head.insertAdjacentHTML('beforeend', `<style>${BOX_CSS}</style>`);
 
@@ -68,12 +85,12 @@ const terms = [...new Set([currentTerm(), ...assessments.map(a => a.term).filter
 const course = P.get('course') ? await getDoc(doc(db, 'courses', P.get('course'))).then(d => d.exists() ? { id: d.id, ...d.data() } : null).catch(() => null) : null;
 const courseKeys = course ? new Set((course.classes || []).map(c => SC.classKey(course.schoolName, course.grade, c))) : null;
 const inCourse = a => !courseKeys || (a.classKeys || []).some(k => courseKeys.has(k));
-let tab = ['sem', 'ded'].includes(P.get('tab')) ? P.get('tab') : 'list', term = terms.includes(P.get('term')) ? P.get('term') : course ? `${course.year}-${course.semester}` : currentTerm();
+let tab = ['sem', 'ded', 'abs'].includes(P.get('tab')) ? P.get('tab') : 'list', term = terms.includes(P.get('term')) ? P.get('term') : course ? `${course.year}-${course.semester}` : currentTerm();
 const clsLabel = k => { const c = classByKey[k]; return c ? `${c.grade}학년 ${c.cls}반` : k; };
 
 document.body.innerHTML = header('course', course?.id) + `<main class="k-page wide"><div class="k-page__head">${course ? `<span class="k-page__eyebrow"><a href="course.html?id=${encodeURIComponent(course.id)}#assess" style="color:inherit">${esc((course.grade ? course.grade + '학년 ' : '') + course.name)}</a></span>` : ''}<h1 class="t-display">채점</h1>
   <p class="k-muted" style="margin:0">${course ? `이 과목 반에 배정한 평가입니다. <a href="grades.html?term=${encodeURIComponent(term)}">모든 과목 보기</a>` : '평가를 고르면 채점 화면으로. 과목 [평가] 탭에서 들어오면 그 과목 평가만 보입니다.'}</p></div>
-  <div class="gs-bar"><div class="k-tabs" role="tablist" id="tabs"><button class="k-tab" role="tab" data-tab="list">평가</button><button class="k-tab" role="tab" data-tab="sem">학기 성적</button><button class="k-tab" role="tab" data-tab="ded">감점 사유</button></div>
+  <div class="gs-bar"><div class="k-tabs" role="tablist" id="tabs"><button class="k-tab" role="tab" data-tab="list">평가</button><button class="k-tab" role="tab" data-tab="abs">미응시</button><button class="k-tab" role="tab" data-tab="sem">학기 성적</button><button class="k-tab" role="tab" data-tab="ded">감점 사유</button></div>
     <select class="k-select" id="term" aria-label="학기">${terms.map(t => `<option value="${esc(t)}">${esc(termLabel(t))}</option>`).join('')}</select>
     <span class="sp"></span><span id="acts"></span></div>
   <div id="body"></div></main>`;
@@ -82,11 +99,12 @@ function paint() {
   $('#tabs').querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
   $('#term').value = term; $('#term').hidden = tab === 'ded';
   $('#acts').innerHTML = tab === 'ded' ? `<button class="k-btn k-btn--ghost" id="b-tform">${icon('download', 16)} 양식 내려받기</button> <label class="k-btn k-btn--primary">${icon('upload', 16)} 파일 올리기<input type="file" id="b-tup" accept=".csv,.xlsx,.xls,text/csv" hidden></label>`
+    : tab === 'abs' ? `<label class="gs-meta" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="ab-done" ${ab.doneOnly ? 'checked' : ''}> 끝난 평가만</label>`
     : tab === 'list'
     ? `<button class="k-btn k-btn--ghost" id="b-exam">${icon('import', 16)} 시험에서 가져오기</button> <button class="k-btn k-btn--primary" id="b-new">${icon('plus', 16)} 새 평가</button>`
     : `<button class="k-btn" id="b-semcsv">${icon('download', 16)} 성적 내려받기</button>`;
   history.replaceState(null, '', `?${course ? `course=${encodeURIComponent(course.id)}&` : ''}tab=${tab}&term=${encodeURIComponent(term)}`);
-  if (tab === 'list') paintList(); else if (tab === 'ded') paintDed(); else paintSem();
+  if (tab === 'list') paintList(); else if (tab === 'ded') paintDed(); else if (tab === 'abs') paintAbs(); else paintSem();
 }
 function paintList() {
   const list = assessments.filter(a => (a.term || '') === term && inCourse(a));
@@ -107,7 +125,7 @@ $('#acts').onclick = async e => {
   if (b.id === 'b-semcsv') semCsv();
   if (b.id === 'b-tform') download('감점사유_양식.csv', SC.toCSV([SC.TEMPLATE_HEADER, ['정보', 'A1', '분량 미달'], ['정보', 'A2', '제출 기한 초과'], ['정보', 'A3', '형식 미준수']]));
 };
-$('#acts').addEventListener('change', e => { if (e.target.id === 'b-tup' && e.target.files[0]) uploadTemplates(e.target.files[0]); });
+$('#acts').addEventListener('change', e => { if (e.target.id === 'ab-done') { ab.doneOnly = e.target.checked; try { localStorage.setItem('kakaAbsDoneOnly', ab.doneOnly ? '1' : ''); } catch {} paintAbs(); } if (e.target.id === 'b-tup' && e.target.files[0]) uploadTemplates(e.target.files[0]); });
 
 // ── 감점 사유 — 과목마다 코드·사유 목록(score_templates). 채점 화면에서 학생마다 고른다(학생에게 보임) ──
 function paintDed() {
@@ -263,6 +281,57 @@ function semCsv() {
   a.href = URL.createObjectURL(new Blob([SC.toCSV(out)], { type: 'text/csv;charset=utf-8' }));
   a.download = `학기성적_${term}_${sem.subject}_${gradeLabel(sem.gk)}.csv`.replace(/[\\/:*?"<>|]/g, '_'); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+// ── 미응시 모아 보기 — 이 학기 모든 평가(평가 계획과 이어지지 않은 것도) × 대상 반. 판단은 과목 [평가] 탭과 같다(assess-view.js submittedIds) ──
+//  반마다 [진행 중] 표시(score_assessments.ongoingClasses) — 켜면 흐리게, [끝난 평가만]이면 숨김. 응시 0명 반은 '아직 안 봄'으로 접는다.
+const ab = { doneOnly: (() => { try { return localStorage.getItem('kakaAbsDoneOnly') === '1'; } catch { return false; } })(), sub: {} };
+const abHref = (aid, key) => `grade.html?a=${encodeURIComponent(aid)}${key ? '&c=' + encodeURIComponent(key) : ''}`;
+const studentsByKey = Object.fromEntries(Object.entries(classByKey).map(([k, c]) => [k, c.students]));
+async function paintAbs() {
+  const el = $('#body');
+  const list = assessments.filter(a => (a.term || '') === term && inCourse(a)).sort((a, b) => ms(a.createdAt) - ms(b.createdAt));
+  if (!list.length) { el.innerHTML = `<p class="k-muted">${esc(termLabel(term))} 평가가 없습니다.</p>`; return; }
+  const t0 = term, open = new Set([...el.querySelectorAll('.ab-a details[open]')].map(d => d.closest('.ab-a').dataset.aid));
+  if (!el.querySelector('.ab-a')) el.innerHTML = '<p class="k-muted">낸 기록을 모으는 중…</p>';
+  let cache;
+  try {
+    [cache] = await Promise.all([semResults(list.map(a => a.id)),
+      ...list.filter(a => !(a.id in ab.sub)).map(a => submittedIds(a).then(s => { ab.sub[a.id] = s; }, err => { console.warn('미응시 확인 실패', a.id, err); ab.sub[a.id] = null; }))]);
+  } catch (err) { el.innerHTML = `<p class="g-err">불러오지 못했습니다: ${esc(err.message)}</p>`; return; }
+  if (tab !== 'abs' || term !== t0) return;
+  const groups = groupBySubject(list.map(a => ({ a, rows: absentRows(a, studentsByKey, Object.values(cache[a.id] || {}), ab.sub[a.id]) })));
+  const total = groups.reduce((t, g) => t + g.items.reduce((u, x) => u + absentCount(visibleRows(x.rows, ab.doneOnly)), 0), 0);
+  const names = r => r.absent.map(s => `${esc(s.number ?? '')} ${esc(s.name || '')}`.trim()).join(', ');
+  const tog = (a, r) => `<button type="button" class="k-ibtn" data-ongo="${esc(a.id)}" data-key="${esc(r.key)}" aria-pressed="${r.ongoing}" data-tip="${r.ongoing ? '진행 중 표시 끄기(끝난 평가로)' : '진행 중으로 표시'}" aria-label="${esc(clsLabel(r.key))} ${r.ongoing ? '진행 중 표시 끄기' : '진행 중으로 표시'}">${icon('clock', 16)}</button>`;
+  const row = (a, r, body) => `<div class="ab-row${r.ongoing ? ' on' : ''}" data-row="${esc(a.id)}|${esc(r.key)}"><a href="${abHref(a.id, r.key)}">${esc(clsLabel(r.key))}</a> ${body}${r.ongoing ? ' ' + chip('', '진행 중') : ''} ${tog(a, r)}</div>`;
+  const links = (a, rs) => rs.map(r => `<a href="${abHref(a.id, r.key)}">${esc(clsLabel(r.key))}</a>`).join(', ');
+  const item = ({ a, rows, notTarget }) => {
+    const vis = visibleRows(rows, ab.doneOnly), hidden = rows.length - vis.length;
+    const by = st => vis.filter(r => r.state === st);
+    const none = by('none'), done = by('done'), unk = by('unknown');
+    return `<div class="ab-a" data-aid="${esc(a.id)}"><p class="ab-t"><a href="${abHref(a.id)}">${esc(a.title)}</a>${a.source?.type === 'exam' ? ' <span class="gs-meta">시험</span>' : ''}</p>
+      ${by('partial').map(r => row(a, r, `<span class="ab-n">미응시 ${r.absent.length}명:</span> <span>${names(r)}</span>`)).join('')}
+      ${done.length ? `<p class="gs-meta">모두 응시: ${links(a, done)}</p>` : ''}
+      ${unk.length ? `<p class="gs-meta">알 수 없음(제출물 출처가 없는 평가 — 채점 화면에서 확인): ${links(a, unk)}</p>` : ''}
+      ${none.length ? `<details${open.has(a.id) ? ' open' : ''}><summary>아직 안 봄 ${none.length}반 (응시 0명)</summary>${none.map(r => row(a, r, `<span class="gs-meta">${r.total}명 모두 낸 기록 없음</span>`)).join('')}</details>` : ''}
+      ${by('empty').length ? `<p class="gs-meta">학생 없음: ${links(a, by('empty'))}</p>` : ''}
+      ${notTarget.length ? `<p class="gs-meta">대상 반 아님: ${notTarget.map(k => esc(clsLabel(k))).join(', ')}</p>` : ''}
+      ${hidden ? `<p class="gs-meta">진행 중 ${hidden}반 숨김</p>` : ''}</div>`;
+  };
+  el.innerHTML = `<p class="gs-note">이 학기 평가마다 대상 반의 <b>미응시(낸 기록 없음)</b> 학생입니다. 내기만 하고 비어 있는 제출도 응시로 치고, 낸 기록이 없어도 선생님이 점수를 준 학생(기본점수 등)은 빠집니다. 깍두기·마스터 계정은 뺍니다.
+    아직 받는 중인 반은 ${icon('clock', 14)}로 <b>진행 중</b> 표시를 켜면 [끝난 평가만]에서 숨겨집니다. 미응시 합계 <b>${total}명</b>.</p>`
+    + groups.map(g => `<h2 class="ab-subj">${esc(g.subject)}</h2>${g.items.map(item).join('')}`).join('');
+}
+$('#body').addEventListener('click', async e => {
+  const b = e.target.closest('[data-ongo]'); if (!b) return;
+  const a = assessments.find(x => x.id === b.dataset.ongo); if (!a) return;
+  const key = b.dataset.key, on = !(a.ongoingClasses || []).includes(key);
+  b.disabled = true;
+  try {
+    await updateDoc(doc(db, 'score_assessments', a.id), { ongoingClasses: on ? arrayUnion(key) : arrayRemove(key), updatedAt: serverTimestamp() });
+    a.ongoingClasses = on ? [...new Set([...(a.ongoingClasses || []), key])] : (a.ongoingClasses || []).filter(k => k !== key);
+    paintAbs(); toast(on ? `${clsLabel(key)} 진행 중으로 표시했습니다` : `${clsLabel(key)} 진행 중 표시를 껐습니다`);
+  } catch (err) { b.disabled = false; toast('저장하지 못했습니다: ' + err.message); }
+});
 paint();
 </script>
 </body>
