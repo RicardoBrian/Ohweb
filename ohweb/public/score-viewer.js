@@ -14,6 +14,7 @@ export function fileKind(d) {
   if (d?.text != null) return 'text';
   if (/^image\//.test(mime) || /\.(png|jpe?g|gif|webp|bmp)$/.test(name)) return 'image';
   if (name.endsWith('.sb3') || name.endsWith('.sb2')) return 'scratch';
+  if (name.endsWith('.aia')) return 'aia';
   return 'other';
 }
 export function bytesOf(d) { return Uint8Array.from(atob(d.data || ''), c => c.charCodeAt(0)); }
@@ -38,6 +39,7 @@ function injectStyle() {
   .sv-body.top { align-items: flex-start; justify-content: flex-start; }
   .sv-text { white-space: pre-wrap; word-break: break-word; font-size: 0.92rem; line-height: 1.6; padding: 18px 20px; width: 100%; margin: 0; font-family: inherit; }
   .sv-stage { width: min(100%, calc((94vh - 80px) * 4 / 3)); aspect-ratio: 4 / 3; background: #fff; position: relative; }
+  .sv-aia { display: block; width: 100%; height: calc(94vh - 70px); border: 0; background: #fff; }
   .sv-msg { padding: 30px 20px; text-align: center; color: var(--sub, #666); font-size: 0.9rem; }`;
   document.head.appendChild(st);
 }
@@ -66,9 +68,10 @@ export function openViewer(d, T = {}) {
     <div class="sv-body"></div></div>`;
   document.body.appendChild(back);
   const body = back.querySelector('.sv-body'), tools = back.querySelector('.sv-tools');
-  const urls = [];
+  const urls = [], offs = [];
   let player = null;
   const close = () => {
+    offs.forEach(f => f());
     try { player?.stopAll?.(); player?.vm?.quit?.(); } catch { /* 이미 멈춤 */ }
     urls.forEach(u => URL.revokeObjectURL(u));
     back.remove(); document.removeEventListener('keydown', onKey);
@@ -84,6 +87,18 @@ export function openViewer(d, T = {}) {
   } else if (kind === 'text') {
     body.classList.add('top');
     body.innerHTML = `<pre class="sv-text">${esc(d.text)}</pre>`;
+  } else if (kind === 'aia') {
+    // 앱 인벤터: kaká 실행기(kakainfo.com/kaka/aia/run.html?embed=1)를 띄우고 .aia 를 보낸다 — 학생 작업 화면(k/work.html)과 같은 방식
+    const RUN = 'https://kakainfo.com', id = Date.now();
+    body.classList.add('top');
+    body.innerHTML = `<iframe class="sv-aia" title="${esc(d.name)}" src="${RUN}/kaka/aia/run.html?embed=1"></iframe>`;
+    const fr = body.querySelector('iframe');
+    const onMsg = e => {
+      if (e.origin !== RUN || e.source !== fr.contentWindow) return;
+      if (e.data?.type === 'kaka-aia-ready') fr.contentWindow.postMessage({ type: 'kaka-aia-open', id, b64: d.data || '', name: d.name || 'app.aia' }, RUN);
+      if (e.data?.type === 'kaka-aia-opened' && e.data.id === id && !e.data.ok) body.innerHTML = `<div class="sv-msg">${esc(t.cantPlay)}</div>`;
+    };
+    addEventListener('message', onMsg); offs.push(() => removeEventListener('message', onMsg));
   } else if (kind === 'scratch') {
     body.innerHTML = `<div class="sv-msg">${esc(t.loadingPlayer)}</div>`;
     (async () => {
