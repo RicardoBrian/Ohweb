@@ -106,8 +106,8 @@ try {
   await dlg({ name: '정보', grade: '1', classes: '2, 1', schoolName: 'S중', year: '2027', semester: '1' });
   await page.waitForURL(/course\.html\?id=/);
   await page.waitForSelector('text=단원부터 넣으세요');
-  await page.waitForFunction(() => document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '1학년 정보');
-  ok('머리글: 오늘 · 과목 이름 탭 · 도구, 지금 과목 탭에 불', (await page.$$eval('.k-nav a', e => e.map(x => x.textContent))).join() === '오늘,1학년 정보,도구');
+  await page.waitForFunction(() => document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '정보');
+  ok('머리글: 오늘 · 과목 이름(학년 없이) 탭 · 도구, 지금 과목 탭에 불', (await page.$$eval('.k-nav a', e => e.map(x => x.textContent))).join() === '오늘,정보,도구');
   let cs = await coursesInDb();
   ok('과목 저장: 반 정렬·번역', cs.length === 1 && cs[0].classes.join() === '1,2' && cs[0].i18n.en === '[en] 정보' && cs[0].status === 'active', JSON.stringify(cs[0]));
 
