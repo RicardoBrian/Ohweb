@@ -21,6 +21,7 @@ const termOf = c => `${c.year}-${c.semester}`;
 // 미응시: 평가의 제출물 출처(sources·시험 source) 어디에도 낸 기록이 없는 학생. 내기만 하고 비어 있는 것(빈 작품·빈 설문·빈 AI 프로젝트)은 낸 것으로 친다.
 //  work = work/{학생}_{차시}_{블록} 문서, form = 설문 응답, ailab = 모둠에 프로젝트가 있음, exam = exam_progress.status 'submitted'.
 //  출처가 없는 평가(파일 올리기 등)는 알 수 없음 → null.
+//  낸 기록이 없어도 선생님이 점수를 준 학생(기본점수 등, status 'missing' 이 아닌 점수)은 미응시로 세지 않는다.
 const SAFE_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const rowsOf = async (col, field, val) => (await getDocs(query(collection(db, col), where(field, '==', val)))).docs.map(d => ({ id: d.id, ...d.data() }));
 export async function submittedIds(a) {
@@ -61,9 +62,10 @@ export async function loadScoreStatus(course, plan) {
       getDocs(query(collection(db, 'score_results'), where('assessmentId', '==', aid))).then(q => q.docs.map(d => d.data())),
       submittedIds(a).catch(e => { console.warn('미응시 확인 실패', aid, e); return null; }),
     ]);
+    const scored = new Set(rs.filter(r => r.status !== 'missing' && typeof r.score === 'number').map(r => r.studentId));
     byId[aid] = { a, rows: (a.classKeys || []).map(key => ({ key, cls: key.split('__c')[1] || key, total: inClass(key).length,
       graded: rs.filter(r => r.classKey === key && typeof r.score === 'number').length, published: (a.publishedClasses || []).includes(key),
-      absent: sub ? inClass(key).filter(x => !sub.has(x.id)).sort((p, q) => (Number(p.number) || 0) - (Number(q.number) || 0)) : null })) };
+      absent: sub ? inClass(key).filter(x => !sub.has(x.id) && !scored.has(x.id)).sort((p, q) => (Number(p.number) || 0) - (Number(q.number) || 0)) : null })) };
   }));
   return { all: all.filter(a => a.term === termOf(course)), byId };
 }
