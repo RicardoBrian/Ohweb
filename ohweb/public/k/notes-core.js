@@ -1,5 +1,5 @@
 // 설명글(연수·공지·안내) 공통 — 편집기(lesson.html?note=)와 목록(notes.html)이 같이 쓴다. PLATFORM-DESIGN §3.1, §8.20
-import { esc } from './k.js?v=1202';
+import { esc } from './k.js?v=1203';
 
 // 주소: 앞뒤 빈칸 빼고, 띄어쓰기는 -, 주소를 깨는 글자(/ ? # % \)가 있으면 빈 값(= 쓸 수 없음)
 export function noteSlug(v) {

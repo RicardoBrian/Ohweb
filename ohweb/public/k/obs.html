@@ -66,7 +66,7 @@
 // 저장은 이 기기(localStorage obs_queue)에 먼저 두고 올린다 — 교실 와이파이가 약해도 잃지 않게. 다 올라가면 줄에서 지운다.
 // 데이터: observations/{id}, 설정 observation_settings/main {tags, periods:[{id,name,start,end,classKeys}]} — 모두 선생님만.
 import { header, requireAdmin, esc, toast, $, db, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where, serverTimestamp,
-  loadCourses, loadLessons, orderLessons, lastOpenFor, newId, loadNowClass, hm } from './k.js?v=1202';
+  loadCourses, loadLessons, orderLessons, lastOpenFor, newId, loadNowClass, hm } from './k.js?v=1203';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import { classKey, classLabel, nv } from '../score-core.js';
 import { DEFAULT_TAGS, termOf, dayOf, dayLabel, periodNow, seatLayout, obsText } from './obs-core.js?v=1';

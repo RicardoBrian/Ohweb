@@ -1,6 +1,6 @@
 // 과목 [평가] 탭의 시험 채점 현황(읽기만). 판정은 시험 관리 문항별 채점(admin.html qgNeeds·qgDone)과 같다:
 // 채점할 답 = 객관식이 아니고 feedback 'manual' 인데 선생님이 아직 안 매겼고(teacherGradedAt 없음) 그 학생이 공개 전(needsManual !== false).
-import { db, collection, doc, getDoc, getDocs, query, where, nv } from './k.js?v=1202';
+import { db, collection, doc, getDoc, getDocs, query, where, nv } from './k.js?v=1203';
 
 const sid = p => p.studentId || p.id.split('_').slice(1).join('_');
 const needs = r => r.type !== 'mc' && r.feedback === 'manual';
