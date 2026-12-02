@@ -6,7 +6,7 @@ cd "$(dirname "$0")"; node build-fbcdn.mjs >/dev/null; fail=0
 node notion-import.test.mjs >/dev/null && echo "✅ notion-import" || { echo "❌ notion-import"; fail=1; }
 node notion-redirect.test.mjs >/dev/null && echo "✅ notion-redirect" || { echo "❌ notion-redirect"; fail=1; }
 node notion-tools.test.mjs >/dev/null && echo "✅ notion-tools" || { echo "❌ notion-tools"; fail=1; }
-for t in kaka-course kaka-doc kaka-student kaka-python kaka-flow kaka-scratch kaka-tools kaka-ailab kaka-present kaka-move kaka-obs kaka-assess kaka-record kaka-grade kaka-assessblock; do
+for t in kaka-course kaka-doc kaka-student kaka-python kaka-flow kaka-scratch kaka-tools kaka-ailab kaka-present kaka-move kaka-obs kaka-assess kaka-record kaka-grade kaka-assessblock kaka-absent; do
   out=$(npx firebase emulators:exec --only firestore,auth --project ohweb-93062 "node $t.e2e.mjs" 2>&1)
   n=$(grep -c "^✅" <<<"$out" || true)
   if grep -qE "^❌|실패" <<<"$out"; then fail=1; echo "❌ $t — $n passed"; grep -E "^❌" <<<"$out" | sed 's/^/   /'; else echo "✅ $t — $n checks"; fi
