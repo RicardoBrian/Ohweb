@@ -213,8 +213,8 @@ try {
   await sp.evaluate(() => { localStorage.setItem('ohinfo_lang', 'en'); }); await sp.reload(); await sp.waitForSelector('.kd-assess[data-assess="wr1"]', { timeout: 15000 });
   ok('영어: Graded task · Submitted', /Graded task/.test(await band()) && /Submitted/.test(await band()), await band());
   await sp.evaluate(() => { localStorage.setItem('ohinfo_lang', 'ko'); });
-  await sp.goto('http://localhost:8099/k/#list'); await sp.waitForSelector('.k-columns', { timeout: 15000 });
-  ok('내 과목: 위에 해야 할 수행평가(코랩만 남음)', (await sp.locator('.todo li').count()) === 1 && /노트북 내기/.test(await sp.textContent('.todo')));
+  await sp.goto('http://localhost:8099/k/'); await sp.waitForSelector('.todo', { timeout: 15000 });
+  ok('오늘 수업: 위에 해야 할 수행평가(코랩만 남음)', (await sp.locator('.todo li').count()) === 1 && /노트북 내기/.test(await sp.textContent('.todo')));
 
   // ── 선생님: 학생 작업·채점 화면 ──
   await tp.goto('http://localhost:8098/k/work.html?lesson=L1&block=wr1&stu=StuA');

@@ -86,7 +86,7 @@ await check('선생님 오늘', 'https://admin.kakainfo.com/k/', () => document.
 await check('선생님 과목', 'https://admin.kakainfo.com/k/course.html?id=C1', () => document.querySelector('.k-lesson__title')?.textContent === '첫 코드');
 await check('선생님 차시 문서', 'https://admin.kakainfo.com/k/lesson.html?id=L1', () => window.kEditor && document.querySelector('.ce-paragraph') && document.querySelector('#present svg'));
 await check('선생님 학생 작업', 'https://admin.kakainfo.com/k/work.html?lesson=L1', () => document.querySelector('.who button') && document.querySelector('.sum'));
-await check('학생 오늘 차시', 'https://kakainfo.com/k/', () => document.querySelector('.kd-tool__slot a'));
+await check('학생 오늘 수업', 'https://kakainfo.com/k/', () => document.querySelector('.kd-tool__slot a'));
 await check('학생 파이썬', 'https://kakainfo.com/k/py.html?lesson=L1&block=py1', () => window.kCm && kCm.getValue().includes("print('안녕')") && document.querySelector('#run svg'));
 await check('학생 내 정보', 'https://kakainfo.com/k/me.html', () => document.querySelector('#pwform') && document.querySelector('#pick svg') && document.querySelector('#photo').textContent === '김');
 await check('학생 질문하기', 'https://kakainfo.com/k/qna.html', () => document.querySelector('#form #send svg') && document.querySelector('.log .empty'));
