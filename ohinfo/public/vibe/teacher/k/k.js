@@ -17,6 +17,7 @@ export const nv = v => String(v ?? '').replace(/학년|반/g, '').trim();
 export const skel = (n = 4) => `<div class="sk-list" aria-busy="true">${'<div class="sk-item"><span class="sk" style="height:14px;margin-top:4px"></span><div><span class="sk" style="width:55%;height:18px"></span><span class="sk" style="width:35%;height:12px;margin-top:8px"></span></div></div>'.repeat(n)}</div>`;
 export const chip = (cls, text) => `<span class="k-chip ${cls ? 'k-chip--' + cls : ''}">${esc(text)}</span>`;
 import { LOGO_SVG } from 'https://kakainfo.com/kaka/logo.js?v=1128';
+import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1202';
 import { COMCI, nowSlot, courseFor, periodTimes } from './now-class.js?v=1';
 export { nowSlot, courseFor, periodTimes, hm } from './now-class.js?v=1';
 
@@ -33,11 +34,57 @@ export function requireAdmin() {
   });
 }
 
-export function header(current) {
-  const nav = [['index.html', 'today', '오늘'], ['qna.html', 'qna', '질문'], ['tools.html', 'tools', '도구'], ['manage.html', 'manage', '관리']] // 과목 목록은 오늘 화면 아래에 있다(따로 화면 없음)
-    .map(([h, k, n]) => `<a href="${h}" ${current === k ? 'aria-current="page"' : ''}>${n}</a>`).join('');
-  return `<header class="k-header"><a class="k-logo" href="index.html" aria-label="kaká 오늘">${LOGO_SVG}</a>
-  <nav class="k-nav">${nav}</nav><div class="k-header__end"><span class="k-avatar" aria-label="견본 선생님">오</span></div></header>`;
+// 머리글(PLATFORM-DESIGN §7.3, 2026-12-02 다시 짬): 오늘 · [쓰는 과목마다 탭] · 도구 | 질문(받은 편지함) · 관리(톱니).
+// 과목에 딸린 화면(차시·평가·채점·학생·기록장·세특·관찰)은 그 과목 탭에, 과목을 가로지르는 것만 맨 위에.
+// 과목 탭은 지난번 목록(localStorage)으로 바로 그리고, 화면이 뜬 뒤 한 번 새로 읽어 고친다. 질문은 안 읽은 게 있으면 겨자 점.
+const NAV_KEY = 'k_nav_courses', NAV_MAX = 5;
+const nav = { cur: '', cid: '', courses: (() => { try { return JSON.parse(localStorage.getItem(NAV_KEY)) || []; } catch { return []; } })(), qna: 0, fetched: false, asked: false, base: '' };
+export function rememberCourses(list) {
+  nav.courses = list.filter(c => c.status !== 'archived').map(c => ({ id: c.id, label: courseLabel(c) }));
+  try { localStorage.setItem(NAV_KEY, JSON.stringify(nav.courses)); } catch {}
+  paintNav();
+}
+function navInner() {
+  const a = (h, n, on) => `<a href="${nav.base}${h}" style="white-space:nowrap"${on ? ' aria-current="page"' : ''}>${esc(n)}</a>`;
+  const cs = nav.courses, many = cs.length > NAV_MAX;
+  const shown = many ? cs.slice(0, NAV_MAX - 1) : cs;
+  const curC = nav.cur === 'course' && nav.cid;
+  // 넘치면 마지막 자리 = 고른 과목(안 보이는 과목일 때) 또는 [과목 더] → 관리의 과목 목록
+  const extra = many ? (curC && !shown.some(c => c.id === curC) && cs.find(c => c.id === curC)
+    ? a(`course.html?id=${encodeURIComponent(curC)}`, cs.find(c => c.id === curC).label, true) : a('manage.html#courses', '과목 더', false)) : '';
+  return a('index.html', '오늘', nav.cur === 'today')
+    + shown.map(c => a(`course.html?id=${encodeURIComponent(c.id)}`, c.label, curC === c.id)).join('') + extra
+    + a('tools.html', '도구', nav.cur === 'tools');
+}
+function navEnd() {
+  const ib = (h, ic, tip, on, dot = '') => `<a class="k-ibtn" href="${nav.base}${h}" data-tip="${tip}" aria-label="${tip}"${on ? ' aria-current="page" style="background:var(--surface-2);color:var(--ink)"' : ''}>${icon(ic, 20)}${dot}</a>`;
+  const dot = nav.qna ? '<span style="position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--warn)"></span>' : '';
+  return ib('qna.html', 'message', nav.qna ? `질문 ${nav.qna}` : '질문', nav.cur === 'qna', dot)
+    + ib('manage.html', 'gear', '관리', nav.cur === 'manage')
+    + '<span class="k-avatar" aria-label="견본 선생님">오</span>';
+}
+function paintNav() {
+  const n = document.querySelector('.k-header .k-nav'), e = document.querySelector('.k-header .k-header__end');
+  if (n) n.innerHTML = navInner();
+  if (e) e.innerHTML = navEnd();
+}
+async function fetchNav() {
+  if (nav.asked) return; nav.asked = true;
+  const [cs, q] = await Promise.all([
+    nav.fetched ? null : getDocs(collection(db, 'courses')).then(s => s.docs.map(d => ({ id: d.id, ...d.data() }))).catch(() => null),
+    getDocs(query(collection(db, 'qna_threads'), where('unreadByAdmin', '==', true))).then(s => s.size).catch(() => 0),
+  ]);
+  nav.qna = q;
+  if (cs && !nav.fetched) { nav.fetched = true; rememberCourses(sortCourses(cs)); } else paintNav();
+}
+// 과목 안 화면이 과목을 늦게 알게 되면(차시·평가에서 과목을 읽은 뒤) 그 과목 탭에 불을 켠다.
+export function markCourse(id) { nav.cur = 'course'; nav.cid = id || ''; paintNav(); }
+// base: k/ 밖 화면(시험 관리 admin.html·자리 배치 seats.html)은 'k/'를 붙여 부른다.
+export function header(current, courseId = '', base = '') {
+  nav.cur = current; if (courseId) nav.cid = courseId; nav.base = base;
+  setTimeout(fetchNav, 0);
+  return `<header class="k-header"><a class="k-logo" href="${base}index.html" aria-label="kaká 오늘">${LOGO_SVG}</a>
+  <nav class="k-nav" style="min-width:0;overflow-x:auto;scrollbar-width:none">${navInner()}</nav><div class="k-header__end" style="flex-shrink:0">${navEnd()}</div></header>`;
 }
 
 export function toast(msg) {
@@ -88,10 +135,12 @@ export const classLabel = c => `${nv(c)}반`;
 export const courseLabel = c => `${c.grade ? nv(c.grade) + '학년 ' : ''}${c.name}`;
 export const termLabel = c => `${c.year}학년도 ${c.semester}학기`;
 
+const sortCourses = list => list.sort((a, b) => (b.year - a.year) || (b.semester - a.semester) || nv(a.grade).localeCompare(nv(b.grade)) || a.name.localeCompare(b.name));
 export async function loadCourses() {
   const snap = await getDocs(collection(db, 'courses'));
-  return snap.docs.map(d => ({ id: d.id, ...d.data() }))
-    .sort((a, b) => (b.year - a.year) || (b.semester - a.semester) || nv(a.grade).localeCompare(nv(b.grade)) || a.name.localeCompare(b.name));
+  const list = sortCourses(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+  nav.fetched = true; rememberCourses(list); // 머리글 과목 탭도 같이 고친다(한 번 더 읽지 않게)
+  return list;
 }
 export async function loadLessons(courseId) {
   const snap = await getDocs(query(collection(db, 'course_lessons'), where('courseId', '==', courseId)));
