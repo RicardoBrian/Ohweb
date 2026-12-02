@@ -491,7 +491,16 @@
   <div class="k-header__end"><span class="k-avatar" aria-label="오범석">오</span></div></header>
 <script type="module">/* 머리글은 kaká 화면과 같은 것으로 바꿔 끼운다(과목 탭·질문·관리). 못 불러오면 위 고정 머리글 그대로 */
 import('https://kakainfo.com/kaka/logo.js?v=1128').then(m => { document.getElementById('kLogo').innerHTML = m.LOGO_SVG; }).catch(() => {});
-import('./k/k.js?v=1203').then(m => { document.querySelector('header.k-header').outerHTML = m.header('', '', 'k/'); }).catch(() => {});</script>
+// ?course=과목 → 과목 [평가] › 시험 관리(PLATFORM-DESIGN §8.51): 머리글은 그 과목 탭, 본문 위에 과목 머리. 시험 관리 코드는 그대로.
+const kCid = new URLSearchParams(location.search).get('course') || '';
+import('./k/k.js?v=1203').then(async m => {
+  document.querySelector('header.k-header').outerHTML = m.header(kCid ? 'course' : '', kCid, 'k/');
+  if (!kCid) return;
+  const [{ courseHead }, { auth }, { onAuthStateChanged }] = await Promise.all([import('./k/course-head.js?v=1207'), import('./firebase-config.js'), import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js')]);
+  await new Promise(r => { const off = onAuthStateChanged(auth, u => { if (u) { off(); r(); } }); });
+  const snap = await m.getDoc(m.doc(m.db, 'courses', kCid));
+  if (snap.exists() && !document.getElementById('kCourseHead')) document.querySelector('.wrap')?.insertAdjacentHTML('afterbegin', `<div id="kCourseHead">${courseHead({ id: kCid, ...snap.data() }, 'assess', 'exam', { base: 'k/' })}</div>`);
+}).catch(() => {});</script>
 
 
 <!-- 메뉴 모달 (와플) -->
