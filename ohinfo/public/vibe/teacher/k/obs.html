@@ -66,6 +66,7 @@
 // 자리판은 저장한 자리 배치(seat_plans — 읽기만)의 마지막 것. 없으면 번호 순.
 // 저장은 이 기기(localStorage obs_queue)에 먼저 두고 올린다 — 교실 와이파이가 약해도 잃지 않게. 다 올라가면 줄에서 지운다.
 // 데이터: observations/{id}, 설정 observation_settings/main {tags, periods:[{id,name,start,end,classKeys}]} — 모두 선생님만.
+import { courseHead } from './course-head.js?v=1207';
 import { header, requireAdmin, esc, toast, $, db, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where, serverTimestamp,
   loadCourses, loadLessons, orderLessons, lastOpenFor, newId, loadNowClass, hm } from './k.js?v=1203';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
@@ -106,7 +107,11 @@ const NOW = S.offline ? null : await loadNowClass(courses);
 const nowKey = NOW ? classKey(NOW.course.schoolName, NOW.course.grade, NOW.cls) : '';
 const slotId = NOW ? `${NOW.date}|${NOW.period}` : '';
 const pick = LS.get('obs_pick', null);
-S.key = [P.get('class'), pick && pick.slot === slotId ? pick.key : '', nowKey, LS.get('obs_class', ''), S.order[0]].find(k => k && S.classes[k]) || '';
+// 과목 안(?course=, 과목 [기록] › 관찰 기록 §8.51, 넓은 화면): 과목 머리를 달고 그 과목 반 중에서 고른다
+const crs = P.get('course') ? courses.find(c => c.id === P.get('course')) || null : null;
+const crsKeys = crs ? (crs.classes || []).map(x => classKey(crs.schoolName, crs.grade, x)) : null;
+const keyCands = [P.get('class'), pick && pick.slot === slotId ? pick.key : '', nowKey, LS.get('obs_class', ''), ...(crsKeys || []), S.order[0]];
+S.key = (crsKeys && keyCands.find(k => k && S.classes[k] && crsKeys.includes(k))) || keyCands.find(k => k && S.classes[k]) || '';
 
 const stu = id => S.classes[S.key]?.students.find(s => s.id === id);
 const queue = () => LS.get('obs_queue', []);
@@ -148,8 +153,8 @@ document.body.innerHTML = PHONE
   ? `<main class="ob-wrap"><div class="ob-top"><select class="k-select" id="cls" aria-label="반"></select><span class="sp"></span><span id="q"></span>
       <button class="k-ibtn" id="list" data-tip="이 반 기록" aria-label="이 반 기록">${icon('history', 20)}</button></div>
       <div id="band"></div><div class="ob-sub" id="sub" style="margin:-6px 0 12px"></div><div class="ob-cols"><div class="ob-board" id="board"></div><section class="ob-panel" id="panel" hidden></section></div></main>`
-  : header('course') + `<main class="k-page"><div class="k-page__head"><h1 class="t-display">관찰 기록</h1>
-      <p class="k-muted" style="margin:0;max-width:640px">학생을 누르고 한 줄로 남깁니다. 폰에서 이 주소를 열면 머리글 없이 자리판만 나옵니다(홈 화면에 추가). 남긴 관찰은 세특 근거로 들어갑니다.</p></div>
+  : header('course', crs?.id) + `<main class="k-page">${crs ? courseHead(crs, 'record', 'obs') : `<div class="k-page__head"><h1 class="t-display">관찰 기록</h1>
+      <p class="k-muted" style="margin:0;max-width:640px">학생을 누르고 한 줄로 남깁니다. 폰에서 이 주소를 열면 머리글 없이 자리판만 나옵니다(홈 화면에 추가). 남긴 관찰은 세특 근거로 들어갑니다.</p></div>`}
       <div class="ob-bar"><select class="k-select" id="cls" aria-label="반"></select><span class="ob-sub" id="sub"></span><span id="q"></span><button class="k-btn k-btn--ghost" id="cfg">관찰 설정</button></div>
       <div id="band"></div><div class="ob-cols"><div class="ob-board" id="board"></div><section class="ob-panel" id="panel"></section></div></main>`;
 

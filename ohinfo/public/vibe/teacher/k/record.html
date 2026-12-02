@@ -43,6 +43,7 @@
 // 학생 기록장 — PLATFORM-DESIGN §5.4·§8.29. 학생 한 명 × 과목. 시간순 또는 성취기준별.
 // 새로 저장하는 것 없음: 채점·비고·시험 서술 답·도구 작업·도움 요청·관찰·게시판·질문·AI 실험실을 그 자리에서 읽어 묶는다.
 // 외국어 글은 한국어를 옆에(게시판은 저장된 번역, 나머지는 /api/translate — 저장하지 않음).
+import { courseHead } from './course-head.js?v=1207';
 import { header, markCourse, requireAdmin, esc, toast, $, chip, nv, db, collection, doc, getDoc, getDocs, query, where, loadCourses, loadLessons, courseLabel, termLabel, classLabel } from './k.js?v=1203';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import * as SC from '../score-core.js';
@@ -58,9 +59,11 @@ const S = { course: courses.find(c => c.id === P.get('course')) || fromSetuk[0] 
   cls: P.get('class') || '', sid: P.get('s') || '', view: P.get('v') === 'std' ? 'std' : 'time', kind: '' };
 let students = [], lessons = [], plan = null, assessments = [], notesBy = {}, entries = null, trCache = new Map(), loadSeq = 0;
 
-document.body.innerHTML = header('course', S.course?.id) + `<main class="k-page"><div class="k-page__head"><h1 class="t-display">학생 기록장</h1>
-  <p class="k-muted" style="margin:0;max-width:640px">한 학생이 이 과목에서 남긴 것을 한곳에서 봅니다. 새로 저장하지 않고 채점·작업·관찰·게시판 등 원래 자리에서 읽어 옵니다.</p></div>
-  <div class="rc-bar"><select class="k-select" id="course" aria-label="과목"></select><select class="k-select" id="cls" aria-label="반"></select></div>
+// 과목 안(?course=, 과목 [기록] › 학생 기록장 §8.51)이면 과목 머리를 달고 과목 고르기는 숨긴다
+const inCourse = !!(P.get('course') && S.course?.id === P.get('course'));
+document.body.innerHTML = header('course', S.course?.id) + `<main class="k-page">${inCourse ? courseHead(S.course, 'record', 'rec') : `<div class="k-page__head"><h1 class="t-display">학생 기록장</h1>
+  <p class="k-muted" style="margin:0;max-width:640px">한 학생이 이 과목에서 남긴 것을 한곳에서 봅니다. 새로 저장하지 않고 채점·작업·관찰·게시판 등 원래 자리에서 읽어 옵니다.</p></div>`}
+  <div class="rc-bar"><select class="k-select" id="course" aria-label="과목"${inCourse ? ' hidden' : ''}></select><select class="k-select" id="cls" aria-label="반"></select></div>
   <div class="rc-cols"><div><table class="k-table rc-list"><thead><tr><th class="num">번호</th><th>이름</th></tr></thead><tbody id="list"></tbody></table></div>
     <section id="ed"><p class="k-muted">학생을 고르세요.</p></section></div></main>`;
 

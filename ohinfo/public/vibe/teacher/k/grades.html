@@ -53,6 +53,7 @@
 <script type="module">
 // 채점 목록(PLATFORM-DESIGN §8.38·§8.39) — 옛 score.html 목록 화면을 kaká로: 평가 목록·새 평가·시험에서 가져오기·학기 성적·감점 사유.
 // 데이터는 그대로(score_assessments·score_results·score_templates). 옛 score.html 은 여기로 넘긴다.
+import { courseHead } from './course-head.js?v=1207';
 import { header, requireAdmin, esc, toast, $, chip, db, collection, doc, getDoc, getDocs, addDoc, updateDoc, deleteDoc, query, where, serverTimestamp } from './k.js?v=1203';
 import { arrayUnion, arrayRemove } from '/vibe/shared/fake-firebase/firebase-firestore.js';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
@@ -89,9 +90,12 @@ const inCourse = a => !courseKeys || (a.classKeys || []).some(k => courseKeys.ha
 let tab = ['sem', 'ded', 'abs'].includes(P.get('tab')) ? P.get('tab') : 'list', term = terms.includes(P.get('term')) ? P.get('term') : course ? `${course.year}-${course.semester}` : currentTerm();
 const clsLabel = k => { const c = classByKey[k]; return c ? `${c.grade}학년 ${c.cls}반` : k; };
 
-document.body.innerHTML = header('course', course?.id) + `<main class="k-page wide"><div class="k-page__head">${course ? `<span class="k-page__eyebrow"><a href="course.html?id=${encodeURIComponent(course.id)}#assess" style="color:inherit">${esc((course.grade ? course.grade + '학년 ' : '') + course.name)}</a></span>` : ''}<h1 class="t-display">채점</h1>
-  <p class="k-muted" style="margin:0">${course ? `이 과목 반에 배정한 평가입니다. <a href="grades.html?term=${encodeURIComponent(term)}">모든 과목 보기</a>` : '평가를 고르면 채점 화면으로. 과목 [평가] 탭에서 들어오면 그 과목 평가만 보입니다.'}</p></div>
-  <div class="gs-bar"><div class="k-tabs" role="tablist" id="tabs"><button class="k-tab" role="tab" data-tab="list">평가</button><button class="k-tab" role="tab" data-tab="abs">미응시</button><button class="k-tab" role="tab" data-tab="sem">학기 성적</button><button class="k-tab" role="tab" data-tab="ded">감점 사유</button></div>
+// 과목 안(?course=)이면 과목 머리(course-head.js §8.51): [평가] › 학기 성적(tab=sem)이면 안쪽 탭은 숨기고, 그 밖(평가 목록·미응시·감점 사유)은 [평가] › 채점 아래.
+document.body.innerHTML = header('course', course?.id) + `<main class="k-page wide">${course ? courseHead(course, 'assess', tab === 'sem' ? 'sem' : 'grade')
+    + (tab === 'sem' ? '' : `<p class="k-muted" style="margin:0 0 var(--space-4)">이 과목 반에 배정한 평가입니다. <a href="grades.html?term=${encodeURIComponent(term)}">모든 과목 보기</a></p>`)
+  : `<div class="k-page__head"><h1 class="t-display">채점</h1>
+  <p class="k-muted" style="margin:0">평가를 고르면 채점 화면으로. 과목 [평가] 탭에서 들어오면 그 과목 평가만 보입니다.</p></div>`}
+  <div class="gs-bar"><div class="k-tabs" role="tablist" id="tabs"${course && tab === 'sem' ? ' hidden' : ''}><button class="k-tab" role="tab" data-tab="list">평가</button><button class="k-tab" role="tab" data-tab="abs">미응시</button>${course ? '' : '<button class="k-tab" role="tab" data-tab="sem">학기 성적</button>'}<button class="k-tab" role="tab" data-tab="ded">감점 사유</button></div>
     <select class="k-select" id="term" aria-label="학기">${terms.map(t => `<option value="${esc(t)}">${esc(termLabel(t))}</option>`).join('')}</select>
     <span class="sp"></span><span id="acts"></span></div>
   <div id="body"></div></main>`;
