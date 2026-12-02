@@ -18,18 +18,52 @@ const AI = { allow: 'AI 허용', deny: 'AI 금지' };
 
 // ── 채점 잇기(§8.28): 영역.scoreId → score_assessments. 반별 채점 수는 score_results(점수가 들어간 학생) ──
 const termOf = c => `${c.year}-${c.semester}`;
+// 미응시: 평가의 제출물 출처(sources·시험 source) 어디에도 낸 기록이 없는 학생. 내기만 하고 비어 있는 것(빈 작품·빈 설문·빈 AI 프로젝트)은 낸 것으로 친다.
+//  work = work/{학생}_{차시}_{블록} 문서, form = 설문 응답, ailab = 모둠에 프로젝트가 있음, exam = exam_progress.status 'submitted'.
+//  출처가 없는 평가(파일 올리기 등)는 알 수 없음 → null.
+const SAFE_ID = /^[A-Za-z0-9_-]{1,128}$/;
+const rowsOf = async (col, field, val) => (await getDocs(query(collection(db, col), where(field, '==', val)))).docs.map(d => ({ id: d.id, ...d.data() }));
+export async function submittedIds(a) {
+  const srcs = (Array.isArray(a?.sources) ? a.sources : []).filter(Boolean);
+  if (a?.source?.type === 'exam') srcs.push(a.source);
+  const ids = new Set(); let known = false;
+  await Promise.all(srcs.map(async s => {
+    if (s.type === 'work' && SAFE_ID.test(s.lessonId || '') && SAFE_ID.test(s.blockId || '')) {
+      known = true;
+      (await rowsOf('work', 'lessonId', s.lessonId)).forEach(w => { if (w.blockId === s.blockId && w.studentId) ids.add(w.studentId); });
+    } else if (s.type === 'form' && SAFE_ID.test(s.formId || '')) {
+      known = true;
+      (await rowsOf('student_form_responses', 'formId', s.formId)).forEach(r => r.respondentId && ids.add(r.respondentId));
+    } else if (s.type === 'ailab' || s.type === 'exam') {
+      for (const asId of (s.asIds || []).filter(x => SAFE_ID.test(x))) {
+        known = true;
+        if (s.type === 'exam') (await rowsOf('exam_progress', 'asId', asId)).forEach(p => p.status === 'submitted' && p.studentId && ids.add(p.studentId));
+        else {
+          const [pairs, projs] = await Promise.all([rowsOf('ai_pairs', 'asId', asId), rowsOf('ai_projects', 'asId', asId)]);
+          const has = new Set(projs.map(p => p.pairId));
+          pairs.filter(p => has.has(p.id)).forEach(p => (p.members || []).forEach(m => ids.add(m)));
+        }
+      }
+    }
+  }));
+  return known ? ids : null;
+}
 export async function loadScoreStatus(course, plan) {
   const all = (await getDocs(collection(db, 'score_assessments'))).docs.map(d => ({ id: d.id, ...d.data() }));
   const ids = [...new Set((plan?.areas || []).map(a => a.scoreId).filter(Boolean))];
-  const stu = (await getDocs(query(collection(db, 'students'), where('schoolName', '==', course.schoolName)))).docs.map(d => d.data()).filter(x => !x.isTester); // 깍두기(isTester, 반마다 30번 — 선생님 테스트용)는 평가·기록 명단에서 뺀다
-  const total = key => stu.filter(x => classKey(x.schoolName, x.grade, x.class) === key).length;
+  const stu = (await getDocs(query(collection(db, 'students'), where('schoolName', '==', course.schoolName)))).docs.map(d => ({ id: d.id, ...d.data() })).filter(x => !x.isTester); // 깍두기(isTester, 반마다 30번 — 선생님 테스트용)는 평가·기록 명단에서 뺀다
+  const inClass = key => stu.filter(x => classKey(x.schoolName, x.grade, x.class) === key);
   const byId = {};
   await Promise.all(ids.map(async aid => {
     const a = all.find(x => x.id === aid);
     if (!a) return;
-    const rs = (await getDocs(query(collection(db, 'score_results'), where('assessmentId', '==', aid)))).docs.map(d => d.data());
-    byId[aid] = { a, rows: (a.classKeys || []).map(key => ({ key, cls: key.split('__c')[1] || key, total: total(key),
-      graded: rs.filter(r => r.classKey === key && typeof r.score === 'number').length, published: (a.publishedClasses || []).includes(key) })) };
+    const [rs, sub] = await Promise.all([
+      getDocs(query(collection(db, 'score_results'), where('assessmentId', '==', aid))).then(q => q.docs.map(d => d.data())),
+      submittedIds(a).catch(e => { console.warn('미응시 확인 실패', aid, e); return null; }),
+    ]);
+    byId[aid] = { a, rows: (a.classKeys || []).map(key => ({ key, cls: key.split('__c')[1] || key, total: inClass(key).length,
+      graded: rs.filter(r => r.classKey === key && typeof r.score === 'number').length, published: (a.publishedClasses || []).includes(key),
+      absent: sub ? inClass(key).filter(x => !sub.has(x.id)).sort((p, q) => (Number(p.number) || 0) - (Number(q.number) || 0)) : null })) };
   }));
   return { all: all.filter(a => a.term === termOf(course)), byId };
 }
@@ -42,11 +76,14 @@ function scoreLine(a, st) {
   const diff = [];
   if (Number(s.a.maxScore) !== Number(a.max)) diff.push(`만점 ${s.a.maxScore} (계획 ${a.max})`);
   if (s.a.baseScore != null && Number(s.a.baseScore) !== areaBase(a)) diff.push(`기본점수 ${s.a.baseScore} (계획 ${areaBase(a)})`);
-  const cls = s.rows.map(r => `<a href="${scoreHref(s.a.id, r.key)}">${esc(classLabel(r.cls))}</a> ${r.graded}${r.total ? '/' + r.total : ''}명${r.published ? ' ' + chip('done', '공개') : r.total && r.graded < r.total ? ' ' + chip('warn', `남음 ${r.total - r.graded}`) : ''}`).join(' · ');
+  const cls = s.rows.map(r => `<a href="${scoreHref(s.a.id, r.key)}">${esc(classLabel(r.cls))}</a> ${r.graded}${r.total ? '/' + r.total : ''}명${r.published ? ' ' + chip('done', '공개') : r.total && r.graded < r.total ? ' ' + chip('warn', `남음 ${r.total - r.graded}`) : ''}${r.absent?.length ? ' ' + chip('warn', `미응시 ${r.absent.length}`) : ''}`).join(' · ');
+  const abs = s.rows.filter(r => r.absent?.length).map(r => `<a href="${scoreHref(s.a.id, r.key)}">${esc(classLabel(r.cls))}</a> ${r.absent.map(x => `${esc(x.number ?? '')} ${esc(x.name || '')}`.trim()).join(', ')}`);
+  const noSrc = s.rows.length && s.rows.every(r => r.absent === null);
   return `<p class="pa-meta">채점 <a href="${scoreHref(s.a.id)}"><b>${esc(s.a.title)}</b></a> ${ib(`data-plink="${a.id}"`, 'link', '다른 평가와 잇기')}<br>${cls || '<span class="k-muted">대상 반 없음</span>'}</p>
+    ${abs.length ? `<p class="pa-meta pa-absent">미응시(낸 기록 없음) — ${abs.join(' · ')}</p>` : noSrc ? '' : s.rows.length ? `<p class="k-muted t-small pa-meta pa-absent">미응시 없음</p>` : ''}
     ${diff.length ? `<p class="k-muted t-small pa-meta">계획과 다름: ${esc(diff.join(' · '))}</p>` : ''}`;
 }
-const gradedSum = (a, st) => { const s = st?.byId[a.scoreId]; if (!s) return ''; const g = s.rows.reduce((t, r) => t + r.graded, 0), n = s.rows.reduce((t, r) => t + r.total, 0); return ` · 채점 ${g}${n ? '/' + n : ''}`; };
+const gradedSum = (a, st) => { const s = st?.byId[a.scoreId]; if (!s) return ''; const g = s.rows.reduce((t, r) => t + r.graded, 0), n = s.rows.reduce((t, r) => t + r.total, 0), ab = s.rows.reduce((t, r) => t + (r.absent?.length || 0), 0); return ` · 채점 ${g}${n ? '/' + n : ''}${ab ? ` · 미응시 ${ab}` : ''}`; };
 
 
 function levelRows(plan, l, head, editAttr) {
