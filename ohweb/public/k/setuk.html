@@ -41,6 +41,7 @@
 // 학기·과목·반을 고르면 학생마다: 맥 AI 초안(근거 번호 달림) → 선생님이 다듬어 저장·확정 → 복사·CSV.
 // 초안은 맥 워커(tools/ai-grading/setuk-job.mjs)가 쓴다: setuk_jobs/{학기_과목_반}.aiJob 요청 → setuk/{학기_과목_학생}.
 // 검사: NEIS 바이트(1500), 금지어(appSettings/setuk.banned — 학교 목록), 같은 반 다른 학생과 겹치는 문장.
+import { courseHead } from './course-head.js?v=1207';
 import { header, requireAdmin, esc, toast, $, db, collection, doc, getDoc, getDocs, setDoc, query, where, serverTimestamp } from './k.js?v=1203';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import * as SC from '../score-core.js';
@@ -62,11 +63,18 @@ Object.values(classByKey).forEach(c => c.students.sort((a, b) => numOf(a.number)
 const assessments = aSnap.docs.map(d => ({ id: d.id, ...d.data() }));
 const terms = [...new Set(assessments.map(a => a.term).filter(Boolean))].sort().reverse();
 const S = { term: P.get('term') || terms[0] || '', subject: P.get('subject') || '', classKey: P.get('class') || '' };
+// 과목 안(?course=, 과목 [기록] › 세특 §8.51): 그 과목 학기·이름·첫 반으로 열고 과목 머리를 단다
+const course = P.get('course') ? await getDoc(doc(db, 'courses', P.get('course'))).then(d => d.exists() ? { id: d.id, ...d.data() } : null).catch(() => null) : null;
+if (course) {
+  S.term = P.get('term') || `${course.year}-${course.semester}`; S.subject = P.get('subject') || course.name;
+  S.classKey = P.get('class') || (course.classes?.length ? SC.classKey(course.schoolName, course.grade, course.classes[0]) : '');
+  if (!terms.includes(S.term)) terms.unshift(S.term);
+}
 let docs = {}, cur = null, dirty = false, timer = null, obs = {};
 // 같은 학기·과목 모든 반의 세특(다른 반과 겹침 검사) · 이 과목 반들의 학생 이름(이름 검사) · 걸린 학생만 보기
 let allDocs = {}, subjKeys = [], onlyIssues = false;
 
-document.body.innerHTML = header('course') + `<main class="k-page"><div class="k-page__head"><h1 class="t-display">세특</h1>
+document.body.innerHTML = header('course', course?.id) + `<main class="k-page">${course ? courseHead(course, 'record', 'setuk') + '<div style="margin:0 0 var(--space-4)">' : '<div class="k-page__head"><h1 class="t-display">세특</h1>'}
   <p class="k-muted" style="margin:0;max-width:640px">이 학기·과목의 채점 사유, 서술 답, 설문 글, AI 실험실 기록을 근거로 맥 AI가 초안을 씁니다(이름은 보내지 않음). 다듬어 확정한 뒤 NEIS에 붙여 넣으세요.</p></div>
   <div class="st-bar"><select class="k-select" id="term" aria-label="학기"></select><select class="k-select" id="subject" aria-label="과목"></select><select class="k-select" id="cls" aria-label="반"></select>
     <button class="k-btn k-btn--primary" id="ai">${icon('ai', 16)} AI 초안 쓰기</button>
@@ -84,7 +92,8 @@ function paintPickers() {
   if (!cks.includes(S.classKey)) S.classKey = cks[0] || '';
   subjKeys = cks;
   $('#term').innerHTML = opt(terms, S.term); $('#subject').innerHTML = opt(subs, S.subject); $('#cls').innerHTML = opt(cks, S.classKey, k => classByKey[k].label);
-  history.replaceState(null, '', `?term=${encodeURIComponent(S.term)}&subject=${encodeURIComponent(S.subject)}&class=${encodeURIComponent(S.classKey)}`);
+  if (course) { $('#term').hidden = true; $('#subject').hidden = true; } // 과목 안에서는 학기·과목이 정해져 있다
+  history.replaceState(null, '', `?${course ? `course=${encodeURIComponent(course.id)}&` : ''}term=${encodeURIComponent(S.term)}&subject=${encodeURIComponent(S.subject)}&class=${encodeURIComponent(S.classKey)}`);
 }
 const students = () => classByKey[S.classKey]?.students || [];
 const textOf = d => d ? (d.final ?? d.draft ?? '') : '';

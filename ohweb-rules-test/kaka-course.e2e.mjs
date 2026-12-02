@@ -159,10 +159,19 @@ try {
     await setDoc(doc(db, `classlog_users/${myUid}/logs/2099-03-02_1_1-1`), { date: '2099-03-02', period: 1, grade: 1, cls: 1, subject: '정보', status: 'normal', unit: '미래 일지', content: '' });
   });
 
-  // 학생 명단 탭은 없앰(§8.50) — 수업 탭 옆 패널 '반'에 반마다 인원·관찰·기록장·세특
-  await page.waitForFunction(() => /1반\s*\d+명/.test(document.querySelector('#cls-side')?.textContent || ''));
-  const side = (await page.textContent('#cls-side')).replace(/\s+/g, ' ');
-  ok('반 패널: 이 과목 반 학생 수', /1반 \d+명/.test(side) && !(await page.$('[data-tab="students"]')) && await page.locator('#cls-side a.k-ibtn').count() === 6, side);
+  // 학생 명단 탭은 없앰(§8.50) — 탭 수업 · 평가 · 기록 · 설정(§8.51), 기록 = 세특 · 관찰 기록 · 학생 기록장(같은 과목 머리)
+  ok('과목 탭: 수업·평가·기록·설정', (await page.$$eval('.ch-tabs .k-tab', l => l.map(x => x.textContent.replace(/\d+/g, '').trim()))).join() === '수업,평가,기록,설정');
+  const cid = new URL(page.url()).searchParams.get('id');
+  await page.click('.ch-tabs [data-tab="record"]');
+  await page.waitForURL(/setuk\.html\?course=/);
+  await page.waitForSelector('.ch-sub [aria-current="page"]');
+  ok('기록 탭 → 세특(과목 머리·기록 안쪽 탭)', (await page.textContent('.ch-sub [aria-current="page"]')) === '세특' && (await page.textContent('h1')).includes('정보') && (await page.$$eval('.ch-sub a', l => l.map(x => x.textContent))).join() === '세특,관찰 기록,학생 기록장');
+  await page.click('.ch-sub a[data-sub="rec"]');
+  await page.waitForURL(/record\.html\?course=/);
+  await page.waitForSelector('.ch-sub [aria-current="page"]');
+  ok('기록 › 학생 기록장도 같은 머리', (await page.textContent('.ch-sub [aria-current="page"]')) === '학생 기록장' && await page.isHidden('#course'));
+  await page.goto(`http://localhost:8098/k/course.html?id=${cid}#lessons`);
+  await page.waitForSelector('.k-lesson__title');
   if (SHOT) await page.screenshot({ path: SHOT + '/k-course-students.png' });
 
   const hl = ls.find(l => l.name === '반복문');

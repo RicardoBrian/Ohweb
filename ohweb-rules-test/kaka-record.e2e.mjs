@@ -111,10 +111,10 @@ page.on('pageerror', e => errors.push(e.message));
 page.on('console', m => { if (m.type() === 'error' && !/ERR_FAILED|Failed to load resource/.test(m.text())) errors.push(m.text()); });
 const rows = () => page.$$eval('#ed .rc-e', l => l.map(e => ({ kind: e.dataset.kind, t: e.textContent.replace(/\s+/g, ' ') })));
 try {
-  // ① 과목 수업 탭 옆 패널 '반' → 반마다 학생 기록장(옛 #students 주소도 수업 탭으로, §8.50)
+  // ① 과목 [기록] › 학생 기록장(§8.51) — 옛 #students 주소는 수업 탭으로
   await page.goto('http://localhost:8094/k/course.html?id=C1#students');
-  await page.waitForSelector('#cls-side a[href*="record.html"]', { timeout: 15000 });
-  ok('반 패널: 반마다 기록장 링크', (await page.getAttribute('#cls-side a[href*="record.html"]', 'href')) === 'record.html?course=C1&class=1');
+  await page.waitForSelector('.ch-tabs [data-tab="record"]', { timeout: 15000 });
+  ok('옛 #students → 수업 탭', (await page.getAttribute('.ch-tabs [aria-selected="true"]', 'data-tab')) === 'lessons');
   await page.goto('http://localhost:8094/k/record.html?course=C1&s=S1');
   await page.waitForFunction(() => document.querySelectorAll('#ed .rc-e').length >= 8, null, { timeout: 15000 });
   ok('기록장: 학생 고름(이름·반)', /1반 1번 김하늘/.test(await page.textContent('#ed h2')) && (await page.getAttribute('tr[data-sid="S1"]', 'aria-selected')) === 'true');
@@ -161,10 +161,10 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('#ed .rc-e').length >= 8, null, { timeout: 15000 });
   ok('세특 주소로 열기', (await page.inputValue('#course')) === 'C1');
   if (SHOT) await page.screenshot({ path: SHOT + '/k-record.png', fullPage: true });
-  // ⑥ 기록장·세특·관찰은 과목 수업 탭 옆 패널 '반'에서
-  await page.goto('http://localhost:8094/k/course.html?id=C1');
-  await page.waitForSelector('a[href^="setuk.html"]', { timeout: 15000 });
-  ok('반 패널: 반마다 관찰 기록·세특 링크', !!(await page.$('a[href^="obs.html?class="]')) && (await page.getAttribute('a[href^="setuk.html"]', 'href')).includes('subject='));
+  // ⑥ 기록장·세특·관찰은 과목 [기록] 탭 안쪽 탭으로
+  await page.goto('http://localhost:8094/k/record.html?course=C1');
+  await page.waitForSelector('.ch-sub a[data-sub="setuk"]', { timeout: 15000 });
+  ok('기록 안쪽 탭: 세특·관찰 기록·기록장 주소', (await page.getAttribute('.ch-sub a[data-sub="setuk"]', 'href')) === 'setuk.html?course=C1' && (await page.getAttribute('.ch-sub a[data-sub="obs"]', 'href')) === 'obs.html?course=C1');
   ok('오류 없음', !errors.length, errors.join(' / '));
 } catch (e) { fails++; console.log('❌ 진행 중 오류 — ' + e.message + ' / 화면: ' + (await page.textContent('body').catch(() => '')).slice(0, 400) + ' / ' + errors.join(' / ')); if (SHOT) await page.screenshot({ path: SHOT + '/k-record-error.png' }); }
 await browser.close(); srv.close(); await env.cleanup();
