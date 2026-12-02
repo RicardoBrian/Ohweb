@@ -327,9 +327,12 @@ async function checkColab(env, url) {
   if (res.status === 404) return { error: '링크의 파일을 찾을 수 없습니다. 링크를 다시 복사해 붙여 넣으세요.', notFound: true };
   if (res.status === 401 || res.status === 403 || (res.status >= 300 && res.status < 400 && /accounts\.google\.com|ServiceLogin/.test(loc))) return { error: SHARE_MSG, noShare: true };
   if (res.status !== 200) return { ok: true, unknown: true };
-  const html = (await res.text()).slice(0, 200000), title = (html.match(/<title>([^<]*)<\/title>/) || [])[1] || '';
-  if (/accounts\.google\.com\/(ServiceLogin|v3\/signin)/.test(html) && !/ - Google Drive$/.test(title.trim())) return { error: SHARE_MSG, noShare: true };
-  const name = title.replace(/\s*-\s*Google Drive\s*$/, '').trim();
+  // 구글은 accept-language 를 무시하고 서버 위치 언어로 답한다(2026-12-02 Cloudflare 에서 "… - Google ドライブ" — 영어 제목만 보다 공개 링크를 다 막았음).
+  //   그래서 파일 이름은 언어와 상관없는 og:title 에서, 공개 여부는 og:title 이나 "… - Google <아무 말>" 제목으로 본다.
+  const html = (await res.text()).slice(0, 200000), title = ((html.match(/<title>([^<]*)<\/title>/) || [])[1] || '').trim();
+  const og = ((html.match(/<meta property="og:title" content="([^"]*)"/) || [])[1] || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
+  if (/accounts\.google\.com\/(ServiceLogin|v3\/signin)/.test(html) && !og && !/\s-\sGoogle\s\S+$/.test(title)) return { error: SHARE_MSG, noShare: true };
+  const name = og || title.replace(/\s*-\s*Google\s\S+$/, '').trim();
   if (name && /\.[a-z0-9]{1,5}$/i.test(name) && !/\.ipynb$/i.test(name)) return { error: `코랩 노트북(.ipynb)이 아닙니다 — 낸 파일: ${name}. 코랩에서 [공유]를 눌러 노트북 링크를 복사하세요.`, notNotebook: true, name };
   return { ok: true, name };
 }

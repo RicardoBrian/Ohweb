@@ -59,6 +59,8 @@ const drive = http.createServer((req, res) => {
   const id = (req.url.match(/\/file\/d\/([\w-]+)\/view/) || [])[1] || '';
   if (id.startsWith('private')) { res.writeHead(302, { location: 'https://accounts.google.com/ServiceLogin?continue=x' }); return res.end(); }
   if (id.startsWith('missing')) { res.writeHead(404); return res.end(); }
+  // ja…: Cloudflare 에서 실제로 받은 모양 — 일본어 제목 + 로그인 링크가 들어 있는 공개 노트북
+  if (id.startsWith('ja')) { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(`<html><head><title>Untitled8.ipynb - Google ドライブ</title><meta property="og:title" content="Untitled8.ipynb"></head><body><a href="https://accounts.google.com/ServiceLogin?x">ログイン</a></body></html>`); }
   res.writeHead(200, { 'content-type': 'text/html' }); res.end(`<html><head><title>${id.startsWith('csv') ? 'data.csv' : '내 과제.ipynb'} - Google Drive</title></head></html>`);
 }).listen(8096);
 const apiEnv = { FIRESTORE_EMULATOR_HOST: '127.0.0.1:8181', FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099', FIREBASE_PROJECT_ID: 'ohweb-93062', PISTON_URL: 'http://127.0.0.1:8097', DRIVE_VIEW_BASE: 'http://127.0.0.1:8096' };
@@ -165,6 +167,9 @@ try {
   await cs('https://colab.research.google.com/drive/abcdefghijk123');
   const wc = await read('work/StuB_L1_cb1');
   ok('서버: 볼 수 있는 노트북만 받음 — 수행평가 코랩은 제출이 곧 냄', !!wc?.submittedAt && wc.submitCount === 1 && wc.late === false && wc.name === '내 과제.ipynb', JSON.stringify(wc));
+  const cj = await cs('https://colab.research.google.com/drive/jaPublicxxx123?usp=sharing');
+  const wj = await read('work/StuB_L1_cb1');
+  ok('코랩: 구글이 일본어로 답해도(Cloudflare) 공개 노트북은 받음, 이름은 og:title', !cj.error && wj.name === 'Untitled8.ipynb', JSON.stringify([cj, wj?.name]));
   const ws = await call('StuB', { action: 'write-save', lessonId: 'L1', blockId: 'wr1', text: '인공지능은 편리하지만 책임이 필요하다.' });
   const ww = await read('work/StuB_L1_wr1');
   ok('서버 write-save: 글·글자 수 저장', ws.updatedAt && ww?.text === '인공지능은 편리하지만 책임이 필요하다.' && ww.chars === 18 && ww.tool === 'write', JSON.stringify(ww));
