@@ -120,13 +120,17 @@ try {
     await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'assess_plans/BWlWY7L3740zvSTOFYHB'), { courseId: 'x', cut: [90, 80, 70, 60], areas: [{ id: 'a1', name: '문제를 해결하는 프로그래밍하기', max: 100, standards: ['9정03-05'], when: { month: 9, week: 3 }, task: 't', methods: ['포트폴리오'], ai: 'deny', items: [{ id: 'a1e1', name: '데이터를 순차적으로 저장하고 활용하기', points: 100, essay: false, levels: [{ score: 100, text: '다' }, { score: 10, text: '못함' }] }] }], weeks: [{ id: 'w9-3', month: 9, week: 3, unit: 'u', standards: ['9정03-05'], methods: [], focus: 'f', assess: true }], standards: [] }); });
   }
 
-  // ② [평가] 탭
+  // ② [평가] 탭: 처음은 채점(평가마다 반 줄) → [평가 계획]은 같은 탭 안 따로 보기(#plan, §8.50)
   await page.goto('http://localhost:8097/k/course.html?id=BWlWY7L3740zvSTOFYHB#assess');
-  await page.waitForSelector('.pa h2', { timeout: 15000 });
+  await page.waitForSelector('.as-head', { timeout: 15000 });
+  await page.waitForSelector('[data-area="a1"]', { timeout: 15000 });
+  ok('평가 탭: 처음은 채점 — 계획은 안 보임', !(await page.$('.pa')) && await page.isVisible('[data-view="plan"]'));
+  await page.click('[data-view="plan"]');
+  await page.waitForSelector('.pa h2');
+  ok('[평가 계획] → 주소 #plan', page.url().endsWith('#plan'))
   const sum = await page.textContent('.pa-sum');
   ok('평가 탭: 계획 요약(100점·논술형)', /수행평가 100점/.test(sum) && (!hasTxt || /논술형 30%/.test(sum)), sum);
   ok('평가 탭: 앞뒤 안 맞는 곳 없음', !(await page.$('.pa .k-callout--warn')));
-  ok('평가 탭: 시험 채점 현황도 그대로', await page.isVisible('text=시험 채점 현황'));
   await page.click('details.pa-area[data-open-id="a1"] > summary');
   ok('영역 펼치기: 기본점수·나올 수 있는 점수', /기본 10/.test(await page.textContent('details[data-open-id="a1"] summary')) || !hasTxt);
   // 요소 고치기: 수행 수준 한 줄 바꾸기 → 기본점수 다시 계산, 펼친 영역은 그대로 펼침
@@ -157,8 +161,9 @@ try {
   ok('영역 고치기: AI 허용·범위', (await readDoc('assess_plans/BWlWY7L3740zvSTOFYHB')).areas[0].ai === 'allow');
   if (SHOT) await page.screenshot({ path: SHOT + '/k-assess-plan.png', fullPage: true });
 
-  // ②-2 채점 잇기(§8.28)
-  await page.waitForSelector('[data-pstart="a1"]');
+  // ②-2 채점 잇기(§8.28) — 채점 보기에서
+  await page.click('[data-view="grade"]');
+  await page.waitForSelector('[data-pstart="a1"]', { timeout: 15000 });
   ok('채점: 연결 없는 영역에 [채점 시작]·[잇기]', await page.isVisible('[data-plink="a1"]'));
   await page.click('[data-plink="a1"]');
   await page.waitForSelector('.k-dialog select[name="aid"]');
@@ -166,21 +171,21 @@ try {
   ok('채점 잇기: 이 학기 평가만', opts.includes('SA1') && !opts.includes('SA0'), opts.join());
   await page.selectOption('.k-dialog select[name="aid"]', 'SA1');
   await page.click('.k-dialog .k-dialog__actions button:last-child');
-  await page.waitForSelector('details[data-open-id="a1"] a[href*="grade.html?a=SA1"]');
-  const line = await page.textContent('details[data-open-id="a1"] .pa-body');
-  ok('채점 현황: 반별 채점 수·남음', /1반 2\/3명/.test(line) && /남음 1/.test(line), line.slice(0, 300));
-  ok('미응시: 낸 기록 없는 학생만(빈 제출은 응시)', /미응시 1/.test(line) && /미응시\(낸 기록 없음\) — 1반 2 이도윤/.test(line) && !/김하늘/.test(line) && !/박서준/.test(line), line.slice(0, 400));
+  await page.waitForSelector('[data-area="a1"] a[href*="grade.html?a=SA1"]');
+  const line = (await page.textContent('[data-area="a1"]')).replace(/\s+/g, ' ');
+  ok('채점 현황: 반별 채점 수·남음', /1반\s*2\/3명 채점/.test(line) && /남음 1/.test(line), line.slice(0, 300));
+  const side = (await page.textContent('aside.side')).replace(/\s+/g, ' ');
+  ok('미응시: 낸 기록 없는 학생만(빈 제출은 응시)', /미응시 1/.test(line) && /1반 2 이도윤/.test(side) && !/김하늘/.test(side) && !/박서준/.test(side), side.slice(0, 400));
+  ok('미응시 모아 보기 링크', (await page.getAttribute('aside.side a[href*="tab=abs"]', 'href')) === 'grades.html?course=BWlWY7L3740zvSTOFYHB&tab=abs');
   ok('채점 현황: 계획과 다른 기본점수 알림', /계획과 다름: 기본점수 12/.test(line));
-  ok('채점 현황: 요약 줄에 채점 수·미응시', /채점 2\/3 · 미응시 1/.test(await page.textContent('details[data-open-id="a1"] summary')));
   ok('채점 잇기: DB', (await readDoc('assess_plans/BWlWY7L3740zvSTOFYHB')).areas[0].scoreId === 'SA1');
-  const href = await page.getAttribute('details[data-open-id="a1"] .pa-body a[href*="&c="]', 'href');
+  const href = await page.getAttribute('[data-area="a1"] a[href*="&c="]', 'href');
   ok('반 이름 = 그 반 채점 화면', href === 'grade.html?a=SA1&c=' + encodeURIComponent('S중__g1__c1'), href);
   if (hasTxt) {
-    await page.click('details.pa-area[data-open-id="a2"] > summary');
     await page.click('[data-pstart="a2"]');
     await page.waitForSelector('.k-dialog [name="title"]');
     await page.click('.k-dialog .k-dialog__actions button:last-child');
-    await page.waitForSelector('details[data-open-id="a2"] a[href*="grade.html?a="]');
+    await page.waitForSelector('[data-area="a2"] a[href*="grade.html?a="]');
     const p2 = await readDoc('assess_plans/BWlWY7L3740zvSTOFYHB');
     const sa = await readDoc('score_assessments/' + p2.areas[1].scoreId);
     ok('채점 시작: 계획대로 평가 만듦', sa && sa.maxScore === 30 && sa.baseScore === 10 && sa.criteria.length === 3 && sa.criteria[0].levels.length === 5 && sa.criteria[0].levels[0].desc && sa.classKeys.join() === 'S중__g1__c1' && sa.plan.areaId === 'a2' && sa.term === '2026-2', JSON.stringify(sa).slice(0, 200));
@@ -189,7 +194,7 @@ try {
   await page.goto('http://localhost:8097/score.html#a=SA1&c=' + encodeURIComponent('S중__g1__c1'));
   await page.waitForURL(/\/k\/grade\.html\?a=SA1&c=/, { timeout: 15000 });
   ok('옛 주소 → 채점 화면 그 반', new URL(page.url()).searchParams.get('c') === 'S중__g1__c1');
-  await page.goto('http://localhost:8097/k/course.html?id=BWlWY7L3740zvSTOFYHB#assess');
+  await page.goto('http://localhost:8097/k/course.html?id=BWlWY7L3740zvSTOFYHB#plan');
   await page.waitForSelector('.pa h2');
 
   // ③ 수업 탭 차시 창에서 주차 고르기 → 성취기준이 채워짐
@@ -205,6 +210,9 @@ try {
 
   // ④ 계획 없는 과목 → 빈 계획 만들기 → 영역 넣기
   await page.goto('http://localhost:8097/k/course.html?id=C0#assess');
+  await page.waitForSelector('text=평가가 없습니다');
+  ok('계획·평가 없는 과목: 채점 보기 안내', true);
+  await page.click('[data-view="plan"]');
   await page.waitForSelector('#pa-new');
   ok('계획 없는 과목: 안내', true);
   await page.click('#pa-new');

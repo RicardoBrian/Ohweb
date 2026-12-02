@@ -118,9 +118,8 @@ const cell = (sid, i) => page.textContent(`#tb tr[data-sid="${sid}"] td:nth-chil
 try {
   // ① 과목 [평가] 탭 → 새 채점 화면
   await page.goto('http://localhost:8094/k/course.html?id=C1#assess');
-  await page.waitForSelector('.pa h2', { timeout: 15000 });
-  await page.click('details.pa-area[data-open-id="a1"] > summary');
-  const href = await page.getAttribute('details[data-open-id="a1"] .pa-body a[href*="&c="]', 'href');
+  await page.waitForSelector('[data-area="a1"] a[href*="&c="]', { timeout: 15000 });
+  const href = await page.getAttribute('[data-area="a1"] a[href*="&c="]', 'href');
   ok('평가 탭: 반 이름 = 새 채점 화면', href === 'grade.html?a=SA1&c=' + encodeURIComponent(CK1), href);
   await page.goto('http://localhost:8094/k/' + href);
   await page.waitForSelector('#tb tr[data-sid="S1"]', { timeout: 15000 });
