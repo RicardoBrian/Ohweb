@@ -97,10 +97,17 @@ try {
   ok('과목이 없으면 안내가 보인다', true);
   if (SHOT) await page.screenshot({ path: SHOT + '/k-today-empty.png' });
 
-  await page.click('#new-course');
+  // 새 과목은 머리글 톱니(관리) → [과목] 탭(2026-12-02 오늘 화면에서 옮김)
+  ok('오늘 화면엔 과목 목록·새 과목 없음, 안내가 관리로', !(await page.$('#new-course')) && !(await page.$('#courses')) && !!(await page.$('main a[href="manage.html#courses"]')));
+  await page.click('.k-header__end a[href="manage.html"]');
+  await page.waitForSelector('[data-act="new-course"]', { timeout: 15000 });
+  ok('관리: 첫 탭이 과목', await page.evaluate(() => document.querySelector('[data-tab="courses"]').getAttribute('aria-selected') === 'true'));
+  await page.click('[data-act="new-course"]');
   await dlg({ name: '정보', grade: '1', classes: '2, 1', schoolName: 'S중', year: '2027', semester: '1' });
   await page.waitForURL(/course\.html\?id=/);
   await page.waitForSelector('text=단원부터 넣으세요');
+  await page.waitForFunction(() => document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '1학년 정보');
+  ok('머리글: 오늘 · 과목 이름 탭 · 도구, 지금 과목 탭에 불', (await page.$$eval('.k-nav a', e => e.map(x => x.textContent))).join() === '오늘,1학년 정보,도구');
   let cs = await coursesInDb();
   ok('과목 저장: 반 정렬·번역', cs.length === 1 && cs[0].classes.join() === '1,2' && cs[0].i18n.en === '[en] 정보' && cs[0].status === 'active', JSON.stringify(cs[0]));
 
@@ -212,8 +219,12 @@ try {
   cs = await coursesInDb();
   ok('지난 과목으로 옮기기', cs[0].status === 'archived');
   await page.goto('http://localhost:8098/k/index.html');
+  await page.waitForSelector('text=아직 과목이 없습니다');
+  await page.waitForFunction(() => [...document.querySelectorAll('.k-nav a')].map(a => a.textContent).join() === '오늘,도구');
+  ok('오늘 화면·머리글 과목 탭에서 빠진다', !(await page.textContent('main')).includes('다음 공개'));
+  await page.goto('http://localhost:8098/k/manage.html#courses');
   await page.waitForSelector('text=지난 과목 1개');
-  ok('오늘 화면에서 빠지고 지난 과목에 보인다', !(await page.textContent('main')).includes('다음 공개'));
+  ok('관리 [과목]의 지난 과목에 보인다', (await page.textContent('#crs-old')).includes('1학년 정보'));
 
   // ── 노션에서 모두 가져오기(tools/kaka-migrate 가 만든 차시) ──
   await env.withSecurityRulesDisabled(async c => {

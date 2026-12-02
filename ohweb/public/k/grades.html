@@ -37,7 +37,7 @@
 <script type="module">
 // 채점 목록(PLATFORM-DESIGN §8.38·§8.39) — 옛 score.html 목록 화면을 kaká로: 평가 목록·새 평가·시험에서 가져오기·학기 성적·감점 사유.
 // 데이터는 그대로(score_assessments·score_results·score_templates). 옛 score.html 은 여기로 넘긴다.
-import { header, requireAdmin, esc, toast, $, chip, db, collection, doc, getDocs, addDoc, updateDoc, deleteDoc, query, where, serverTimestamp } from './k.js?v=1201';
+import { header, requireAdmin, esc, toast, $, chip, db, collection, doc, getDoc, getDocs, addDoc, updateDoc, deleteDoc, query, where, serverTimestamp } from './k.js?v=1202';
 import { arrayUnion } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import * as SC from '../score-core.js';
@@ -64,11 +64,15 @@ const assessments = aSnap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b)
 const disputes = {}; dSnap.docs.forEach(d => { const a = d.data().assessmentId; disputes[a] = (disputes[a] || 0) + 1; });
 const subjects = [...new Set([...assessments.map(a => a.subject), ...templates.map(t => t.subject)].filter(Boolean))].sort();
 const terms = [...new Set([currentTerm(), ...assessments.map(a => a.term).filter(Boolean)])].sort().reverse();
-let tab = ['sem', 'ded'].includes(P.get('tab')) ? P.get('tab') : 'list', term = terms.includes(P.get('term')) ? P.get('term') : currentTerm();
+// ?course=과목 → 과목 [평가] 탭에서 온 것: 머리글은 그 과목 탭, 목록은 그 과목 반에 배정한 평가만, 학기는 그 과목 학기(2026-12-02)
+const course = P.get('course') ? await getDoc(doc(db, 'courses', P.get('course'))).then(d => d.exists() ? { id: d.id, ...d.data() } : null).catch(() => null) : null;
+const courseKeys = course ? new Set((course.classes || []).map(c => SC.classKey(course.schoolName, course.grade, c))) : null;
+const inCourse = a => !courseKeys || (a.classKeys || []).some(k => courseKeys.has(k));
+let tab = ['sem', 'ded'].includes(P.get('tab')) ? P.get('tab') : 'list', term = terms.includes(P.get('term')) ? P.get('term') : course ? `${course.year}-${course.semester}` : currentTerm();
 const clsLabel = k => { const c = classByKey[k]; return c ? `${c.grade}학년 ${c.cls}반` : k; };
 
-document.body.innerHTML = header('tools') + `<main class="k-page wide"><div class="k-page__head"><h1 class="t-display">채점</h1>
-  <p class="k-muted" style="margin:0">평가를 고르면 채점 화면으로. 과목 평가 계획과 이은 평가는 과목 [평가] 탭에서도 열립니다.</p></div>
+document.body.innerHTML = header('course', course?.id) + `<main class="k-page wide"><div class="k-page__head">${course ? `<span class="k-page__eyebrow"><a href="course.html?id=${encodeURIComponent(course.id)}#assess" style="color:inherit">${esc((course.grade ? course.grade + '학년 ' : '') + course.name)}</a></span>` : ''}<h1 class="t-display">채점</h1>
+  <p class="k-muted" style="margin:0">${course ? `이 과목 반에 배정한 평가입니다. <a href="grades.html?term=${encodeURIComponent(term)}">모든 과목 보기</a>` : '평가를 고르면 채점 화면으로. 과목 [평가] 탭에서 들어오면 그 과목 평가만 보입니다.'}</p></div>
   <div class="gs-bar"><div class="k-tabs" role="tablist" id="tabs"><button class="k-tab" role="tab" data-tab="list">평가</button><button class="k-tab" role="tab" data-tab="sem">학기 성적</button><button class="k-tab" role="tab" data-tab="ded">감점 사유</button></div>
     <select class="k-select" id="term" aria-label="학기">${terms.map(t => `<option value="${esc(t)}">${esc(termLabel(t))}</option>`).join('')}</select>
     <span class="sp"></span><span id="acts"></span></div>
@@ -81,11 +85,11 @@ function paint() {
     : tab === 'list'
     ? `<button class="k-btn k-btn--ghost" id="b-exam">${icon('import', 16)} 시험에서 가져오기</button> <button class="k-btn k-btn--primary" id="b-new">${icon('plus', 16)} 새 평가</button>`
     : `<button class="k-btn" id="b-semcsv">${icon('download', 16)} 성적 내려받기</button>`;
-  history.replaceState(null, '', `?tab=${tab}&term=${encodeURIComponent(term)}`);
+  history.replaceState(null, '', `?${course ? `course=${encodeURIComponent(course.id)}&` : ''}tab=${tab}&term=${encodeURIComponent(term)}`);
   if (tab === 'list') paintList(); else if (tab === 'ded') paintDed(); else paintSem();
 }
 function paintList() {
-  const list = assessments.filter(a => (a.term || '') === term);
+  const list = assessments.filter(a => (a.term || '') === term && inCourse(a));
   $('#body').innerHTML = list.length ? `<table class="k-table gs-tbl"><thead><tr><th>평가</th><th>과목</th><th class="num">만점</th><th>반</th><th></th></tr></thead><tbody>${list.map(a => {
     const ks = a.classKeys || [], pub = (a.publishedClasses || []).filter(k => ks.includes(k)).length;
     return `<tr data-aid="${esc(a.id)}"><td><a href="grade.html?a=${encodeURIComponent(a.id)}">${esc(a.title)}</a>${a.source?.type === 'exam' ? ' <span class="gs-meta">시험</span>' : ''}</td>
@@ -174,7 +178,7 @@ async function fromExam() {
 }
 
 // ── 학기 성적 — 같은 학기·과목, 같은 학교·학년 평가를 합쳐 총점 → 등급(A~E). 옛 화면과 같은 계산(score-core semesterRows) ──
-const sem = { subject: '', gk: '', off: new Set(), cuts: [...SC.DEFAULT_CUTS], cache: {}, data: null };
+const sem = { subject: course?.name || '', gk: '', off: new Set(), cuts: [...SC.DEFAULT_CUTS], cache: {}, data: null };
 try { const c = JSON.parse(localStorage.getItem('scoreSemCuts') || 'null'); if (Array.isArray(c) && c.length === 4) sem.cuts = c.map(Number); } catch {}
 const gradeLabel = gk => { const c = classes.find(x => SC.gradeKeyOf(x.key) === gk); return c ? `${c.school} ${c.grade}학년` : gk; };
 async function semResults(ids) {

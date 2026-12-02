@@ -299,14 +299,14 @@ export class Columns {
 // 반마다 고르는 도구: 목록 불러오기 → [{ v: 블록에 저장할 값, label, cls: 그 반 것이면 반 }]
 const PICK = {
   board: { field: 'boards', what: '게시판', load: async (c, nv) => {
-    const { db, collection, getDocs } = await import('./k.js?v=1201');
+    const { db, collection, getDocs } = await import('./k.js?v=1202');
     return (await getDocs(collection(db, 'classes'))).docs.map(d => d.data())
       .filter(x => x.status === 'ON' && (x.schoolName || '관산중학교') === (c.schoolName || '관산중학교') && (!x.grade || nv(x.grade) === nv(c.grade)))
       .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko'))
       .map(x => ({ v: { name: x.name || '', school: x.schoolName || '', grade: x.grade || '', group: x.group || '' }, cls: x.group || '', label: (x.name || '') + (x.group ? '' : x.grade ? ' · 학년 전체' : ' · 학교 전체') }));
   } },
   ailab: { field: 'labs', what: 'AI 실험실 수업', load: async (c, nv) => {
-    const { db, collection, getDocs, query, where } = await import('./k.js?v=1201');
+    const { db, collection, getDocs, query, where } = await import('./k.js?v=1202');
     return (await getDocs(query(collection(db, 'ai_assignments'), where('status', '==', 'ON')))).docs.map(d => ({ id: d.id, ...d.data() }))
       .filter(a => (!a.schoolName || a.schoolName === c.schoolName) && (!a.grade || nv(a.grade) === nv(c.grade)))
       .sort((a, b) => (a.title || a.id).localeCompare(b.title || b.id, 'ko'))
@@ -391,7 +391,7 @@ export class Tool {
       const cur = this.data.form;
       fsel.innerHTML = cur ? `<option value="${cur.id}">${cur.title || cur.id}</option>` : '<option value="">불러오는 중…</option>';
       try {
-        const { db, collection, getDocs } = await import('./k.js?v=1201');
+        const { db, collection, getDocs } = await import('./k.js?v=1202');
         const ms = v => v?.toMillis?.() || 0;
         const list = (await getDocs(collection(db, 'student_forms'))).docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ms(b.updatedAt || b.createdAt) - ms(a.updatedAt || a.createdAt));
         const opt = f => { const o = document.createElement('option'); o.value = f.id; o.textContent = (f.title || f.id) + (f.status === 'closed' ? ' (마감)' : f.status === 'draft' ? ' (준비 중)' : ''); return o; };
@@ -461,7 +461,7 @@ export class Tool {
       top.append(cb, el('span', '', '수행평가로 내게 하기'));
       as.append(top);
       if (!on) return;
-      if (!plan && c?.id) { try { const { db, doc, getDoc } = await import('./k.js?v=1201'); plan = (await getDoc(doc(db, 'assess_plans', c.id))).data() || { areas: [] }; } catch { plan = { areas: [] }; } }
+      if (!plan && c?.id) { try { const { db, doc, getDoc } = await import('./k.js?v=1202'); plan = (await getDoc(doc(db, 'assess_plans', c.id))).data() || { areas: [] }; } catch { plan = { areas: [] }; } }
       const areas = plan?.areas || [];
       const g = el('div'); g.style.cssText = 'display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;align-items:center';
       const al = el('label', 'k-label', '평가 영역'); al.style.margin = '0';

@@ -47,27 +47,30 @@
   .ord .empty { padding: 12px; color: var(--ink-3); font: 400 14px/20px var(--font-sans); }
   .k-dialog .chk { display: flex; gap: var(--space-2); align-items: flex-start; margin-top: var(--space-3); font: 400 14px/20px var(--font-sans); cursor: pointer; }
   .k-dialog .chk small { display: block; color: var(--ink-2); font-size: 13px; }
+  .crs { list-style: none; margin: 0; padding: 0; max-width: 640px; font: 400 15px/26px var(--font-sans); }
+  .crs a { color: var(--ink); font-weight: 500; }
+  .crs span { color: var(--ink-3); font-size: 13px; }
   .k-dialog .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--space-3); }
 </style>
 </head>
 <body>
 <div class="sk-head" aria-hidden="true"><span class="sk" style="width:92px;height:22px"></span><span class="sk" style="width:96px;height:16px"></span></div>
 <script type="module">
-// 관리(옛 admin.html 학교·학생·앱 공개 구역, PLATFORM-DESIGN §8.19). 데이터 그대로:
+// 관리(머리글 톱니) = 학기에 한 번 하는 일: 과목 만들기·지난 과목(2026-12-02 오늘 화면에서 옮김) + 옛 admin.html 학교·학생·앱 공개 구역(PLATFORM-DESIGN §8.19). 데이터 그대로:
 // schools{name, code} · students{schoolName, grade, class, number, name, registered, mustChangePassword, isMaster, locked}
 // · student_directory(로그인 화면용 공개 명단 — 학생 화면을 열 때마다 students 기준으로 맞춘다, 잠금은 명단이 기준)
 // · appSettings/{학교__g학년__c반}{apps:{ohdlet, exam, form, ai, score}} = 학생 메뉴에 보일 것.
 // 로그인 계정은 /api/reset-student-password(서비스 계정)가 만들거나 1234로 바꾼다.
-import { $, esc, chip, header, toast, requireAdmin, nv, skel, dialog, db, collection, doc, getDoc, getDocs, addDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch } from './k.js?v=1201';
+import { $, esc, chip, header, toast, requireAdmin, nv, skel, dialog, loadCourses, courseLabel, translateName, db, collection, doc, getDoc, getDocs, addDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch } from './k.js?v=1202';
 import { auth } from '../firebase-config.js';
 import { deleteField } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1135';
 
 await requireAdmin();
-const TABS = [['students', '학생'], ['schools', '학교'], ['apps', '앱 공개']];
+const TABS = [['courses', '과목'], ['students', '학생 계정'], ['schools', '학교'], ['apps', '앱 공개']];
 const APPS = [['ohdlet', '게시판'], ['exam', '시험'], ['form', '설문지'], ['ai', 'AI 실험실'], ['score', '시험 점수']];
 const PW = '1234';
-const tabOf = () => TABS.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) : 'students';
+const tabOf = () => TABS.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) : 'courses';
 document.body.innerHTML = header('manage') + `<main class="k-page"><div class="k-page__head"><h1 class="t-display">관리</h1></div>
   <div class="k-tabs tabs" role="tablist">${TABS.map(([k, n]) => `<a class="k-tab" role="tab" href="#${k}" data-tab="${k}">${n}</a>`).join('')}</div><div id="body"></div></main>`;
 
@@ -297,12 +300,48 @@ async function setMany(targets, keys, on) {
   paintApps();
 }
 
+// ── 과목 ── 새 과목·지금 과목·지난 과목. 과목 하나하나는 머리글 과목 탭(course.html)에서 다룬다.
+async function paintCourses() {
+  const cs = await loadCourses(), act = cs.filter(c => c.status !== 'archived'), old = cs.filter(c => c.status === 'archived');
+  const li = c => `<li><a href="course.html?id=${c.id}">${esc(courseLabel(c))}</a> <span>${c.year}-${c.semester} · ${esc(c.schoolName || '')} · ${(c.classes || []).map(nv).join('·') || '반 없음'}반</span></li>`;
+  $('#body').innerHTML = `<div class="row" style="margin-bottom:var(--space-4)"><button class="k-btn k-btn--primary k-btn--sm" data-act="new-course">${icon('plus', 16)} 새 과목</button></div>
+    ${act.length ? `<ul class="crs" id="crs-now">${act.map(li).join('')}</ul>` : '<p class="k-muted">아직 과목이 없습니다. [새 과목]으로 만들고 단원과 차시를 넣으세요.</p>'}
+    ${old.length ? `<h2 class="t-title" style="margin:var(--space-6) 0 var(--space-2)">지난 과목 ${old.length}개</h2><ul class="crs" id="crs-old">${old.map(li).join('')}</ul>` : ''}`;
+}
+async function newCourse() {
+  const schools = (await getDocs(collection(db, 'schools'))).docs.map(d => d.data().name).filter(Boolean);
+  const now = new Date(), y = now.getMonth() >= 10 ? now.getFullYear() + 1 : now.getFullYear();
+  const v = await dialog({
+    title: '새 과목', ok: '과목 만들기',
+    fields: [
+      { key: 'name', label: '과목 이름', placeholder: '정보' },
+      { key: 'grade', label: '학년', value: '1', hint: '학생 계정의 학년과 같게 씁니다.' },
+      { key: 'classes', label: '듣는 반', placeholder: '1, 2, 3, 4', hint: '쉼표로 나눕니다.' },
+      { key: 'schoolName', label: '학교', value: schools.includes('관산중학교') ? '관산중학교' : (schools[0] || ''), hint: '학생 계정의 학교 이름과 같게 씁니다.' },
+      { key: 'year', label: '학년도', value: String(y), type: 'number' },
+      { key: 'semester', label: '학기', value: now.getMonth() >= 6 && now.getMonth() < 10 ? '2' : '1', type: 'number' },
+    ],
+  });
+  if (!v) return;
+  if (!v.name.trim()) return toast('과목 이름을 쓰세요.');
+  const classes = [...new Set(v.classes.split(/[,\s]+/).map(nv).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko', { numeric: true }));
+  toast('과목을 만들고 이름을 번역하는 중입니다.');
+  const name = v.name.trim();
+  const ref = await addDoc(collection(db, 'courses'), {
+    name, i18n: await translateName(name), year: Number(v.year) || y, semester: Number(v.semester) === 2 ? 2 : 1,
+    schoolName: v.schoolName.trim(), grade: nv(v.grade), classes, units: [], status: 'active',
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+  });
+  location.href = 'course.html?id=' + ref.id;
+}
+
 // ── 공통 ──
 async function show() {
   const tab = tabOf();
   document.querySelectorAll('[data-tab]').forEach(a => a.setAttribute('aria-selected', a.dataset.tab === tab));
   $('#body').innerHTML = skel(5);
   try {
+    if (tab === 'courses') return await paintCourses();
     if (!students.length) await loadStudents();
     if (tab === 'students') paintStudents(); else if (tab === 'schools') await paintSchools(); else await loadApps();
   } catch (e) { $('#body').innerHTML = `<p class="none">불러오지 못했습니다: ${esc(e.message)}</p>`; }
@@ -336,6 +375,7 @@ $('#body').addEventListener('click', async e => {
   if (b?.dataset.col) return setMany(rows.filter(r => !appGrade || r.grade === appGrade), [b.dataset.col], !!b.dataset.on);
   if (b && 'rowall' in b.dataset) return setMany(rows.filter(r => r.id === b.closest('[data-row]').dataset.row), APPS.map(a => a[0]), !!b.dataset.rowall);
   const a = b?.dataset.act;
+  if (a === 'new-course') return newCourse();
   if (a === 'add') return addOne();
   if (a === 'csv') return $('#csvfile').click();
   if (a === 'csv-x') { csvRows = null; return paintStudents(); }

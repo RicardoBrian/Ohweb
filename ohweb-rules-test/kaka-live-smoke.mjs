@@ -90,13 +90,13 @@ await check('학생 오늘 차시', 'https://kakainfo.com/k/', () => document.qu
 await check('학생 파이썬', 'https://kakainfo.com/k/py.html?lesson=L1&block=py1', () => window.kCm && kCm.getValue().includes("print('안녕')") && document.querySelector('#run svg'));
 await check('학생 내 정보', 'https://kakainfo.com/k/me.html', () => document.querySelector('#pwform') && document.querySelector('#pick svg') && document.querySelector('#photo').textContent === '김');
 await check('학생 질문하기', 'https://kakainfo.com/k/qna.html', () => document.querySelector('#form #send svg') && document.querySelector('.log .empty'));
-await check('선생님 질문', 'https://admin.kakainfo.com/k/qna.html', () => document.querySelector('.threads') && document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '질문');
+await check('선생님 질문', 'https://admin.kakainfo.com/k/qna.html', () => document.querySelector('.threads') && document.querySelector('.k-header__end a[aria-current="page"]')?.getAttribute('href') === 'qna.html');
 await check('선생님 도구·타이머', 'https://admin.kakainfo.com/k/timer.html', () => document.querySelector('.presets [data-min]') && document.querySelector('#run'));
 await check('선생님 공지 메모', 'https://admin.kakainfo.com/k/notice.html', () => document.querySelector('#t-ko') && document.querySelector('#pick svg'));
 await check('학생 내 설문지', 'https://kakainfo.com/k/forms.html#res=F1', () => document.querySelector('.fc-bar__val')?.textContent === '1 · 100%' && document.querySelector('[data-act="copy"] svg'));
 await check('설문 응답(옛 formfill → k/form)', 'https://kakainfo.com/formfill?id=F1', () => location.pathname.startsWith('/k/form') && document.querySelectorAll('.k-choice').length === 2);
 await check('선생님 설문지', 'https://admin.kakainfo.com/k/forms.html', () => document.querySelector('.forms [data-act="show"] svg') && document.querySelector('#lead').textContent.includes('응답 1개'));
-await check('선생님 관리', 'https://admin.kakainfo.com/k/manage.html', () => document.querySelector('.k-table tbody tr td b')?.textContent === '김학생' && document.querySelector('.k-nav a[aria-current="page"]')?.textContent === '관리');
+await check('선생님 관리', 'https://admin.kakainfo.com/k/manage.html#students', () => document.querySelector('.k-table tbody tr td b')?.textContent === '김학생' && document.querySelector('.k-header__end a[aria-current="page"]')?.getAttribute('href') === 'manage.html');
 await check('학생 내 점수(옛 score.html)', 'https://kakainfo.com/score.html', () => location.pathname.startsWith('/k/score') && document.querySelector('.list a .sc')?.textContent === '18 / 20');
 await check('선생님 옛 시험 점수 확인 → kaká 채점', 'https://admin.kakainfo.com/score.html#a=AS1', () => location.pathname.startsWith('/k/grade') && /[?&]a=AS1/.test(location.search) && document.querySelector('#tb tr'));
 await check('선생님 시험 관리(admin.html, kaká 모양)', 'https://admin.kakainfo.com/admin.html', () => document.body.classList.contains('kaka') && document.querySelector('#section-exam.active') && typeof window.saveExam === 'function' && getComputedStyle(document.querySelector('.k-header')).position === 'sticky');
