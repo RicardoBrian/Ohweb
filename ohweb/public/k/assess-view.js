@@ -49,9 +49,15 @@ export async function submittedIds(a) {
   }));
   return known ? ids : null;
 }
+// 과목 [평가] 탭 채점 현황: 계획 영역에 이은 평가 + 이 과목 반에 배정한 이 학기 평가(계획과 안 이은 것도) → byId. mine = 계획에 안 이은 것(최근 순).
 export async function loadScoreStatus(course, plan) {
   const all = (await getDocs(collection(db, 'score_assessments'))).docs.map(d => ({ id: d.id, ...d.data() }));
-  const ids = [...new Set((plan?.areas || []).map(a => a.scoreId).filter(Boolean))];
+  const linked = new Set((plan?.areas || []).map(a => a.scoreId).filter(Boolean));
+  const keys = new Set((course.classes || []).map(c => classKey(course.schoolName, course.grade, c)));
+  const ms = v => v?.toMillis ? v.toMillis() : (v ? Date.parse(v) || 0 : 0);
+  const mine = all.filter(a => a.term === termOf(course) && !linked.has(a.id) && (a.classKeys || []).some(k => keys.has(k)))
+    .sort((p, q) => ms(q.createdAt) - ms(p.createdAt)).map(a => a.id);
+  const ids = [...linked, ...mine];
   const stu = (await getDocs(query(collection(db, 'students'), where('schoolName', '==', course.schoolName)))).docs.map(d => ({ id: d.id, ...d.data() })).filter(x => !x.isTester); // 깍두기(isTester, 반마다 30번 — 선생님 테스트용)는 평가·기록 명단에서 뺀다
   const inClass = key => stu.filter(x => classKey(x.schoolName, x.grade, x.class) === key);
   const byId = {};
@@ -64,13 +70,13 @@ export async function loadScoreStatus(course, plan) {
     ]);
     const scored = new Set(rs.filter(r => r.status !== 'missing' && typeof r.score === 'number').map(r => r.studentId));
     byId[aid] = { a, rows: (a.classKeys || []).map(key => ({ key, cls: key.split('__c')[1] || key, total: inClass(key).length,
-      graded: rs.filter(r => r.classKey === key && typeof r.score === 'number').length, published: (a.publishedClasses || []).includes(key),
+      graded: rs.filter(r => r.classKey === key && typeof r.score === 'number').length, published: (a.publishedClasses || []).includes(key), ongoing: (a.ongoingClasses || []).includes(key),
       absent: sub ? inClass(key).filter(x => !sub.has(x.id) && !scored.has(x.id)).sort((p, q) => (Number(p.number) || 0) - (Number(q.number) || 0)) : null })) };
   }));
-  return { all: all.filter(a => a.term === termOf(course)), byId };
+  return { all: all.filter(a => a.term === termOf(course)), byId, mine };
 }
 // 채점은 kaká 채점 화면(k/grade.html, §8.31)으로. 옛 화면(score.html)은 거기서 링크.
-const scoreHref = (aid, key) => `grade.html?a=${encodeURIComponent(aid)}${key ? '&c=' + encodeURIComponent(key) : ''}`;
+export const scoreHref = (aid, key) => `grade.html?a=${encodeURIComponent(aid)}${key ? '&c=' + encodeURIComponent(key) : ''}`;
 function scoreLine(a, st) {
   if (!a.scoreId) return `<p class="pa-meta">${chip('', '채점 연결 없음')} <button type="button" class="k-btn k-btn--sm" data-pstart="${a.id}">채점 시작</button> <button type="button" class="k-btn k-btn--sm k-btn--ghost" data-plink="${a.id}">있는 평가와 잇기</button></p>`;
   const s = st.byId[a.scoreId];

@@ -9,19 +9,57 @@
 <link rel="stylesheet" href="k.css?v=1128">
 <style>
   .k-tabs { max-width: 640px; }
-  .unit { margin-bottom: var(--space-6); max-width: 640px; }
-  .unit__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin-bottom: var(--space-2); }
-  .unit__head h2 { margin: 0 var(--space-2) 0 0; }
-  .k-lesson { align-items: start; }
-  .k-lesson__title { color: inherit; text-decoration: none; }
-  .k-lesson__title:hover { text-decoration: underline; text-underline-offset: 3px; }
-  .opens { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin-top: 6px; }
-  .opens .k-btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-soft); color: var(--accent-ink); }
-  .move { color: var(--ink-3); min-width: 28px; padding: 0 6px; }
+  #body a:not(.k-btn):not(.k-ibtn):not(.k-lesson__title) { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+  #body a:not(.k-btn):not(.k-ibtn):not(.k-lesson__title):hover { text-decoration-color: currentColor; }
+  /* 넓은 화면: 본문 단 + 옆 패널(상자 없이 여백으로, §7.2). 좁으면 옆 패널이 위(수업)·아래(평가)로 */
+  .cw { display: grid; grid-template-columns: minmax(0, 1fr) 260px; column-gap: var(--space-8, 56px); align-items: start; }
+  .aw { display: grid; grid-template-columns: minmax(0, 760px) minmax(0, 340px); column-gap: var(--space-8, 56px); align-items: start; }
+  @media (max-width: 1060px) { .cw, .aw { grid-template-columns: minmax(0, 1fr); } .cw > .side { order: -1; margin-bottom: var(--space-5); } .aw > .side { margin-top: var(--space-6); } }
+  .side h2 { margin: 0 0 var(--space-2); }
+  .side ul { list-style: none; margin: 0; padding: 0; }
+  /* 수업: 단원이 단으로 나란히(1280 = 2단, 1920 = 3단) */
+  .units { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); column-gap: var(--space-7, 48px); row-gap: var(--space-6); align-items: start; }
+  .unit { min-width: 0; }
+  .unit__head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-bottom: var(--space-1); }
+  .unit__head h2 { margin: 0 var(--space-1) 0 0; }
+  .ls { list-style: none; margin: 0; padding: 0; }
+  .ls li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; column-gap: var(--space-2); align-items: start; padding: 5px 0; }
+  .ls .k-lesson__no { font: 500 13px/24px var(--font-sans); color: var(--ink-3); white-space: nowrap; }
+  .ls .k-lesson__title { color: var(--ink); text-decoration: none; font: 500 15px/24px var(--font-sans); }
+  .ls .k-lesson__title:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .ls .k-lesson__meta { display: block; margin: 0; }
+  .ls__end { display: flex; align-items: center; gap: 2px; }
+  .ls__end .k-ibtn { width: 26px; height: 26px; }
+  .ls__end .k-ibtn svg { width: 15px; height: 15px; }
+  .mv { opacity: 0; transition: opacity .12s; }
+  .ls li:hover .mv, .ls li:focus-within .mv, .unit__head:hover .mv, .unit__head:focus-within .mv { opacity: 1; }
+  @media (hover: none) { .mv { opacity: 1; } }
+  /* 반마다 공개: 번호 단추(눌림 = 그 반에 공개) */
+  .opens { display: inline-flex; gap: 2px; margin-right: var(--space-1); }
+  .opens button { min-width: 24px; height: 24px; padding: 0 5px; border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); background: none; color: var(--ink-3); font: 500 12px/1 var(--font-sans); cursor: pointer; }
+  .opens button[aria-pressed="true"] { border: 1px solid var(--accent-soft); background: var(--accent-soft); color: var(--accent-ink); }
+  .opens button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  .add-l { margin: var(--space-1) 0 0 42px; }
+  .cls-l li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 2px 0; }
+  .cls-l li > span:first-child { min-width: 72px; }
+  /* 평가: 평가마다 반 줄 */
+  .as-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin-bottom: var(--space-4); }
+  .as-head a.k-btn { text-decoration: none; }
+  .as-head h2 { margin: 0 var(--space-2) 0 0; }
+  .as-item { margin: 0 0 var(--space-6); }
+  .as-item h3 { margin: 0; font: 600 16px/24px var(--font-sans); display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-2); }
+  .as-sub { margin: 2px 0 var(--space-2); }
+  .as-cls { list-style: none; margin: 0; padding: 0; max-width: 640px; }
+  .as-cls li { display: grid; grid-template-columns: 56px 64px 96px minmax(0, 1fr); align-items: center; gap: var(--space-2); padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .as-cls li:first-child { border-top: 1px solid var(--line); }
+  .as-ex { margin-top: var(--space-3); }
   .gtable { max-width: 640px; }
   .gtable td { vertical-align: middle; }
-  .gbar { display: inline-block; width: 48px; height: 4px; margin-left: 6px; vertical-align: middle; border-radius: 2px; background: var(--surface-2); overflow: hidden; }
+  .gbar { display: inline-block; width: 48px; height: 4px; vertical-align: middle; border-radius: 2px; background: var(--surface-2); overflow: hidden; }
   .gbar span { display: block; height: 100%; background: var(--accent); }
+  .ab-l { margin: 0 0 var(--space-4); }
+  .ab-l li { padding: 2px 0; }
+  .ab-l .is-on { color: var(--ink-3); }
   .k-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .form { display: grid; gap: var(--space-4); max-width: 480px; margin-bottom: var(--space-6); }
   .k-dialog .chk { display: flex; gap: var(--space-2); align-items: center; color: var(--danger); font: 500 14px/20px var(--font-sans); }
@@ -37,15 +75,18 @@ import {
 import { pendingNotion, importAll } from './notion-batch.js?v=1132';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import { examGradeRows } from './exam-status.js?v=1137';
-import { loadPlan, planView, openAreas, onPlanClick, weekSelect, loadScoreStatus, PLAN_CSS } from './assess-view.js?v=1205';
-import { weekLabel } from './assess-plan.js?v=1201';
+import { loadPlan, planView, openAreas, onPlanClick, weekSelect, loadScoreStatus, scoreHref, PLAN_CSS } from './assess-view.js?v=1206';
+import { weekLabel, areaBase } from './assess-plan.js?v=1201';
 import { classKey } from '../score-core.js';
 document.head.insertAdjacentHTML('beforeend', `<style>${PLAN_CSS}</style>`);
 
 await requireAdmin();
 const id = new URLSearchParams(location.search).get('id');
-const TABS = [['lessons', '수업'], ['assess', '평가'], ['students', '학생'], ['setup', '설정']];
-let tab = TABS.some(t => t[0] === location.hash.slice(1)) ? location.hash.slice(1) : 'lessons';
+// 탭: 수업 · 평가 · 설정(2026-12-02 다시 짬, §8.50). 학생 명단은 관리(톱니)에서 — 반마다 관찰·세특·기록장은 수업 탭 옆 패널.
+// 평가 탭은 처음에 채점(평가마다 반별 채점·미응시·공개), 평가 계획은 같은 탭 안 따로 보기(#plan).
+const TABS = [['lessons', '수업'], ['assess', '평가'], ['setup', '설정']];
+const h0 = location.hash.slice(1);
+let tab = h0 === 'plan' ? 'assess' : TABS.some(t => t[0] === h0) ? h0 : 'lessons', planMode = h0 === 'plan';
 let course, lessons = [], students = null, exams = null, plan = null, scoreSt = null;
 const ref = () => doc(db, 'courses', id);
 
@@ -63,75 +104,108 @@ async function load() {
 }
 
 function render() {
-  const open = tab === 'assess' ? openAreas() : new Set();
+  const open = tab === 'assess' && planMode ? openAreas() : new Set();
   window.__kakaOpen = open;
-  const counts = { lessons: lessons.length, assess: exams ? exams.length : '', students: students ? students.length : '', setup: '' };
+  const counts = { lessons: lessons.length, assess: '', setup: '' };
   document.title = `${courseLabel(course)} · kaká`;
   document.body.innerHTML = header('course', id) + `<main class="k-page">
     <div class="k-page__head"><span class="k-page__eyebrow">${esc(termLabel(course))} · ${esc(course.schoolName)}${course.status === 'archived' ? ' · 지난 과목' : ''}</span><h1 class="t-display">${esc(courseLabel(course))}</h1></div>
     <div class="k-tabs" role="tablist" style="margin-bottom:20px">${TABS.map(([k, n]) => `<button class="k-tab" role="tab" aria-selected="${tab === k}" data-tab="${k}">${n} ${counts[k] !== '' ? `<span class="k-count">${counts[k]}</span>` : ''}</button>`).join('')}</div>
-    <div id="body">${tab === 'lessons' ? vLessons() : tab === 'assess' ? vAssess() : tab === 'students' ? vStudents() : vSetup()}</div></main>`;
-  if (tab === 'students' && !students) loadStudents();
-  if (tab === 'assess' && !exams) loadExams();
-  if (tab === 'assess' && plan && !scoreSt) loadScoreSt();
+    <div id="body">${tab === 'lessons' ? vLessons() : tab === 'assess' ? (planMode ? vPlan() : vAssess()) : vSetup()}</div></main>`;
+  if (tab === 'lessons' && !students) loadStudents();
+  if (tab === 'assess' && !planMode && !exams) loadExams();
+  if (tab === 'assess' && !planMode && !scoreSt) loadScoreSt();
 }
 
 const weekOf = wid => weekLabel(plan?.weeks?.find(w => w.id === wid));
-// ── 수업 탭: 단원 → 차시, 차시마다 반별 공개 ──
+const bt = (attrs, ic, tip, cls = '') => `<button type="button" class="k-ibtn ${cls}" ${attrs} data-tip="${esc(tip)}" aria-label="${esc(tip)}">${icon(ic)}</button>`;
+// ── 수업 탭: 단원이 단으로 나란히 → 차시 한 줄(번호 · 이름 · 반 공개 · 고치기). 옆 패널 = 반 ──
 function vLessons() {
-  const lessonRow = l => `<li><div class="k-lesson"><span class="k-lesson__no">${l.no}</span><span>
-    <span class="k-lesson__head"><a class="k-lesson__title" href="lesson.html?id=${l.id}">${esc(l.name)}</a>${l.docId ? '' : chip('', '문서 없음')}<button class="k-btn k-btn--sm k-btn--ghost" data-edit="${l.id}">이름·성취기준</button></span>
-    ${l.standards?.length || l.weekId ? `<span class="k-lesson__meta">${[weekOf(l.weekId), ...(l.standards || [])].filter(Boolean).map(esc).join(', ')}</span>` : ''}
-    <span class="opens" role="group" aria-label="${l.no} 공개할 반">${course.classes.map(c => {
+  const lessonRow = l => `<li><span class="k-lesson__no">${l.no}</span>
+    <span><a class="k-lesson__title" href="lesson.html?id=${l.id}">${esc(l.name)}</a>${l.docId ? '' : ' ' + chip('', '문서 없음')}
+    ${l.standards?.length || l.weekId ? `<span class="k-lesson__meta">${[weekOf(l.weekId), ...(l.standards || [])].filter(Boolean).map(esc).join(', ')}</span>` : ''}</span>
+    <span class="ls__end"><span class="opens" role="group" aria-label="${l.no} 공개할 반">${course.classes.map(c => {
       const on = (l.openTo || []).includes(c);
-      return `<button class="k-btn k-btn--sm" aria-pressed="${on}" data-toggle="${l.id}" data-cls="${esc(c)}">${classLabel(c)} ${on ? '공개' : '닫힘'}</button>`;
-    }).join('')}
-    <button class="k-btn k-btn--sm k-btn--ghost move" data-lmove="${l.id}" data-d="-1" aria-label="위로">↑</button><button class="k-btn k-btn--sm k-btn--ghost move" data-lmove="${l.id}" data-d="1" aria-label="아래로">↓</button></span>
-  </span></div></li>`;
+      return `<button type="button" aria-pressed="${on}" data-toggle="${l.id}" data-cls="${esc(c)}" data-tip="${esc(classLabel(c))} ${on ? '공개 중 — 누르면 닫음' : '닫힘 — 누르면 공개'}" aria-label="${esc(classLabel(c))} ${on ? '공개' : '닫힘'}">${esc(c)}</button>`;
+    }).join('')}</span>${bt(`data-edit="${l.id}"`, 'pencil', '이름·성취기준·지우기')}${bt(`data-lmove="${l.id}" data-d="-1"`, 'up', '위로', 'mv')}${bt(`data-lmove="${l.id}" data-d="1"`, 'down', '아래로', 'mv')}</span></li>`;
   const units = course.units.map((u, i) => {
     const ls = lessons.filter(l => l.unitId === u.id);
     return `<section class="unit"><div class="unit__head"><h2 class="t-heading">${i + 1}. ${esc(u.name)}</h2>
-      <button class="k-btn k-btn--sm k-btn--ghost" data-urename="${u.id}">이름 바꾸기</button>
-      <button class="k-btn k-btn--sm k-btn--ghost move" data-umove="${u.id}" data-d="-1" aria-label="단원 위로">↑</button><button class="k-btn k-btn--sm k-btn--ghost move" data-umove="${u.id}" data-d="1" aria-label="단원 아래로">↓</button>
-      ${ls.length ? '' : `<button class="k-btn k-btn--sm k-btn--ghost" data-udel="${u.id}">지우기</button>`}</div>
-      ${ls.length ? `<ol class="k-lessons">${ls.map(lessonRow).join('')}</ol>` : '<p class="k-muted t-small" style="margin:0 0 8px">차시가 없습니다.</p>'}
-      <button class="k-btn k-btn--sm" data-ladd="${u.id}">차시 넣기</button></section>`;
+      ${bt(`data-urename="${u.id}"`, 'pencil', '단원 이름 바꾸기')}${ls.length ? '' : bt(`data-udel="${u.id}"`, 'trash', '단원 지우기')}${bt(`data-umove="${u.id}" data-d="-1"`, 'up', '단원 위로', 'mv')}${bt(`data-umove="${u.id}" data-d="1"`, 'down', '단원 아래로', 'mv')}</div>
+      ${ls.length ? `<ol class="ls">${ls.map(lessonRow).join('')}</ol>` : '<p class="k-muted t-small" style="margin:0 0 4px 42px">차시가 없습니다.</p>'}
+      <button type="button" class="k-btn k-btn--sm k-btn--ghost add-l" data-ladd="${u.id}">${icon('plus', 14)} 차시 넣기</button></section>`;
   }).join('');
   const orphans = lessons.filter(l => !course.units.some(u => u.id === l.unitId));
   const nt = pendingNotion(lessons);
   const numbered = lessons.filter(l => stripLessonNo(l.name) !== l.name);
-  return (numbered.length ? `<div class="k-callout" id="strip-box" style="max-width:560px;margin-bottom:var(--space-5)"><span class="k-callout__label">이름 앞 번호 ${numbered.length}개</span>
+  const notes = (numbered.length ? `<div class="k-callout" id="strip-box" style="max-width:560px;margin-bottom:var(--space-5)"><span class="k-callout__label">이름 앞 번호 ${numbered.length}개</span>
       <span>차시 번호는 이제 단원-차시(예: 2-1)로 저절로 붙습니다. 이름에 손으로 적은 번호를 뗄까요?</span>
       <span><button class="k-btn k-btn--sm" id="strip-no">번호 떼기</button></span></div>` : '')
     + (nt.length ? `<div class="k-callout" id="nt-box" style="max-width:560px;margin-bottom:var(--space-5)"><span class="k-callout__label">노션에서 옮길 차시 ${nt.length}개</span>
       <span id="nt-msg">노션 수업 페이지의 본문을 kaká 문서로 옮기고 세 언어 번역 초안을 넣습니다. 노션 페이지는 그대로 남습니다.</span>
-      <span><button class="k-btn k-btn--sm" id="nt-all">노션에서 모두 가져오기</button></span></div>` : '')
-    + (course.units.length ? units : `<div class="k-callout" style="margin-bottom:var(--space-5)"><span class="k-callout__label">단원부터 넣으세요</span><span>단원을 만들면 그 안에 차시를 넣을 수 있습니다.</span></div>`)
-    + (orphans.length ? `<section class="unit"><div class="unit__head"><h2 class="t-heading">단원 없음</h2></div><ol class="k-lessons">${orphans.map(lessonRow).join('')}</ol></section>` : '')
-    + `<div class="row"><button class="k-btn" id="unit-add">새 단원</button></div>`;
+      <span><button class="k-btn k-btn--sm" id="nt-all">노션에서 모두 가져오기</button></span></div>` : '');
+  const main = notes
+    + (course.units.length ? `<div class="units">${units}${orphans.length ? `<section class="unit"><div class="unit__head"><h2 class="t-heading">단원 없음</h2></div><ol class="ls">${orphans.map(lessonRow).join('')}</ol></section>` : ''}</div>`
+      : `<div class="k-callout" style="max-width:560px;margin-bottom:var(--space-5)"><span class="k-callout__label">단원부터 넣으세요</span><span>단원을 만들면 그 안에 차시를 넣을 수 있습니다.</span></div>`)
+    + `<div class="row" style="margin-top:var(--space-5)"><button class="k-btn" id="unit-add">${icon('plus', 16)} 새 단원</button></div>`;
+  return `<div class="cw"><div>${main}</div>${vClasses()}</div>`;
 }
 
-// ── 평가 탭: 이 과목 반에 배정한 시험마다 반별 채점 현황 → [채점]은 시험 관리의 문항별 채점을 그 배정으로 바로 연다 ──
-// 채점·공개는 그대로 시험 관리(admin.html) 코드가 한다(학기 중 — PLATFORM-DESIGN §8.22). 여기서는 읽기만.
+// ── 반 패널: 반마다 인원 · 관찰 기록 · 세특 · 학생 기록장(학생 명단은 관리 → 학생 계정) ──
+async function loadStudents() {
+  students = [];
+  try {
+    const snap = await getDocs(query(collection(db, 'students'), where('schoolName', '==', course.schoolName)));
+    students = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(s => !s.isTester && nv(s.grade) === nv(course.grade) && course.classes.includes(nv(s.class)));
+  } catch (err) { toast('학생을 불러오지 못했습니다: ' + err.code); }
+  if (tab === 'lessons') { const el = $('#cls-side'); if (el) el.outerHTML = vClasses(); }
+}
+function vClasses() {
+  const ck = c => encodeURIComponent(classKey(course.schoolName, course.grade, c)), term = encodeURIComponent(`${course.year}-${course.semester}`);
+  const n = c => students?.length ? `${students.filter(s => nv(s.class) === c).length}명` : '';
+  const lk = (href, ic, tip) => `<a class="k-ibtn" href="${href}" data-tip="${esc(tip)}" aria-label="${esc(tip)}">${icon(ic)}</a>`;
+  return `<aside class="side" id="cls-side"><h2 class="t-heading">반</h2>
+    ${course.classes.length ? `<ul class="cls-l">${course.classes.map(c => `<li><span>${classLabel(c)} <span class="k-muted t-small">${n(c)}</span></span>
+      ${lk(`obs.html?class=${ck(c)}`, 'eye', `${classLabel(c)} 관찰 기록`)}${lk(`record.html?course=${encodeURIComponent(id)}&class=${encodeURIComponent(c)}`, 'users', `${classLabel(c)} 학생 기록장`)}${lk(`setuk.html?term=${term}&subject=${encodeURIComponent(course.name)}&class=${ck(c)}`, 'note', `${classLabel(c)} 세특`)}</li>`).join('')}</ul>`
+      : '<p class="k-muted t-small">듣는 반이 없습니다. 설정에서 넣으세요.</p>'}
+    ${students && !students.length && course.classes.length ? `<p class="k-muted t-small">이 과목 학교·학년·반(${esc(course.schoolName)} ${esc(course.grade)}학년)과 같은 학생 계정이 없습니다. 설정을 확인하세요.</p>` : ''}</aside>`;
+}
+
+// ── 평가 탭 ──
+// 채점(기본): 이 학기 평가마다 반 줄 — 채점 수·남음·미응시·공개. 계획 영역 순서대로, 그다음 계획에 안 이은 평가, 그다음 점수 평가로 안 옮긴 시험.
+// 시험 문항 채점·AI 채점·반별 공개는 그대로 시험 관리(admin.html)·채점 화면이 한다(학기 중 — §8.22). 여기서는 읽기만.
 async function loadExams() {
+  exams = 'loading';
   try { exams = await examGradeRows(course); } catch (err) { exams = []; toast('시험을 불러오지 못했습니다: ' + err.code); }
   render();
 }
 async function loadScoreSt() {
   scoreSt = 'loading';
-  try { scoreSt = await loadScoreStatus(course, plan); } catch (err) { scoreSt = null; toast('채점 현황을 불러오지 못했습니다: ' + (err.code || err.message)); return; }
+  try { scoreSt = await loadScoreStatus(course, plan); } catch (err) { scoreSt = { all: [], byId: {}, mine: [], failed: true }; toast('채점 현황을 불러오지 못했습니다: ' + (err.code || err.message)); }
   render();
 }
 const ib = (href, ic, tip) => `<a class="k-ibtn" href="${href}" data-tip="${esc(tip)}" aria-label="${esc(tip)}">${icon(ic)}</a>`;
-// 과목에 딸린 평가 화면으로 가는 길(2026-12-02 머리글 다시 짬: 채점·학기 성적·시험은 과목 [평가] 탭에서 들어간다)
-const linkLine = items => `<p class="k-muted t-small" style="margin:0 0 16px">${items.map(([h, n]) => `<a href="${h}">${esc(n)}</a>`).join(' · ')}</p>`;
-function vAssess() {
-  return linkLine([[`grades.html?course=${encodeURIComponent(id)}`, '채점 목록 · 새 평가'], [`grades.html?course=${encodeURIComponent(id)}&tab=sem`, '학기 성적'], ['../admin.html#exam', '시험 관리']]) + planView(plan, lessons, window.__kakaOpen || new Set(), scoreSt && scoreSt !== 'loading' ? scoreSt : null) + `<h2 class="t-heading" style="margin:0 0 12px">시험 채점 현황</h2>` + vExams();
+const bar = (n, all) => all ? `<span class="gbar" role="img" aria-label="${n}/${all}"><span style="width:${Math.round(100 * Math.min(n, all) / all)}%"></span></span>` : '';
+const gradesHref = (q = '') => `grades.html?course=${encodeURIComponent(id)}${q}`;
+function assessHead(planBtn) {
+  if (!planBtn) return `<p style="margin:0 0 var(--space-3)"><button type="button" class="k-btn k-btn--sm k-btn--ghost" data-view="grade">← 채점으로</button></p>`;
+  return `<div class="as-head"><h2 class="t-heading">채점</h2>
+    ${planBtn ? `<a class="k-btn k-btn--sm" href="${gradesHref()}">${icon('plus', 14)} 새 평가</a>
+    <a class="k-btn k-btn--sm k-btn--ghost" href="${gradesHref('&tab=sem')}">학기 성적</a>
+    <a class="k-btn k-btn--sm k-btn--ghost" href="../admin.html#exam">시험 관리</a>
+    <button type="button" class="k-btn k-btn--sm k-btn--ghost" data-view="plan">평가 계획</button>` : ''}</div>`;
 }
-function vExams() {
-  if (!exams) return skel(4);
-  if (!exams.length) return `<div class="k-callout" style="max-width:560px"><span class="k-callout__label">이 과목 반에 배정한 시험이 없습니다</span><span>[도구] → <a href="../admin.html#exam">시험</a>에서 시험을 만들고 ${esc(course.schoolName)} ${esc(nv(course.grade))}학년 반에 배정하면 여기에 채점 현황이 보입니다.</span></div>`;
-  const bar = (n, all) => all ? `<span class="gbar" role="img" aria-label="${n}/${all}"><span style="width:${Math.round(100 * n / all)}%"></span></span>` : '';
+// 반 줄 하나: 반(그 반 채점 화면) · 막대 · 채점 수 · 상태
+function clsRow(aid, r) {
+  const state = r.published ? chip('done', '공개')
+    : r.total && r.graded < r.total ? chip('warn', `남음 ${r.total - r.graded}`)
+    : r.graded ? `<span class="k-muted t-small">채점 끝 · 공개 전</span>` : '';
+  const ab = r.absent?.length ? ' ' + chip('warn', `미응시 ${r.absent.length}`) : '';
+  return `<li><a href="${scoreHref(aid, r.key)}">${esc(classLabel(r.cls))}</a>${bar(r.graded, r.total)}<span class="num t-small">${r.graded}${r.total ? '/' + r.total : ''}명 채점</span>
+    <span>${state}${ab}${r.ongoing ? ' ' + chip('', '진행 중') : ''}</span></li>`;
+}
+// 시험 문항 채점 표(시험 관리 문항별 채점으로 바로)
+function examTable(x) {
   const cell = r => {
     if (!r.submitted) return '<td class="k-muted">제출 없음</td>';
     if (r.published === r.submitted) return `<td>${chip('done', '모두 공개')}</td>`;
@@ -139,36 +213,58 @@ function vExams() {
     const ai = r.ai ? ` · AI 제안 ${r.ai}개${r.flag ? `(확인 필요 ${r.flag})` : ''}` : '';
     return `<td>${r.left ? chip('warn', left) : left}${ai}${r.published ? ` · 공개 ${r.published}명` : ''}</td>`;
   };
-  return exams.map(x => `<section class="unit"><div class="unit__head"><h2 class="t-heading">${esc(x.title)}</h2>
-      ${x.open ? chip('live', '시험 중') : ''}${ib(`../admin.html#grade=${encodeURIComponent(x.examId)}`, 'pencil', '이 시험 전체 채점')}${x.scoreId ? ib(`grade.html?a=${encodeURIComponent(x.scoreId)}`, 'check', '채점·점수 보기') : ''}</div>
-      <table class="k-table gtable"><thead><tr><th>반</th><th>제출</th><th>채점</th><th><span class="k-sr">채점 열기</span></th></tr></thead><tbody>
-      ${x.rows.map(r => `<tr><td>${esc(classLabel(r.cls))}${r.open ? ' ' + chip('live', '열림') : ''}</td>
-        <td class="num">${r.submitted}${r.total ? `/${r.total}` : ''}명 ${bar(r.submitted, r.total)}</td>${cell(r)}
-        <td>${ib(`../admin.html#grade=${encodeURIComponent(x.examId)}&as=${encodeURIComponent(r.asId)}`, 'pencil', `${classLabel(r.cls)} 문항별 채점`)}</td></tr>`).join('')}
-      </tbody></table></section>`).join('')
-    + `<p class="k-muted t-small" style="max-width:560px">채점·AI 채점 제안·반별 공개는 시험 관리의 문항별 채점에서 합니다. 공개하면 점수가 시험 점수 확인으로 넘어갑니다.</p>`;
+  return `<table class="k-table gtable"><thead><tr><th>반</th><th>제출</th><th>문항 채점</th><th><span class="k-sr">채점 열기</span></th></tr></thead><tbody>
+    ${x.rows.map(r => `<tr><td>${esc(classLabel(r.cls))}${r.open ? ' ' + chip('live', '열림') : ''}</td>
+      <td class="num">${r.submitted}${r.total ? `/${r.total}` : ''}명 ${bar(r.submitted, r.total)}</td>${cell(r)}
+      <td>${ib(`../admin.html#grade=${encodeURIComponent(x.examId)}&as=${encodeURIComponent(r.asId)}`, 'pencil', `${classLabel(r.cls)} 문항별 채점(시험 관리)`)}</td></tr>`).join('')}
+    </tbody></table>`;
 }
-
-// ── 학생 탭: 학생 계정(students)에서 이 과목 학교·학년·반 학생 ──
-async function loadStudents() {
-  try {
-    const snap = await getDocs(query(collection(db, 'students'), where('schoolName', '==', course.schoolName)));
-    students = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-      .filter(s => !s.isTester && nv(s.grade) === nv(course.grade) && course.classes.includes(nv(s.class)))
-      .sort((a, b) => nv(a.class).localeCompare(nv(b.class), 'ko', { numeric: true }) || (Number(a.number) - Number(b.number)));
-  } catch (err) { students = []; toast('학생을 불러오지 못했습니다: ' + err.code); }
-  render();
+const examTitle = x => `${x.open ? chip('live', '시험 중') : ''}${ib(`../admin.html#grade=${encodeURIComponent(x.examId)}`, 'pencil', '이 시험 전체 문항별 채점(시험 관리)')}`;
+function vAssess() {
+  if (!scoreSt || scoreSt === 'loading' || !Array.isArray(exams)) return assessHead(true) + skel(4);
+  const st = scoreSt, used = new Set();
+  const examOf = aid => (exams || []).find(x => x.scoreId === aid);
+  const withExam = aid => { const x = examOf(aid); if (!x) return ''; used.add(x.examId); return `<div class="as-ex"><p class="t-small as-sub">시험 ${esc(x.title)} ${examTitle(x)}</p>${examTable(x)}</div>`; };
+  const item = (s, area) => {
+    const a = s.a, sub = [area ? `${esc(area.name)} ${esc(area.max)}점${whenTxt(area)}` : `${esc(a.maxScore ?? '')}${a.maxScore != null ? '점' : ''}`].filter(Boolean);
+    const diff = [];
+    if (area && Number(a.maxScore) !== Number(area.max)) diff.push(`만점 ${a.maxScore} (계획 ${area.max})`);
+    if (area && a.baseScore != null && Number(a.baseScore) !== areaBase(area)) diff.push(`기본점수 ${a.baseScore} (계획 ${areaBase(area)})`);
+    return `<section class="as-item" data-score="${esc(a.id)}"${area ? ` data-area="${esc(area.id)}"` : ''}><h3><a href="${scoreHref(a.id)}">${esc(a.title)}</a>${area ? bt(`data-plink="${area.id}"`, 'link', '다른 평가와 잇기') : ''}</h3>
+      <p class="k-muted t-small as-sub">${sub.join('')}${diff.length ? ` · 계획과 다름: ${esc(diff.join(' · '))}` : ''}</p>
+      ${s.rows.length ? `<ul class="as-cls">${s.rows.map(r => clsRow(a.id, r)).join('')}</ul>` : '<p class="k-muted t-small">대상 반이 없습니다.</p>'}${withExam(a.id)}</section>`;
+  };
+  const areas = (plan?.areas || []).map(area => {
+    if (!area.scoreId) return `<section class="as-item" data-area="${esc(area.id)}"><h3>${esc(area.name)}</h3>
+      <p class="k-muted t-small as-sub">${esc(area.max)}점${whenTxt(area)} · 채점 연결 없음</p>
+      <p class="row" style="margin:0"><button type="button" class="k-btn k-btn--sm" data-pstart="${area.id}">채점 시작</button><button type="button" class="k-btn k-btn--sm k-btn--ghost" data-plink="${area.id}">있는 평가와 잇기</button></p></section>`;
+    const s = st.byId[area.scoreId];
+    if (!s) return `<section class="as-item" data-area="${esc(area.id)}"><h3>${esc(area.name)}</h3><p class="as-sub">${chip('warn', '이은 평가를 찾지 못함')} ${bt(`data-plink="${area.id}"`, 'link', '다른 평가와 잇기')}</p></section>`;
+    return item(s, area);
+  }).join('');
+  const others = st.mine.map(aid => st.byId[aid] && item(st.byId[aid], null)).filter(Boolean).join('');
+  const restEx = (exams || []).filter(x => !used.has(x.examId)).map(x => `<section class="as-item"><h3>${esc(x.title)} ${examTitle(x)}${x.scoreId ? ib(scoreHref(x.scoreId), 'check', '채점·점수 보기') : ''}</h3>
+      <p class="k-muted t-small as-sub">시험 문항 채점</p>${examTable(x)}</section>`).join('');
+  const empty = !areas && !others && !restEx;
+  const main = assessHead(true) + (empty ? `<div class="k-callout" style="max-width:560px"><span class="k-callout__label">${esc(termLabel(course))} 평가가 없습니다</span>
+      <span>[새 평가]로 만들거나, [평가 계획]에서 영역을 넣고 [채점 시작]을 누르세요. 시험은 시험 관리에서 ${esc(course.schoolName)} ${esc(nv(course.grade))}학년 반에 배정하면 여기에 보입니다.</span></div>`
+    : areas + (others && areas ? `<h2 class="t-heading" style="margin:0 0 var(--space-3)">계획에 안 이은 평가</h2>` : '') + others + restEx);
+  return `<div class="aw"><div>${main}</div>${vAbsent(st)}</div>`;
 }
-function vStudents() {
-  if (!students) return skel(6);
-  if (!students.length) return `<div class="k-callout"><span class="k-callout__label">학생이 없습니다</span><span>학생 계정의 학교·학년·반이 이 과목과 같은지 설정 탭에서 확인하세요(${esc(course.schoolName)} ${esc(course.grade)}학년 ${course.classes.map(classLabel).join(' ')}).</span></div>`;
-  const by = course.classes.map(c => [c, students.filter(s => nv(s.class) === c)]);
-  const ck = c => encodeURIComponent(classKey(course.schoolName, course.grade, c)), term = encodeURIComponent(`${course.year}-${course.semester}`);
-  // 반마다: 인원 · 관찰 기록 · 세특. 이름을 누르면 학생 기록장
-  return `<ul class="k-muted" style="list-style:none;margin:0 0 12px;padding:0;font:400 14px/26px var(--font-sans)">${by.map(([c, l]) => `<li>${classLabel(c)} ${l.length}명 — <a href="obs.html?class=${ck(c)}">관찰 기록</a> · <a href="setuk.html?term=${term}&subject=${encodeURIComponent(course.name)}&class=${ck(c)}">세특</a></li>`).join('')}</ul>
-    <div style="overflow-x:auto"><table class="k-table"><thead><tr><th>반</th><th class="num">번호</th><th>이름</th><th>계정</th></tr></thead><tbody>
-    ${students.map(s => `<tr><td>${classLabel(s.class)}</td><td class="num">${esc(s.number)}</td><td><a href="record.html?course=${encodeURIComponent(id)}&s=${encodeURIComponent(s.id)}">${esc(s.name)}</a></td><td>${s.registered ? '가입함' : chip('warn', '가입 전')}</td></tr>`).join('')}
-    </tbody></table></div>`;
+const whenTxt = a => a.when?.month ? ` · ${weekLabel(a.when)}` : '';
+// 옆 패널: 미응시(낸 기록 없음) 이름. 진행 중인 반은 흐리게.
+function vAbsent(st) {
+  const order = [...(plan?.areas || []).map(a => a.scoreId).filter(Boolean), ...st.mine];
+  const groups = [...new Set(order)].map(aid => st.byId[aid]).filter(s => s?.rows.some(r => r.absent?.length));
+  return `<aside class="side"><h2 class="t-heading">미응시</h2>
+    ${groups.length ? groups.map(s => `<p class="t-small" style="margin:0 0 2px"><b>${esc(s.a.title)}</b></p><ul class="ab-l t-small">${s.rows.filter(r => r.absent?.length).map(r =>
+      `<li${r.ongoing ? ' class="is-on"' : ''}><a href="${scoreHref(s.a.id, r.key)}">${esc(classLabel(r.cls))}</a>${r.ongoing ? ' (진행 중)' : ''} ${r.absent.map(x => `${esc(x.number ?? '')} ${esc(x.name || '')}`.trim()).join(', ')}</li>`).join('')}</ul>`).join('')
+      : '<p class="k-muted t-small">낸 기록이 없는 학생이 없습니다.</p>'}
+    <p class="t-small" style="margin:0"><a href="${gradesHref('&tab=abs')}">미응시 모아 보기</a></p></aside>`;
+}
+// 평가 계획(따로 보기): 영역·요소·수행 수준·주차·성취기준 A~E 보기·고치기(assess-view.js)
+function vPlan() {
+  return assessHead(false) + planView(plan, lessons, window.__kakaOpen || new Set(), null);
 }
 
 // ── 설정 탭 ──
@@ -209,7 +305,8 @@ document.addEventListener('click', async e => {
   const d = b.dataset;
   try {
     if (tab === 'assess' && await onPlanClick(b, { courseId: id, course, status: () => scoreSt, dropStatus: () => { scoreSt = null; }, plan: () => plan, setPlan: p => { plan = p; window.__kakaPlan = p; }, render })) return;
-    if (d.tab) { tab = d.tab; history.replaceState(null, '', '#' + tab); return render(); }
+    if (d.tab) { tab = d.tab; planMode = false; history.replaceState(null, '', '#' + tab); return render(); }
+    if (d.view) { planMode = d.view === 'plan'; history.replaceState(null, '', planMode ? '#plan' : '#assess'); scrollTo(0, 0); return render(); }
     if (b.id === 'nt-all') {
       b.disabled = true;
       const msg = t => { const m = $('#nt-msg'); if (m) m.textContent = t; };

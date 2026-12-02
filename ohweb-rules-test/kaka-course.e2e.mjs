@@ -159,10 +159,10 @@ try {
     await setDoc(doc(db, `classlog_users/${myUid}/logs/2099-03-02_1_1-1`), { date: '2099-03-02', period: 1, grade: 1, cls: 1, subject: '정보', status: 'normal', unit: '미래 일지', content: '' });
   });
 
-  await page.click('[data-tab="students"]');
-  await page.waitForSelector('.k-table');
-  const rows = await page.locator('.k-table tbody tr').allTextContents();
-  ok('학생 탭: 이 과목 반 학생만(2명)', rows.length === 2 && rows.some(r => r.includes('가입 전')), rows.join(' | '));
+  // 학생 명단 탭은 없앰(§8.50) — 수업 탭 옆 패널 '반'에 반마다 인원·관찰·기록장·세특
+  await page.waitForFunction(() => /1반\s*\d+명/.test(document.querySelector('#cls-side')?.textContent || ''));
+  const side = (await page.textContent('#cls-side')).replace(/\s+/g, ' ');
+  ok('반 패널: 이 과목 반 학생 수', /1반 \d+명/.test(side) && !(await page.$('[data-tab="students"]')) && await page.locator('#cls-side a.k-ibtn').count() === 6, side);
   if (SHOT) await page.screenshot({ path: SHOT + '/k-course-students.png' });
 
   const hl = ls.find(l => l.name === '반복문');
