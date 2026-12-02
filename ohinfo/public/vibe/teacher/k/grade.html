@@ -575,6 +575,7 @@ function renderFiles(body, s) {
       if (kind === 'image') { el.innerHTML = `<img src="${objectUrl(d)}" alt="${esc(f.name)}" style="max-width:100%;cursor:zoom-in">`; el.querySelector('img').onclick = () => openViewer(d); }
       else if (kind === 'text') el.innerHTML = `<pre class="g-pre">${esc(d.text)}</pre>`;
       else if (kind === 'scratch') { el.innerHTML = '<button class="k-btn k-btn--sm">▶ 실행해 보기</button>'; el.querySelector('button').onclick = () => openViewer(d); }
+      else if (kind === 'aia') { el.innerHTML = '<button class="k-btn k-btn--sm">▶ 앱 실행해 보기</button>'; el.querySelector('button').onclick = () => openViewer(d, { cantPlay: '이 앱을 실행하지 못했습니다.' }); }
       else el.innerHTML = '<p class="ss-msg">이 형식은 미리 볼 수 없습니다.</p>';
     } catch (e) { if (el.isConnected) el.innerHTML = `<p class="ss-msg">불러오지 못했습니다: ${esc(e.message)}</p>`; }
   });
