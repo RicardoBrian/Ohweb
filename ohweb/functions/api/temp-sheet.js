@@ -17,6 +17,15 @@ const SHEETS = {
   '261218': {
     id: '1_RLO0JiStT-sIJuwOeRsjP-bUoV8jsny-eBbQfrB1x8',
     labels: { stay: '숙박 희망', meal: '숙박 비희망 (식사 후 귀가)', no: '연수 참여 비희망' },
+    // 숙박 방 배정 명단 = 요약 탭의 숙박 희망 25명 (이름, 성별 — 성별은 응답 탭 D열)
+    roster: new Map([
+      ['강영주', '여'], ['김상이', '여'], ['김애진', '여'], ['김연화', '여'], ['김재윤', '남'], ['김현화', '여'],
+      ['남순이', '여'], ['박송이', '여'], ['박수미', '여'], ['박지혜', '여'], ['신상희', '여'], ['안현숙', '여'],
+      ['연선숙', '여'], ['염경미', '여'], ['오범석', '남'], ['이성규', '남'], ['이영주-진로', '여'], ['이을', '남'],
+      ['이채영', '여'], ['이하은', '여'], ['정한솔', '여'], ['주혜정', '여'], ['지종문', '남'], ['한덕우', '남'],
+      ['홍임순', '여'],
+    ]),
+    roomsTab: '방배정',
   },
 };
 const SYNC_ADMINS = ['qjatjr7575@gmail.com'];
@@ -42,6 +51,7 @@ export async function onRequestPost({ request, env }) {
   try { body = await request.json(); } catch { return json(request, { error: 'bad json' }, 400); }
   const sheet = SHEETS[String(body.event || '')];
   if (sheet && body.mode === 'sync') return sync(request, env, sheet, body);
+  if (sheet && body.mode === 'rooms') return rooms(request, env, sheet, body);
   const name = String(body.name || '').trim().replace(/\s+/g, ' ');
   const label = sheet && sheet.labels[body.choice];
   const docId = String(body.id || '').slice(0, 40);
@@ -111,6 +121,42 @@ async function sync(request, env, sheet, body) {
       if (!put.ok) return json(request, { error: 'sheets write', status: put.status, detail: (await put.text()).slice(0, 300) }, 200);
     }
     return json(request, { ok: true, rows: values.length });
+  } catch (e) {
+    return json(request, { error: String(e.message || e).slice(0, 300) }, 200);
+  }
+}
+
+// ── 방 배정: [방배정] 탭을 현재 배정 그대로 다시 쓴다 (누구나 보낼 수 있으니 명단·성별·짝을 검사) ──
+async function rooms(request, env, sheet, body) {
+  const pairs = Array.isArray(body.pairs) ? body.pairs.slice(0, 100) : [];
+  const seen = new Set();
+  const values = [];
+  for (const p of pairs) {
+    const a = String(p.a || ''), b = String(p.b || '');
+    const at = Number(p.at);
+    const ga = sheet.roster.get(a), gb = sheet.roster.get(b);
+    if (!ga || !gb || a === b || ga !== gb || seen.has(a) || seen.has(b) || !(at > 0)) {
+      return json(request, { error: 'invalid pair', detail: a + ' / ' + b }, 400);
+    }
+    seen.add(a); seen.add(b);
+    values.push([at, kst(at), a, b, ga]);
+  }
+  values.sort((x, y) => x[0] - y[0]);
+
+  let sa;
+  try { sa = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_KEY); } catch { return json(request, { error: 'no service account' }, 500); }
+  try {
+    const token = await getAccessToken(sa);
+    const base = `https://sheets.googleapis.com/v4/spreadsheets/${sheet.id}/values`;
+    const auth = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+    const clear = await fetch(`${base}/${encodeURIComponent(sheet.roomsTab + '!A1:D1000')}:clear`, { method: 'POST', headers: auth });
+    if (!clear.ok) return json(request, { error: 'sheets clear', status: clear.status, detail: (await clear.text()).slice(0, 300) }, 200);
+    const out = [['배정 시각', '성함', '짝', '성별'], ...values.map((v) => v.slice(1))];
+    const put = await fetch(`${base}/${encodeURIComponent(sheet.roomsTab + '!A1:D' + out.length)}?valueInputOption=USER_ENTERED`, {
+      method: 'PUT', headers: auth, body: JSON.stringify({ values: out }),
+    });
+    if (!put.ok) return json(request, { error: 'sheets write', status: put.status, detail: (await put.text()).slice(0, 300) }, 200);
+    return json(request, { ok: true, pairs: values.length });
   } catch (e) {
     return json(request, { error: String(e.message || e).slice(0, 300) }, 200);
   }
