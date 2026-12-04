@@ -472,7 +472,7 @@ $("roomForm").addEventListener("submit", async (e) => {
     await addDoc(ASSIGN, { a: me.name, b: partner, gender: me.gender, at: serverTimestamp() });
     roomName.value = "";
     updateForm();
-    setRoomMsg(`${me.name} · ${partner} 배정되었습니다.`);
+    setRoomMsg("배정이 완료되었습니다.");
     syncRooms();
   } catch (err) {
     console.error(err);
