@@ -86,6 +86,9 @@
   .map svg { width: 14px; height: 14px; }
   .item.meal { --dot: var(--orange); }
   .item.stay { --dot: var(--navy); }
+  .item.move { --dot: #8a94a3; }
+  .item.move .card { padding: 14px 20px; }
+  .item.move h3 { font-size: 17px; margin: 6px 0 2px; }
 
   .room { position: relative; margin: 6px 0 0; border-radius: 18px; overflow: hidden; box-shadow: var(--shadow); }
   .room img { width: 100%; aspect-ratio: 16 / 7; object-fit: cover; }
@@ -204,24 +207,64 @@
     <section class="item">
       <div class="card"><div>
         <span class="tag">연수</span>
-        <h3>6교시 이후 연수 진행</h3>
+        <h3>4교시 이후 연수 진행</h3>
         <p class="strong">안산 · 시흥 인근 지역</p>
         <p class="note">※ 수업시간 단축 예정</p>
+      </div></div>
+    </section>
+
+    <section class="item move">
+      <div class="card"><div>
+        <span class="tag">버스</span>
+        <h3>12:10 학교 출발</h3>
+        <p>모든 이동은 버스로 합니다</p>
       </div></div>
     </section>
 
     <section class="item meal has-photo">
       <div class="card">
         <div>
-          <span class="tag">식사</span>
-          <h3>연수 후 저녁 식사</h3>
-          <p>시흥 거북섬 지역으로 이동</p>
+          <span class="tag">점심</span>
+          <h3>12:50 은미네 칼국수</h3>
+          <p class="strong">칼국수 · 조개구이</p>
+          <a class="map" href="https://naver.me/517R1eka" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>네이버 지도</a>
+        </div>
+        <div class="photo"><img src="img/eunmi-kalguksu.jpg" alt="은미네 칼국수 간판" loading="lazy"></div>
+      </div>
+    </section>
+
+    <section class="item culture has-photo">
+      <div class="card">
+        <div>
+          <span class="tag">관람</span>
+          <h3>14:00 유리섬 박물관</h3>
+          <p class="strong">유리 공예 전시 관람</p>
+          <a class="map" href="http://www.glassisland.co.kr/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>박물관 홈페이지</a>
+        </div>
+        <div class="photo"><img src="img/glass-museum.jpg" alt="유리섬 박물관 전시" loading="lazy"></div>
+      </div>
+    </section>
+
+    <section class="item meal has-photo">
+      <div class="card">
+        <div>
+          <span class="tag">저녁 식사</span>
+          <h3>17:00 101 더 테라스</h3>
           <p class="strong">식당 &nbsp;101 더 테라스 (거북섬본점)</p>
           <p class="note">경기 시흥시 거북섬로 116, 1층</p>
+          <p class="note">※ 비숙박 선생님은 식사 후 버스로 학교로 이동</p>
           <a class="map" href="https://naver.me/5xgbeif6" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>네이버 지도</a>
         </div>
         <div class="photo"><img src="img/restaurant.jpg" alt="101 더 테라스 식당 내부" loading="lazy"></div>
       </div>
+    </section>
+
+    <section class="item move">
+      <div class="card"><div>
+        <span class="tag">버스</span>
+        <h3>호텔로 이동</h3>
+        <p>숙박 선생님 대상</p>
+      </div></div>
     </section>
 
     <section class="item stay has-photo">
@@ -250,7 +293,8 @@
     <section class="item">
       <div class="card"><div>
         <span class="tag">마무리</span>
-        <h3>아침식사 후 개별 이동</h3>
+        <h3>아침식사 후 학교로 이동</h3>
+        <p>숙박 선생님은 버스로 학교까지 이동합니다</p>
       </div></div>
     </section>
   </div>
