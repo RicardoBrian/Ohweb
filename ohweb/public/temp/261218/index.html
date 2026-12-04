@@ -308,9 +308,9 @@
         <button class="submit" id="roomSubmit" type="submit" disabled>이 짝으로 배정하기</button>
         <p class="msg" id="roomMsg" role="status"></p>
       </form>
-      <h3 class="rooms-h">배정 현황</h3>
-      <p class="left-count" id="roomLeft"></p>
-      <div id="roomList"></div>
+      <h3 class="rooms-h" id="roomsH" hidden>배정 현황</h3>
+      <p class="left-count" id="roomLeft" hidden></p>
+      <div id="roomList" hidden></div>
       <p class="empty" id="roomSync" hidden style="margin-top:10px"></p>
     </div>
   </section>
@@ -452,8 +452,8 @@ function updateForm() {
     addOpt("", "이미 배정되었습니다");
     setRoomMsg(`${me.name} 선생님은 ${a.partner} 선생님과 배정되어 있습니다.`, true);
   } else {
-    const free = ROSTER.filter((r) => r.gender === me.gender && r.name !== me.name && !assigned.has(keyName(r.name)));
-    if (!free.length) { addOpt("", "남은 분이 없습니다"); setRoomMsg("같은 성별로 남은 분이 없습니다.", true); }
+    const free = ROSTER.filter((r) => r.gender === me.gender && r.name !== me.name);
+    if (!free.length) { addOpt("", "같은 성별 명단이 없습니다"); setRoomMsg("같은 성별 명단이 없습니다.", true); }
     else {
       addOpt("", "짝을 선택해 주세요");
       free.forEach((r) => addOpt(r.name, r.name));
@@ -473,6 +473,7 @@ $("roomForm").addEventListener("submit", async (e) => {
   const me = byKey.get(keyName(roomName.value.trim()));
   const partner = roomPartner.value;
   if (!me || !partner) return;
+  if (assigned.has(keyName(partner))) { setRoomMsg(`${partner} 선생님은 이미 배정되었습니다. 다른 분을 골라 주세요.`, true); return; }
   roomSubmit.disabled = true;
   setRoomMsg("배정하는 중…");
   try {
@@ -573,6 +574,7 @@ onAuthStateChanged(auth, (user) => {
   $("loginBtn").hidden = !!user;
   $("logoutBtn").hidden = !user;
   $("roomSync").hidden = !user;
+  $("roomsH").hidden = $("roomLeft").hidden = $("roomList").hidden = !user;
   $("who").hidden = !user;
   $("who").textContent = user ? user.email : "";
   $("adminMsg").hidden = true;
