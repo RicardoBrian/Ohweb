@@ -429,14 +429,14 @@ const ROSTER = [
   ["홍임순", "여"],
 ].map(([name, gender]) => ({ name, gender }));
 const ASSIGN = collection(db, "apps", "temp", "events", EVENT, "assign");
-const keyName = (n) => String(n).replace(/\s+/g, ""); // 문서 이름이자 비교용
+const keyName = (n) => String(n).replace(/\s+/g, ""); // 비교용
 const byKey = new Map(ROSTER.map((r) => [keyName(r.name), r]));
-let assigned = new Map(); // 키 → { name, partner, gender, at }
+let pairs = []; // { ids: [문서 ID…], a, b, gender, at }
 
 const roomName = $("roomName"), roomPartner = $("roomPartner"), roomSubmit = $("roomSubmit");
 const setRoomMsg = (text, err) => { $("roomMsg").textContent = text || ""; $("roomMsg").className = "msg" + (err ? " err" : ""); };
 
-// 이름을 치면 명단 확인 → 같은 성별 중 아직 안 간 사람만 드롭다운에
+// 이름을 치면 명단 확인 → 같은 성별 전원(본인 제외)을 드롭다운에. 배정 여부는 보여 주지 않는다.
 function updateForm() {
   const typed = roomName.value.trim();
   const me = typed ? byKey.get(keyName(typed)) : null;
@@ -448,22 +448,19 @@ function updateForm() {
   if (!typed) { addOpt("", "성함을 먼저 입력해 주세요"); setRoomMsg(""); }
   else if (!me) { addOpt("", "명단에 없습니다"); setRoomMsg("명단에 없습니다.", true); }
   else {
-    const free = ROSTER.filter((r) => r.gender === me.gender && r.name !== me.name);
-    if (!free.length) { addOpt("", "같은 성별 명단이 없습니다"); setRoomMsg("같은 성별 명단이 없습니다.", true); }
-    else {
-      addOpt("", "짝을 선택해 주세요");
-      free.forEach((r) => addOpt(r.name, r.name));
-      roomPartner.disabled = false;
-      if (free.some((r) => r.name === prevPick)) roomPartner.value = prevPick;
-      setRoomMsg("");
-    }
+    const others = ROSTER.filter((r) => r.gender === me.gender && r.name !== me.name);
+    addOpt("", "짝을 선택해 주세요");
+    others.forEach((r) => addOpt(r.name, r.name));
+    roomPartner.disabled = false;
+    if (others.some((r) => r.name === prevPick)) roomPartner.value = prevPick;
+    setRoomMsg("");
   }
   roomSubmit.disabled = roomPartner.disabled || !roomPartner.value;
 }
 roomName.addEventListener("input", updateForm);
 roomPartner.addEventListener("change", updateForm);
 
-// 명단 확인 후 두 사람 문서를 한 번에 만든다. 이미 있으면 실패 → 누가 먼저 배정했는지 알림
+// 짝 한 팀 = 문서 하나. 같은 사람이 여러 팀에 들어갈 수 있다.
 $("roomForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const me = byKey.get(keyName(roomName.value.trim()));
@@ -472,10 +469,7 @@ $("roomForm").addEventListener("submit", async (e) => {
   roomSubmit.disabled = true;
   setRoomMsg("배정하는 중…");
   try {
-    const b = writeBatch(db);
-    b.set(doc(ASSIGN, keyName(me.name)), { name: me.name, partner, gender: me.gender, at: serverTimestamp() });
-    b.set(doc(ASSIGN, keyName(partner)), { name: partner, partner: me.name, gender: me.gender, at: serverTimestamp() });
-    await b.commit();
+    await addDoc(ASSIGN, { a: me.name, b: partner, gender: me.gender, at: serverTimestamp() });
     roomName.value = "";
     updateForm();
     setRoomMsg(`${me.name} · ${partner} 배정되었습니다.`);
@@ -487,50 +481,57 @@ $("roomForm").addEventListener("submit", async (e) => {
   }
 });
 
-// 배정 현황 (누구나 보고, 누구나 팀을 풀 수 있다)
+// 예전 형식(문서 ID = 이름, 필드 name·partner, 한 사람당 문서 하나)은 두 문서를 한 팀으로 묶어 보여 준다.
+function toPairs(docs) {
+  const out = [], legacy = new Map();
+  for (const d of docs) {
+    const v = d.data();
+    if (v.a) out.push({ ids: [d.id], a: v.a, b: v.b, gender: v.gender, at: v.at });
+    else legacy.set(d.id, { ...v, id: d.id });
+  }
+  const seen = new Set();
+  for (const [k, v] of legacy) {
+    if (seen.has(k)) continue;
+    seen.add(k);
+    const ids = [k];
+    const pk = keyName(v.partner);
+    if (legacy.has(pk) && !seen.has(pk)) { ids.push(pk); seen.add(pk); }
+    out.push({ ids, a: v.name, b: v.partner, gender: v.gender, at: v.at });
+  }
+  const ms = (p) => (p.at && p.at.toMillis ? p.at.toMillis() : Date.now());
+  return out.sort((x, y) => ms(x) - ms(y));
+}
+
+// 배정 현황 (관리자 로그인 때만 보임)
 onSnapshot(ASSIGN, (snap) => {
-  assigned = new Map(snap.docs.map((d) => [d.id, d.data()]));
+  pairs = toPairs(snap.docs);
   renderRooms();
-  updateForm();
 }, (err) => setRoomMsg("배정 현황을 불러오지 못했습니다. (" + (err.code || err.message) + ")", true));
 
 function pairsOf() {
-  const seen = new Set(), out = [];
-  for (const [k, v] of assigned) {
-    if (seen.has(k)) continue;
-    const pk = keyName(v.partner);
-    seen.add(k); seen.add(pk);
-    out.push({ a: v.name, b: v.partner, at: v.at && v.at.toMillis ? v.at.toMillis() : Date.now() });
-  }
-  return out;
+  return pairs.map((p) => ({ a: p.a, b: p.b, at: p.at && p.at.toMillis ? p.at.toMillis() : Date.now() }));
 }
 function renderRooms() {
-  const pairs = pairsOf();
-  const rest = ROSTER.filter((r) => !assigned.has(keyName(r.name)));
-  const restW = rest.filter((r) => r.gender === "여").length, restM = rest.length - restW;
-  $("roomLeft").textContent = rest.length
-    ? `남은 선생님 ${rest.length}명 (여 ${restW} · 남 ${restM}) · 배정 ${pairs.length}팀`
-    : `모든 선생님이 배정되었습니다. (${pairs.length}팀)`;
+  $("roomLeft").textContent = `배정 ${pairs.length}팀`;
   $("roomList").innerHTML = pairs.length
     ? `<table><thead><tr><th>팀</th><th>성별</th><th></th></tr></thead><tbody>` +
-      pairs.map((p) => `<tr><td class="pair">${esc(p.a)} <span class="x">·</span> ${esc(p.b)}</td>` +
-        `<td>${assigned.get(keyName(p.a)).gender}</td>` +
-        `<td><button type="button" data-unpair="${esc(keyName(p.a))}">팀 풀기</button></td></tr>`).join("") +
+      pairs.map((p, i) => `<tr><td class="pair">${esc(p.a)} <span class="x">·</span> ${esc(p.b)}</td>` +
+        `<td>${esc(p.gender)}</td>` +
+        `<td><button type="button" data-unpair="${i}">팀 풀기</button></td></tr>`).join("") +
       "</tbody></table>"
     : '<p class="empty">아직 배정된 팀이 없습니다.</p>';
 }
 $("roomList").addEventListener("click", async (e) => {
-  const k = e.target.dataset && e.target.dataset.unpair;
-  if (!k) return;
-  const me = assigned.get(k);
-  if (!me) return;
-  if (!confirm(`${me.name} · ${me.partner} 팀을 풀까요? 다시 배정할 수 있습니다.`)) return;
+  const i = e.target.dataset && e.target.dataset.unpair;
+  if (i === undefined) return;
+  const p = pairs[Number(i)];
+  if (!p) return;
+  if (!confirm(`${p.a} · ${p.b} 팀을 풀까요?`)) return;
   try {
     const b = writeBatch(db);
-    b.delete(doc(ASSIGN, keyName(me.name)));
-    b.delete(doc(ASSIGN, keyName(me.partner)));
+    p.ids.forEach((id) => b.delete(doc(ASSIGN, id)));
     await b.commit();
-    setRoomMsg(`${me.name} · ${me.partner} 팀을 풀었습니다.`);
+    setRoomMsg(`${p.a} · ${p.b} 팀을 풀었습니다.`);
     syncRooms();
   } catch (err) { alert("팀 풀기 실패: " + (err.code || err.message)); }
 });

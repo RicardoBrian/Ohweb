@@ -129,16 +129,14 @@ async function sync(request, env, sheet, body) {
 // ── 방 배정: [방배정] 탭을 현재 배정 그대로 다시 쓴다 (누구나 보낼 수 있으니 명단·성별·짝을 검사) ──
 async function rooms(request, env, sheet, body) {
   const pairs = Array.isArray(body.pairs) ? body.pairs.slice(0, 100) : [];
-  const seen = new Set();
   const values = [];
   for (const p of pairs) {
     const a = String(p.a || ''), b = String(p.b || '');
     const at = Number(p.at);
     const ga = sheet.roster.get(a), gb = sheet.roster.get(b);
-    if (!ga || !gb || a === b || ga !== gb || seen.has(a) || seen.has(b) || !(at > 0)) {
+    if (!ga || !gb || a === b || ga !== gb || !(at > 0)) {
       return json(request, { error: 'invalid pair', detail: a + ' / ' + b }, 400);
     }
-    seen.add(a); seen.add(b);
     values.push([at, kst(at), a, b, ga]);
   }
   values.sort((x, y) => x[0] - y[0]);
