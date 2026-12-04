@@ -447,11 +447,7 @@ function updateForm() {
   roomPartner.disabled = true;
   if (!typed) { addOpt("", "성함을 먼저 입력해 주세요"); setRoomMsg(""); }
   else if (!me) { addOpt("", "명단에 없습니다"); setRoomMsg("명단에 없습니다.", true); }
-  else if (assigned.has(keyName(me.name))) {
-    const a = assigned.get(keyName(me.name));
-    addOpt("", "이미 배정되었습니다");
-    setRoomMsg(`${me.name} 선생님은 ${a.partner} 선생님과 배정되어 있습니다.`, true);
-  } else {
+  else {
     const free = ROSTER.filter((r) => r.gender === me.gender && r.name !== me.name);
     if (!free.length) { addOpt("", "같은 성별 명단이 없습니다"); setRoomMsg("같은 성별 명단이 없습니다.", true); }
     else {
@@ -473,7 +469,6 @@ $("roomForm").addEventListener("submit", async (e) => {
   const me = byKey.get(keyName(roomName.value.trim()));
   const partner = roomPartner.value;
   if (!me || !partner) return;
-  if (assigned.has(keyName(partner))) { setRoomMsg(`${partner} 선생님은 이미 배정되었습니다. 다른 분을 골라 주세요.`, true); return; }
   roomSubmit.disabled = true;
   setRoomMsg("배정하는 중…");
   try {
@@ -487,7 +482,7 @@ $("roomForm").addEventListener("submit", async (e) => {
     syncRooms();
   } catch (err) {
     console.error(err);
-    setRoomMsg("방금 다른 분이 먼저 배정했을 수 있습니다. 현황을 확인해 주세요. (" + (err.code || err.message) + ")", true);
+    setRoomMsg("배정하지 못했습니다. 잠시 후 다시 시도해 주세요.", true);
     updateForm();
   }
 });
