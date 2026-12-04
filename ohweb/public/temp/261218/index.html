@@ -408,13 +408,16 @@ $("form").addEventListener("submit", async (e) => {
 });
 
 // ── 탭 ──
-document.querySelectorAll(".tab").forEach((b) => b.onclick = () => showTab(b.dataset.tab));
-function showTab(name) {
+document.querySelectorAll(".tab").forEach((b) => b.onclick = () => showTab(b.dataset.tab, true));
+function showTab(name, byClick) {
   document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
   $("panelSurvey").hidden = name !== "survey";
   $("panelRoom").hidden = name !== "room";
-  if (name === "room") $("roomName").focus({ preventScroll: true });
+  if (byClick && name === "room") $("roomName").focus({ preventScroll: true });
 }
+// 들어오면 바로 방 배정 탭 자리로 스크롤
+showTab("room");
+$("survey").scrollIntoView({ block: "start" });
 
 // ── 방 배정 ──
 // 명단 = 요약 탭의 숙박 희망 25명(성별). 서버(temp-sheet.js)도 같은 명단으로 검사한다.
