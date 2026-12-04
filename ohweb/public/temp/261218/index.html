@@ -145,6 +145,29 @@
   .badge.stay { background: var(--navy); } .badge.meal { background: var(--orange); } .badge.no { background: #8a94a3; }
   .empty { color: var(--sub); font-size: 14px; }
 
+  /* 탭 (참여 조사 / 방 배정) */
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: -4px 0 20px; }
+  .tab {
+    font: inherit; font-size: 15px; font-weight: 600; background: none; border: 0; cursor: pointer;
+    padding: 10px 14px; color: var(--sub); border-bottom: 3px solid transparent; margin-bottom: -1px;
+  }
+  .tab.on { color: var(--navy); border-bottom-color: var(--teal); }
+
+  /* 방 배정 */
+  .notice { background: #f5f8fc; border-radius: 12px; padding: 14px 16px; font-size: 14px; color: var(--sub); margin: 0 0 18px; }
+  .notice p { margin: 0 0 8px; }
+  .notice p:last-child { margin-bottom: 0; }
+  .pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center; }
+  select {
+    width: 100%; font: inherit; font-size: 17px; padding: 12px 10px; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink);
+  }
+  select:focus { outline: none; border-color: var(--teal); box-shadow: 0 0 0 3px rgba(21,151,163,.15); }
+  select:disabled { background: #f3f6fa; color: #9aa3b0; }
+  .rooms-h { margin: 26px 0 8px; font-size: 17px; color: var(--navy); }
+  .left-count { font-size: 14px; color: var(--sub); margin: 0 0 10px; }
+  .pair { color: var(--navy-2); font-weight: 600; }
+  .pair .x { color: var(--sub); font-weight: 400; }
+
   footer { text-align: center; color: #98a2b0; font-size: 12px; padding: 24px 0 40px; }
 
   @media (max-width: 480px) {
@@ -234,6 +257,11 @@
 
   <!-- 참여 조사 -->
   <section class="survey card" id="survey">
+    <nav class="tabs" role="tablist">
+      <button class="tab on" type="button" data-tab="survey" role="tab">참여 여부 조사</button>
+      <button class="tab" type="button" data-tab="room" role="tab">숙박 방 배정</button>
+    </nav>
+    <div id="panelSurvey">
     <div id="formBox">
       <h2>참여 여부 조사</h2>
       <p class="lead">일정 확인 후 참여 여부를 알려주세요.</p>
@@ -260,6 +288,31 @@
       <p id="doneText"></p>
       <button class="linkbtn" id="againBtn" type="button">응답 바꾸기 (다시 제출)</button>
     </div>
+    </div>
+
+    <div id="panelRoom" hidden>
+      <h2>숙박 방 배정</h2>
+      <div class="notice">
+        <p>숙박을 희망하신 선생님들께서는 아래 명단을 확인하시고, 같은 호실을 사용하기를 희망하시는 선생님들끼리 상호 합의 후 본인 이름과 짝을 선택해 제출해 주시기 바랍니다.</p>
+        <p>호실 배정 후 남은 선생님들은 친목회에서 협의 후 배정할 예정입니다.</p>
+        <p>편안하고 즐거운 워크샵이 될 수 있게 협조해주셔서 감사합니다.</p>
+      </div>
+      <form id="roomForm" novalidate>
+        <div class="field">
+          <label for="roomName">본인 성함 <span class="req">*</span></label>
+          <div class="pick">
+            <input type="text" id="roomName" maxlength="30" autocomplete="off" placeholder="예) 홍길동">
+            <select id="roomPartner" disabled aria-label="짝 선택"><option value="">성함을 먼저 입력해 주세요</option></select>
+          </div>
+        </div>
+        <button class="submit" id="roomSubmit" type="submit" disabled>이 짝으로 배정하기</button>
+        <p class="msg" id="roomMsg" role="status"></p>
+      </form>
+      <h3 class="rooms-h">배정 현황</h3>
+      <p class="left-count" id="roomLeft"></p>
+      <div id="roomList"></div>
+      <p class="empty" id="roomSync" hidden style="margin-top:10px"></p>
+    </div>
   </section>
 
   <!-- 결과: 관리자만 -->
@@ -276,7 +329,7 @@
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, collection, addDoc, onSnapshot, deleteDoc, doc, serverTimestamp, query, orderBy }
+import { getFirestore, collection, addDoc, onSnapshot, deleteDoc, doc, serverTimestamp, query, orderBy, writeBatch }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -354,6 +407,155 @@ $("form").addEventListener("submit", async (e) => {
   }
 });
 
+// ── 탭 ──
+document.querySelectorAll(".tab").forEach((b) => b.onclick = () => showTab(b.dataset.tab));
+function showTab(name) {
+  document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
+  $("panelSurvey").hidden = name !== "survey";
+  $("panelRoom").hidden = name !== "room";
+  if (name === "room") $("roomName").focus({ preventScroll: true });
+}
+
+// ── 방 배정 ──
+// 명단 = 요약 탭의 숙박 희망 25명(성별). 서버(temp-sheet.js)도 같은 명단으로 검사한다.
+const ROSTER = [
+  ["강영주", "여"], ["김상이", "여"], ["김애진", "여"], ["김연화", "여"], ["김재윤", "남"], ["김현화", "여"],
+  ["남순이", "여"], ["박송이", "여"], ["박수미", "여"], ["박지혜", "여"], ["신상희", "여"], ["안현숙", "여"],
+  ["연선숙", "여"], ["염경미", "여"], ["오범석", "남"], ["이성규", "남"], ["이영주-진로", "여"], ["이을", "남"],
+  ["이채영", "여"], ["이하은", "여"], ["정한솔", "여"], ["주혜정", "여"], ["지종문", "남"], ["한덕우", "남"],
+  ["홍임순", "여"],
+].map(([name, gender]) => ({ name, gender }));
+const ASSIGN = collection(db, "apps", "temp", "events", EVENT, "assign");
+const keyName = (n) => String(n).replace(/\s+/g, ""); // 문서 이름이자 비교용
+const byKey = new Map(ROSTER.map((r) => [keyName(r.name), r]));
+let assigned = new Map(); // 키 → { name, partner, gender, at }
+
+const roomName = $("roomName"), roomPartner = $("roomPartner"), roomSubmit = $("roomSubmit");
+const setRoomMsg = (text, err) => { $("roomMsg").textContent = text || ""; $("roomMsg").className = "msg" + (err ? " err" : ""); };
+
+// 이름을 치면 명단 확인 → 같은 성별 중 아직 안 간 사람만 드롭다운에
+function updateForm() {
+  const typed = roomName.value.trim();
+  const me = typed ? byKey.get(keyName(typed)) : null;
+  const prevPick = roomPartner.value;
+  roomPartner.innerHTML = "";
+  const addOpt = (v, t) => roomPartner.add(Object.assign(new Option(t, v)));
+  roomSubmit.disabled = true;
+  roomPartner.disabled = true;
+  if (!typed) { addOpt("", "성함을 먼저 입력해 주세요"); setRoomMsg(""); }
+  else if (!me) { addOpt("", "명단에 없습니다"); setRoomMsg("명단에 없습니다.", true); }
+  else if (assigned.has(keyName(me.name))) {
+    const a = assigned.get(keyName(me.name));
+    addOpt("", "이미 배정되었습니다");
+    setRoomMsg(`${me.name} 선생님은 ${a.partner} 선생님과 배정되어 있습니다.`, true);
+  } else {
+    const free = ROSTER.filter((r) => r.gender === me.gender && r.name !== me.name && !assigned.has(keyName(r.name)));
+    if (!free.length) { addOpt("", "남은 분이 없습니다"); setRoomMsg("같은 성별로 남은 분이 없습니다.", true); }
+    else {
+      addOpt("", "짝을 선택해 주세요");
+      free.forEach((r) => addOpt(r.name, r.name));
+      roomPartner.disabled = false;
+      if (free.some((r) => r.name === prevPick)) roomPartner.value = prevPick;
+      setRoomMsg("");
+    }
+  }
+  roomSubmit.disabled = roomPartner.disabled || !roomPartner.value;
+}
+roomName.addEventListener("input", updateForm);
+roomPartner.addEventListener("change", updateForm);
+
+// 명단 확인 후 두 사람 문서를 한 번에 만든다. 이미 있으면 실패 → 누가 먼저 배정했는지 알림
+$("roomForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const me = byKey.get(keyName(roomName.value.trim()));
+  const partner = roomPartner.value;
+  if (!me || !partner) return;
+  roomSubmit.disabled = true;
+  setRoomMsg("배정하는 중…");
+  try {
+    const b = writeBatch(db);
+    b.set(doc(ASSIGN, keyName(me.name)), { name: me.name, partner, gender: me.gender, at: serverTimestamp() });
+    b.set(doc(ASSIGN, keyName(partner)), { name: partner, partner: me.name, gender: me.gender, at: serverTimestamp() });
+    await b.commit();
+    roomName.value = "";
+    updateForm();
+    setRoomMsg(`${me.name} · ${partner} 배정되었습니다.`);
+    syncRooms();
+  } catch (err) {
+    console.error(err);
+    setRoomMsg("방금 다른 분이 먼저 배정했을 수 있습니다. 현황을 확인해 주세요. (" + (err.code || err.message) + ")", true);
+    updateForm();
+  }
+});
+
+// 배정 현황 (누구나 보고, 누구나 팀을 풀 수 있다)
+onSnapshot(ASSIGN, (snap) => {
+  assigned = new Map(snap.docs.map((d) => [d.id, d.data()]));
+  renderRooms();
+  updateForm();
+}, (err) => setRoomMsg("배정 현황을 불러오지 못했습니다. (" + (err.code || err.message) + ")", true));
+
+function pairsOf() {
+  const seen = new Set(), out = [];
+  for (const [k, v] of assigned) {
+    if (seen.has(k)) continue;
+    const pk = keyName(v.partner);
+    seen.add(k); seen.add(pk);
+    out.push({ a: v.name, b: v.partner, at: v.at && v.at.toMillis ? v.at.toMillis() : Date.now() });
+  }
+  return out;
+}
+function renderRooms() {
+  const pairs = pairsOf();
+  const rest = ROSTER.filter((r) => !assigned.has(keyName(r.name)));
+  const restW = rest.filter((r) => r.gender === "여").length, restM = rest.length - restW;
+  $("roomLeft").textContent = rest.length
+    ? `남은 선생님 ${rest.length}명 (여 ${restW} · 남 ${restM}) · 배정 ${pairs.length}팀`
+    : `모든 선생님이 배정되었습니다. (${pairs.length}팀)`;
+  $("roomList").innerHTML = pairs.length
+    ? `<table><thead><tr><th>팀</th><th>성별</th><th></th></tr></thead><tbody>` +
+      pairs.map((p) => `<tr><td class="pair">${esc(p.a)} <span class="x">·</span> ${esc(p.b)}</td>` +
+        `<td>${assigned.get(keyName(p.a)).gender}</td>` +
+        `<td><button type="button" data-unpair="${esc(keyName(p.a))}">팀 풀기</button></td></tr>`).join("") +
+      "</tbody></table>"
+    : '<p class="empty">아직 배정된 팀이 없습니다.</p>';
+}
+$("roomList").addEventListener("click", async (e) => {
+  const k = e.target.dataset && e.target.dataset.unpair;
+  if (!k) return;
+  const me = assigned.get(k);
+  if (!me) return;
+  if (!confirm(`${me.name} · ${me.partner} 팀을 풀까요? 다시 배정할 수 있습니다.`)) return;
+  try {
+    const b = writeBatch(db);
+    b.delete(doc(ASSIGN, keyName(me.name)));
+    b.delete(doc(ASSIGN, keyName(me.partner)));
+    await b.commit();
+    setRoomMsg(`${me.name} · ${me.partner} 팀을 풀었습니다.`);
+    syncRooms();
+  } catch (err) { alert("팀 풀기 실패: " + (err.code || err.message)); }
+});
+
+// 구글 시트 [방배정] 탭을 현재 배정으로 다시 쓴다(서버가 명단·성별을 검사). 관리자 로그인 때만 상태 표시.
+let roomSyncTimer = null;
+function syncRooms() {
+  clearTimeout(roomSyncTimer);
+  roomSyncTimer = setTimeout(async () => {
+    const st = $("roomSync");
+    try {
+      st.textContent = "시트 맞추는 중…";
+      const res = await fetch("https://admin.kakainfo.com/api/temp-sheet", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ event: EVENT, mode: "rooms", pairs: pairsOf() }),
+      });
+      const out = await res.json().catch(() => ({}));
+      st.textContent = out.ok ? `시트 [방배정] 맞춤 완료 (${out.pairs}팀)` : "시트 맞추기 실패: " + (out.error || res.status);
+    } catch (err) {
+      st.textContent = "시트 맞추기 실패: " + (err.message || err);
+    }
+  }, 800);
+}
+
 // ── 로그인 · 결과(관리자만) ──
 const authBox = $("auth");
 addEventListener("scroll", () => authBox.classList.toggle("scrolled", scrollY > 120), { passive: true });
@@ -367,6 +569,7 @@ let unsub = null, rows = [];
 onAuthStateChanged(auth, (user) => {
   $("loginBtn").hidden = !!user;
   $("logoutBtn").hidden = !user;
+  $("roomSync").hidden = !user;
   $("who").hidden = !user;
   $("who").textContent = user ? user.email : "";
   $("adminMsg").hidden = true;
