@@ -537,7 +537,7 @@ function startLive() {
   import('/firebase-config.js').then(({ db }) => studentLive({
     db, courseIds: today.courses.map(c => c.id),
     open: async (id, slide) => {
-      await splitClose();
+      pipClose(); await splitClose();
       const d = await loadDoc(id); if (!d) return null;
       // 고정 중에도 학생이 쓰게: 확인 문제(코드 포함) 풀기·도구 [열기](그 도구 화면으로 — 돌아오면 다시 선생님 장을 따라감)
       const slides = splitSlides(localized(d.doc, lang)).map(s => renderBlocks(s, { mode: 'slide', act: true, lang }));
@@ -546,7 +546,7 @@ function startLive() {
       fillTools(D.el, id, true); paintQuiz(id, D.el);
       return D;
     },
-    close: id => { splitClose(); if (location.hash !== '#lesson=' + id) location.hash = '#lesson=' + id; },
+    close: id => { pipClose(); splitClose(); if (location.hash !== '#lesson=' + id) location.hash = '#lesson=' + id; },
   }));
 }
 
@@ -573,7 +573,7 @@ document.addEventListener('click', e => {
   if (b?.dataset.railMax !== undefined) { railMax = !railMax; paintRail(currentId()); return; }
   if (b?.dataset.ntab) { tabSub = b.dataset.ntab === 'sub'; paintRail(currentId()); scrollTo(0, 0); return; }
   const bm = e.target.closest('.kdeck a.kd-bm');
-  if (bm && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) { e.preventDefault(); popRight(bm.href); return; }
+  if (bm && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) { e.preventDefault(); pipWindow(); popRight(bm.href); return; } // 선생님 화면 PiP 를 먼저(사용자 클릭은 한 번만 쓸 수 있다)
   const op = e.target.closest('a[data-inline]');
   if (op && op.closest('.kdeck') && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) { e.preventDefault(); splitToggle(op); return; }
   if (op && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0 && inRail(op)) { e.preventDefault(); railToggle(op.closest('.kd-tool').dataset.block); return; }
@@ -657,6 +657,25 @@ function splitBig(b) {
   } else { pipOff(deck); deck.classList.add('is-split'); }
   dispatchEvent(new Event('resize'));
 }
+// 다른 사이트로 나갈 때: 선생님 화면을 크롬의 항상 위 작은 창(Document PiP)으로 띄운다 — 다른 창·탭 위에 떠 있고, 선생님이 넘기는 장을 계속 따라간다.
+// PiP 를 못 쓰는 브라우저는 그대로 둔다. 사용자 클릭이 있어야 해서 외부 링크를 누르는 순간에만 연다.
+let pipWin = null;
+function pipWindow() {
+  const deck = document.querySelector('.kdeck');
+  if (pipWin || !deck || !('documentPictureInPicture' in window)) return;
+  documentPictureInPicture.requestWindow({ width: 480, height: 270 }).then(w => {
+    if (!deck.parentNode) { w.close(); return; }
+    pipWin = w;
+    for (const n of document.head.querySelectorAll('style, link[rel="stylesheet"]')) w.document.head.append(n.cloneNode(true));
+    w.document.documentElement.className = document.documentElement.className; w.document.documentElement.lang = lang;
+    w.document.body.className = document.body.className; w.document.body.style.margin = '0';
+    deck.classList.remove('is-split', 'is-pip'); deck.style.cssText = ''; deck.querySelector('.kdeck-pip__bar')?.remove();
+    w.document.body.append(deck); dispatchEvent(new Event('resize'));
+    w.addEventListener('resize', () => dispatchEvent(new Event('resize')));
+    w.addEventListener('pagehide', () => { pipWin = null; if (deck.parentNode) { document.body.append(deck); dispatchEvent(new Event('resize')); } });
+  }).catch(err => console.warn('PiP', err?.message || err));
+}
+const pipClose = () => { const w = pipWin; pipWin = null; w?.close(); };
 document.addEventListener('click', e => { const sb = e.target.closest('[data-split]'); if (!sb) return; if (sb.dataset.split === 'close') splitClose(); else splitBig(sb); });
 const currentId = () => location.hash.startsWith('#lesson=') ? location.hash.slice(8) : today?.current;
 // 펼친 칸·게시판은 읽기 폭(720)보다 넓게: 본문 단(왼쪽 목록 오른쪽 전체)의 가운데, 최대 1200

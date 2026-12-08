@@ -32,6 +32,7 @@ await env.withSecurityRulesDisabled(async c => {
     { id: 'qz', type: 'tool', data: { tool: 'quiz', title: '확인', questions: [{ id: 'q1', type: 'mc', q: '판단 기호는?', options: ['네모', '마름모'], answer: 1 }, { id: 'q2', type: 'sa', q: '시작 기호 모양', answer: '둥근 상자|타원' }] } },
     { id: 'ex', type: 'tool', data: { tool: 'exam', title: '단원 평가' } },
     { id: 'py', type: 'tool', data: { tool: 'python', title: '코드로 해 보기', starter: 'print(1)' } },
+    { id: 'bm', type: 'bookmark', data: { url: 'http://localhost:1/ebs', title: '외부 도구' } },
     { id: 'cs', type: 'code', data: { code: 'print("보기")', lang: 'python', run: 'show' } },
     { id: 'ct', type: 'code', data: { code: 'print(2)', lang: 'python', run: 'try' } },
   ], tr: { en: { p1: { src: 'x', data: { text: 'A flowchart shows steps.' } } } } });
@@ -157,6 +158,14 @@ try {
   const edge = async s => sp.evaluate(q => { const r = document.querySelector(q).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; }, s);
   const [dl, dr] = await edge('.kdeck'), [pl, pr] = await edge('.kdeck-split'), vw = await sp.evaluate(() => innerWidth);
   ok('도구 [열기] = 오른쪽 절반 분할(장은 왼쪽 절반), 새 화면으로 안 감', sp.url() === urlBefore && dl === 0 && Math.abs(dr - vw / 2) <= 2 && Math.abs(pl - vw / 2) <= 2 && pr === vw && /embed=1/.test(await sp.getAttribute('.kdeck-split iframe', 'src')));
+  // 다른 사이트로 나갈 때: 선생님 화면이 항상 위 작은 창(Document PiP)으로 따라간다
+  const pgs = []; ctx.on('page', q => pgs.push(q));
+  await sp.click(`${on} a.kd-bm`); await until(async () => pgs.length >= 2, 8000);
+  const inPip = await until(async () => { for (const q of pgs) { try { if (await q.evaluate(() => !!document.querySelector('.kdeck'))) return true; } catch { /* 창이 아직 */ } } return false; });
+  ok('외부 링크를 누르면 선생님 화면이 PiP 창으로 뜸(우리 화면에선 빠짐)', !!inPip && !(await sp.$('.kdeck')));
+  for (const q of pgs) await q.close().catch(() => {});
+  await until(async () => !!(await sp.$('.kdeck')));
+  ok('PiP 창을 닫으면 선생님 화면이 다시 이 화면으로', !!(await sp.$('.kdeck')));
   // 큰 화면: 도구는 전체, 선생님 화면은 작은 창으로 떠 있다(옮기기·크기 조절) → 다시 누르면 반반
   await sp.click('.kdeck-split [data-split="big"]'); await sp.waitForSelector('.kdeck.is-pip', { timeout: 5000 });
   const [bl, br] = await edge('.kdeck-split'), pip = await sp.evaluate(() => { const r = document.querySelector('.kdeck').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), Math.round(r.right), Math.round(r.bottom), innerWidth, innerHeight]; });
