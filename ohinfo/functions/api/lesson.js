@@ -170,7 +170,7 @@ async function actionDoc(db, student, lessonId, studentId = '') {
   for (let i = 0; i < blocks.length; i++) if (blocks[i].data?.assess) blocks[i] = strip(blocks[i]);
   for (const b of quizBlocks) b.data = quizPublic(b.data);
   for (const m of Object.values(tr)) for (const b of quizBlocks) if (m[b.id]) m[b.id] = { ...m[b.id], data: quizPublic(m[b.id].data) };
-  return json({ course: pickCourse(course), lesson: pickLesson({ ...lesson, id: lessonId, no: me?.no }), doc: { blocks, tr }, quiz, progress, help, labs, assess, texts });
+  return json({ course: pickCourse(course), lesson: pickLesson({ ...lesson, id: lessonId, no: me?.no }), doc: { blocks, tr, theme: d?.theme || '' }, quiz, progress, help, labs, assess, texts });
 }
 
 // ── 학생 작업(파이썬) ──

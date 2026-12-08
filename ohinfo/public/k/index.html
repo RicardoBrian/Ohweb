@@ -21,8 +21,8 @@
 <link rel="modulepreload" href="/kaka/logo.js?v=1128">
 <link rel="modulepreload" href="/kaka/icons.js?v=1137">
 <link rel="modulepreload" href="/k/board.js?v=1128">
-<link rel="modulepreload" href="/kaka/render.js?v=1201">
-<link rel="modulepreload" href="/kaka/deck.js?v=1142">
+<link rel="modulepreload" href="/kaka/render.js?v=1202">
+<link rel="modulepreload" href="/kaka/deck.js?v=1205">
 <link rel="modulepreload" href="/kaka/live.js?v=1134">
 <link rel="modulepreload" href="/k/back.js">
 <link rel="modulepreload" href="/exam-lock.js">
@@ -182,8 +182,8 @@ import { session, api, getLang, setLang, esc, nameIn, stuNo, logout } from '/k/s
 import { LOGO_SVG } from '/kaka/logo.js?v=1128';
 import { icon } from '/kaka/icons.js?v=1137';
 import { mountBoard, BOARD_CSS } from '/k/board.js?v=1128';
-import { LANGS, fsDecode, localized, renderBlocks, splitSlides, clean, DOC_CSS } from '/kaka/render.js?v=1201';
-import { openDeck, DECK_CSS } from '/kaka/deck.js?v=1142';
+import { LANGS, fsDecode, localized, renderBlocks, slideOf, splitSlides, clean, DOC_CSS } from '/kaka/render.js?v=1202';
+import { openDeck, DECK_CSS } from '/kaka/deck.js?v=1205';
 import { studentLive, LIVE_CSS } from '/kaka/live.js?v=1134';
 import { markReturn, clearReturn } from '/k/back.js';
 // 도구 [열기]로 넘어가면 그 화면에 큰 [돌아가기]를 띄운다(§8.36). 여기로 돌아오면 지운다.
@@ -549,9 +549,9 @@ function startLive() {
       const d = await loadDoc(id); if (!d) return null;
       await liveStart(); // 언어 고르기(= 작은 창 켜기). lang 이 바뀌었을 수 있어 그 뒤에 장을 그린다
       // 고정 중에도 학생이 쓰게: 확인 문제(코드 포함) 풀기·도구 [열기](그 도구 화면으로 — 돌아오면 다시 선생님 장을 따라감)
-      const slides = splitSlides(localized(d.doc, lang)).map(s => renderBlocks(s, { mode: 'slide', act: true, lang }));
-      const make = () => openDeck({ slides, lang, start: curLive?.D?.index?.() ?? slide, locked: true, closable: false, title: nm(d.lesson), eyebrow: nm(d.course), address: 'kakainfo.com' });
-      const D = openDeck({ slides, lang, start: slide, locked: true, closable: false, title: nm(d.lesson), eyebrow: nm(d.course), address: 'kakainfo.com',
+      const slides = splitSlides(localized(d.doc, lang)).map(s => slideOf(s, { mode: 'slide', act: true, lang }, d.doc.theme));
+      const make = () => openDeck({ slides, lang, start: curLive?.D?.index?.() ?? slide, locked: true, closable: false, theme: d.doc.theme || '', title: nm(d.lesson), eyebrow: nm(d.course), address: 'kakainfo.com' });
+      const D = openDeck({ slides, lang, start: slide, locked: true, closable: false, theme: d.doc.theme || '', title: nm(d.lesson), eyebrow: nm(d.course), address: 'kakainfo.com',
         extra: PIP_OK ? `<button type="button" data-a="pip" aria-label="${esc(t().pipBtn)}" title="${esc(t().pipBtn)}">${PIP_ICON}</button>` : '', onAction: a => { if (a === 'pip') pipToggle(); } });
       D.el.dataset.lesson = encodeURIComponent(id);
       fillTools(D.el, id, true); paintQuiz(id, D.el);

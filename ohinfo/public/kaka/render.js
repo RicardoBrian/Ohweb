@@ -307,10 +307,22 @@ export function splitSlides(blocks) {
   const out = [[]];
   for (const b of blocks) {
     if (b.type === 'slide') { out.push([]); continue; }
-    if (split && headLv(b) === split && out.at(-1).length) out.push([]);
+    const cur = out.at(-1); // 막 [3단 제목]만 놓인 장이면(발표 테마의 단계 알약) 그 뒤 2단 제목은 같은 장
+    if (split && headLv(b) === split && cur.length && !(split === 2 && cur.length === 1 && headLv(cur[0]) === 3)) out.push([]);
     out.at(-1).push(b);
   }
   return out.filter(s => s.some(b => b.type !== 'note'));
+}
+
+// 발표 테마(ebs = PPT 모양: 파란 바탕·회색 카드·위쪽 창 막대). 장 맨 앞이 [3단 제목 + 2단 제목]이면 막대(단계 알약 + 제목)로 빼고,
+// [2단 제목]만 있으면 제목만 막대로. 나머지는 본문. 테마 없으면 그대로.
+export function slideOf(blocks, opt, theme) {
+  if (!theme) return renderBlocks(blocks, opt);
+  const lv = b => b?.type === 'header' ? (b.data?.level || 2) : 0;
+  let i = 0, pill = '', title = '';
+  if (lv(blocks[0]) === 3 && lv(blocks[1]) === 2) { pill = clean(blocks[0].data.text); title = clean(blocks[1].data.text); i = 2; }
+  else if (lv(blocks[0]) === 2) { title = clean(blocks[0].data.text); i = 1; }
+  return { html: renderBlocks(blocks.slice(i), opt), bar: i ? { pill, title } : null };
 }
 
 export const DOC_CSS = `
