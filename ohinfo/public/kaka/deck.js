@@ -112,7 +112,7 @@ export function openDeck({ slides, title = '', eyebrow = '', address = '', lang 
     inner.style.right = 'auto'; inner.style.width = `${(W - PAD * 2) / f}px`; inner.style.transform = `scale(${f})`;
   }
   function layout() {
-    const scale = Math.min(innerWidth / W, innerHeight / H);
+    const scale = Math.min((deck.clientWidth || innerWidth) / W, (deck.clientHeight || innerHeight) / H); // 도구를 옆에 열면 deck 이 절반 폭(.is-split)
     canvas.style.transform = `translate(-50%, -50%) scale(${scale})`;
     els.forEach(fit);
   }
