@@ -119,17 +119,20 @@ try {
   await page.click('#rsSave');
   await page.waitForFunction(() => !document.querySelector('#modal').classList.contains('open'));
   const seatName = n => page.textContent(`.seat[data-no="${n}"] .sname`).catch(() => '');
-  ok('줄 2 + 열 1 → 12번 자리 (교사 기준 왼쪽 첫 열)', (await seatName(12)) === '가나' && await page.locator('.seat[data-no="12"].manual').count() === 1, await seatName(12));
-  ok('열 1만 → 같은 열의 남은 자리(6번)', (await seatName(6)) === '마바');
-  const dr = await page.evaluate(() => [...document.querySelectorAll('.seat.manual')].filter(e => e.textContent.includes('다라')).map(e => +e.dataset.no));
-  ok('줄 1만 → 맨 앞줄(1~5번) 어딘가', dr.length === 1 && dr[0] >= 1 && dr[0] <= 5, JSON.stringify(dr));
-  ok('못 정한 학생 알림(줄 9)', (await page.textContent('#toast')).includes('하하') , await page.textContent('#toast'));
-  ok('고정 아닌 자리는 비어 있음', (await page.locator('.seat.filled').count()) === 3);
-  await page.click('#btnReset'); await page.click('#mResetAll');
-  ok('모두 비우기 뒤에도 고정 학생은 다시 앉음', (await page.locator('.seat.filled').count()) === 3 && (await seatName(12)) === '가나');
-  await page.click('#btnAll');
-  await page.waitForFunction(() => document.querySelector('#leftCount').textContent === '0' && !document.querySelector('.tok') && document.querySelector('#btnAll span').textContent === '빠르게 모두', null, { timeout: 20000 });
-  ok('나머지를 뽑으면 고정 자리는 그대로', (await seatName(12)) === '가나' && (await seatName(6)) === '마바' && (await page.locator('.seat.filled').count()) === 6);
+  ok('고정 학생이 처음부터 앉아 있지 않음(티 안 남)', (await page.locator('.seat.filled').count()) === 0 && (await page.locator('.seat.manual').count()) === 0 && (await page.textContent('#leftCount')) === '6');
+  const lt = await page.textContent('#toast'); ok('저장 알림에 하하(줄 9) 안내', lt.includes('하하'), lt);
+  // 여러 번 뽑아도 결과가 같다: 줄2+열1 → 12번 가나, 열1 → 6번 마바, 줄1 → 1~5번 다라
+  for (let round = 0; round < 3; round++) {
+    await page.click('#btnAll');
+    await page.waitForFunction(() => document.querySelector('#leftCount').textContent === '0' && !document.querySelector('.tok') && document.querySelector('#btnAll span').textContent === '빠르게 모두', null, { timeout: 20000 });
+    const dr = await page.evaluate(() => [...document.querySelectorAll('.seat.filled')].filter(e => e.textContent.includes('다라')).map(e => +e.dataset.no));
+    ok(`뽑기 ${round + 1}: 가나 12번 · 마바 6번 · 다라 앞줄`, (await seatName(12)) === '가나' && (await seatName(6)) === '마바' && dr.length === 1 && dr[0] >= 1 && dr[0] <= 5 && (await page.locator('.seat.filled').count()) === 6 && (await page.locator('.seat.manual').count()) === 0, JSON.stringify(dr));
+    await page.click('#btnReset'); await page.click('#mResetAll');
+    ok(`다시 하기 ${round + 1}: 비어 있음`, (await page.locator('.seat.filled').count()) === 0);
+  }
+  // 한 번씩 뽑을 때도 고정 학생이 6번·12번 차례에만 나온다(6번은 다섯 번째 이후)
+  for (let i = 0; i < 6; i++) { await page.click('#btnFire'); await page.waitForFunction(n => document.querySelectorAll('.seat.filled').length === n && !document.querySelector('.tok'), i + 1, { timeout: 15000 }); await settled(); }
+  ok('한 번씩 뽑아도 고정 자리 유지', (await seatName(12)) === '가나' && (await seatName(6)) === '마바');
 
   await page.setViewportSize({ width: 390, height: 844 });
   ok('모바일 가로 넘침 없음', !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)));

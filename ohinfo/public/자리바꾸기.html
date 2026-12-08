@@ -435,6 +435,7 @@ const cleanRoom = r => ({ id: r.id, name: r.name || '이름 없는 교실', rows
 let students = [], classes = [], classByKey = {};
 let rooms = [];
 let curClass = null, curRoom = null, idx = { noByCell: [], cellByNo: [null], count: 0 };
+let reserved = new Map();   // 자리 번호 → 학생 id: 고정 학생이 뽑기에서 나올 자리(화면에는 안 보임)
 let assign = new Map();     // 자리 번호 → { id, number, name, manual }
 let excluded = new Set();   // 결석(뽑기에서 뺌) 학생 ID
 let undoStack = [];
@@ -460,11 +461,12 @@ const saveRooms = () => store.set('rooms', rooms.map(({ id, name, rows, cols, ce
 const saveRosters = () => store.set('rosters', rosters);
 // 지금 배치는 반 × 교실마다 자동 저장 — 새로 고침해도 그대로
 const draftKey = () => curClass && curRoom?.id ? `draft_${curClass.key}_${curRoom.id}` : '';
-function saveDraft() { const k = draftKey(); if (k) store.set(k, { assign: [...assign], excluded: [...excluded] }); }
+function saveDraft() { const k = draftKey(); if (k) store.set(k, { assign: [...assign], excluded: [...excluded], reserved: [...reserved] }); }
 function loadDraft() {
   const k = draftKey(), d = k && store.get(k, null); if (!d) return;
   (d.assign || []).forEach(([no, p]) => { if (no >= 1 && no <= idx.count && p?.id) assign.set(no, p); });
   (d.excluded || []).forEach(id => excluded.add(id));
+  (d.reserved || []).forEach(([no, id]) => { if (no >= 1 && no <= idx.count && id) reserved.set(no, id); });
 }
 
 function fillSelects() {
@@ -523,6 +525,7 @@ const TPL_HELP = [
   '번호·이름: 학생마다 한 줄. 이름이 빈 줄은 건너뜁니다.',
   '앞에서 줄·왼쪽에서 열: 자리를 미리 정해 둘 학생만 적고 나머지는 비워 두세요. 비운 학생은 뽑기로 정해집니다.',
   '기준: 교사가 교탁에서 교실을 바라볼 때(화면의 [교사 시점] 그대로). 앞에서 1번째 줄 = 교탁 바로 앞줄, 왼쪽에서 1번째 열 = 교사 기준 맨 왼쪽.',
+  '화면에는 고정 표시가 없습니다. 뽑기를 하면 다른 학생처럼 뽑혀서 정해 둔 자리에 앉습니다.',
   '줄만 적기: 줄 1 → 맨 앞줄 중 빈자리에 무작위로 앉습니다.',
   '열만 적기: 열 1 → 왼쪽 첫 열 중 빈자리에 무작위로 앉습니다.',
   '줄과 열 같이 적기: 줄 2 + 열 3 → 앞에서 2번째 줄 왼쪽에서 3번째 자리에 딱 그 자리.',
@@ -608,7 +611,7 @@ function openRosterEditor(roster) {
     rosters = rosters.filter(r => r.id !== id).concat({ id, name, students });
     saveRosters(); buildClasses();
     delete $('modal').dataset.lock; closeModal();
-    setClass(id); resetDraw(); const bad = applyFixed(); fillSelects(); renderAll();
+    setClass(id); resetDraw(); const bad = applyFixed(true); fillSelects(); renderAll();
     if (!bad.length) toast(`${name} 명렬표를 저장했습니다 (${students.length}명).`);
     if (!rooms.length) setTimeout(() => openRoomEditor(null), 300);
   };
@@ -789,11 +792,17 @@ $('selTheme').onchange = e => { if (busy || runAll) { $('selTheme').value = them
 // 한 번 뽑기: 남은 학생 중 하나를 고르고 → 테마 연출 → 다음 빈자리(번호 순)로 날린다
 async function fireOnce(fast = false) {
   if (busy || !curRoom) return false;
-  const list = pool(), seatNo = nextEmptySeat();
+  applyFixed();
+  const list = pool(); let seatNo = nextEmptySeat();
   if (!list.length) { toast('남은 학생이 없습니다.'); return false; }
   if (!seatNo) { toast(`자리가 모자랍니다 — ${list.length}명이 남았어요. 교실 모양에 자리를 더 만들어 주세요.`, 4000); return false; }
   busy = true; pickNo = 0; hideReveal(); renderButtons(); $('selTheme').disabled = true;
-  const chosen = list[Math.floor(crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32 * list.length)];
+  const rnd = arr => arr[Math.floor(crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32 * arr.length)];
+  // 자리 고정: 차례가 예약된 자리에 오면 그 학생이 뽑히고, 그 밖에는 예약 없는 학생 중에서 뽑는다(남은 게 예약된 학생뿐이면 그 학생의 자리로 간다)
+  const rsvIds = new Set(reserved.values()), forced = list.find(s => s.id === reserved.get(seatNo)), open = list.filter(s => !rsvIds.has(s.id));
+  let chosen = forced || (open.length ? rnd(open) : rnd(list));
+  if (!forced && !open.length) seatNo = [...reserved].find(([, id]) => id === chosen.id)?.[0] || seatNo;
+  reserved.delete(seatNo);
   const p = person(chosen), color = colorOf(chosen.id);
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   try {
@@ -806,7 +815,7 @@ async function fireOnce(fast = false) {
     const from = await theme.play({ items, chosen: me, fast, reduce, target: to0 });
     if (big) spotOut();
     await fly(showNum(p), color, theme.token, from, centerOf(seatEl(seatNo) || target), fast ? 360 : reduce ? 300 : 850);
-    snapshot(); assign.set(seatNo, p); touch();
+    snapshot(); assign.set(seatNo, p); reserved.delete(seatNo); touch();
     renderRoom(); renderStage(); renderRoster();
     const el = seatEl(seatNo); el?.classList.add('landed');
     if (el) sparks(centerOf(el), fast ? 6 : 14);
@@ -884,10 +893,10 @@ $('btnFire').onclick = () => fireOnce(false);
 $('btnAll').onclick = fireAll;
 $('btnUndo').onclick = () => { const s = undoStack.pop(); if (!s) return; assign = s.assign; excluded = s.excluded; pickNo = 0; touch(); renderAll(); };
 $('btnReset').onclick = () => {
-  openModal(`<div class="modal-head">다시 하기</div><div class="modal-body">앉힌 자리를 모두 비울까요? (결석 표시는 그대로 두고, 명렬표에서 자리를 정해 둔 학생은 다시 그 자리에 앉힙니다)</div>
+  openModal(`<div class="modal-head">다시 하기</div><div class="modal-body">앉힌 자리를 모두 비울까요? (결석 표시는 그대로 둡니다)</div>
     <div class="modal-foot"><button class="btn" data-close>취소</button><button class="btn" id="mResetDraw">뽑은 자리만 비우기</button><button class="btn danger" id="mResetAll">모두 비우기</button></div>`);
-  $('mResetDraw').onclick = () => { snapshot(); [...assign].forEach(([k, v]) => { if (!v.manual) assign.delete(k); }); pickNo = 0; touch(); closeModal(); renderAll(); };
-  $('mResetAll').onclick = () => { snapshot(); assign.clear(); pickNo = 0; applyFixed(); touch(); closeModal(); renderAll(); };
+  $('mResetDraw').onclick = () => { snapshot(); [...assign].forEach(([k, v]) => { if (!v.manual) assign.delete(k); }); reserved.clear(); applyFixed(); pickNo = 0; touch(); closeModal(); renderAll(); };
+  $('mResetAll').onclick = () => { snapshot(); assign.clear(); reserved.clear(); applyFixed(); pickNo = 0; touch(); closeModal(); renderAll(); };
 };
 $('btnSpot').onclick = () => { spotOn = !spotOn; store.set('spot', spotOn); renderButtons(); toast(spotOn ? '뽑을 때 무대를 크게 보여 줍니다.' : '무대를 제자리에서 보여 줍니다.'); };
 $('btnFlip').onclick = () => { flipped = !flipped; store.set('flip', flipped); renderRoom(); renderButtons(); };
@@ -913,26 +922,30 @@ document.addEventListener('keydown', e => {
 
 // ── 반·교실 바꾸기 ──
 function confirmDiscard(go) { go(); }
-function resetDraw() { assign = new Map(); excluded = new Set(); undoStack = []; dirty = false; pickNo = 0; loadDraft(); applyFixed(); }
+function resetDraw() { assign = new Map(); reserved = new Map(); excluded = new Set(); undoStack = []; dirty = false; pickNo = 0; loadDraft(); applyFixed(); }
 
 // ── 자리 고정 ──
-// 명렬표의 "앞에서 줄"·"왼쪽에서 열"대로 학생을 미리 앉힌다('고정' 표시). 줄·열 모두 있으면 그 자리, 하나만 있으면 그 줄·열의 빈자리 무작위,
+// 명렬표의 "앞에서 줄"·"왼쪽에서 열"대로 학생이 앉을 자리를 미리 정해 두되(reserved) 화면에는 드러내지 않는다.
+// 뽑기는 평소처럼 돌고, 차례가 그 자리에 오면 그 학생이 '뽑혀서' 앉는다. 줄·열 모두 있으면 그 자리, 하나만 있으면 그 줄·열의 빈자리 무작위,
 // "1-2" 처럼 범위도 된다. 줄은 앞(칠판 쪽)부터, 열은 교사 기준 왼쪽(= 교사 시점 화면의 왼쪽)부터 세고, 자리가 없는 통로 줄·열은 세지 않는다.
 function parseSpan(v) {
   const t = String(v ?? '').trim(); if (!t) return null;
   const m = t.match(/^(\d{1,2})\s*(?:[-~]\s*(\d{1,2}))?$/); if (!m) return 'bad';
   const a = +m[1], b = m[2] ? +m[2] : a; return a >= 1 && b >= a ? [a, b] : 'bad';
 }
-function applyFixed() {
+function applyFixed(report = false) {
   if (!curClass || !curRoom || !idx.count) return [];
+  const byId = new Map(classStudents().map(s => [s.id, s])), taken = assignedIds();
+  // 이미 정한 예약 중 쓸 수 없게 된 것(자리가 찼음·앉았음·결석·줄열이 바뀜)은 버린다
+  for (const [n, id] of [...reserved]) { const s = byId.get(id); if (!s || assign.has(n) || taken.has(id) || excluded.has(id) || !(s.fixRow || s.fixCol)) reserved.delete(n); }
   const { rows, cols, cells } = curRoom;
   const rowRank = new Array(rows).fill(0), colRank = new Array(cols).fill(0); let rk = 0;
   for (let r = 0; r < rows; r++) if (cells.slice(r * cols, r * cols + cols).includes('s')) rowRank[r] = ++rk;
   rk = 0;
   for (let c = cols - 1; c >= 0; c--) { for (let r = 0; r < rows; r++) if (cells[r * cols + c] === 's') { colRank[c] = ++rk; break; } }
-  const bad = [], used = assignedIds(), plans = [];
+  const bad = [], have = new Set(reserved.values()), plans = [];
   for (const s of classStudents()) {
-    if ((!s.fixRow && !s.fixCol) || used.has(s.id) || excluded.has(s.id)) continue;
+    if ((!s.fixRow && !s.fixCol) || taken.has(s.id) || excluded.has(s.id) || have.has(s.id)) continue;
     const rs = parseSpan(s.fixRow), cs = parseSpan(s.fixCol);
     if (rs === 'bad' || cs === 'bad') { bad.push(`${s.name}(줄·열을 숫자로 적어 주세요)`); continue; }
     const match = n => { const i = idx.cellByNo[n], r = Math.floor(i / cols), c = i % cols;
@@ -943,12 +956,11 @@ function applyFixed() {
   }
   plans.sort((a, b) => a.all.length - b.all.length); // 자리가 좁게 정해진 학생부터
   for (const { s, all } of plans) {
-    const free = all.filter(n => !assign.has(n));
+    const free = all.filter(n => !assign.has(n) && !reserved.has(n));
     if (!free.length) { bad.push(`${s.name}(그 자리가 이미 찼음)`); continue; }
-    assign.set(free[Math.floor(Math.random() * free.length)], { ...person(s), manual: true });
+    reserved.set(free[Math.floor(Math.random() * free.length)], s.id);
   }
-  if (plans.length || bad.length) touch();
-  if (bad.length) toast('자리를 고정하지 못한 학생: ' + bad.join(', ') + ' — 일반 뽑기로 돌립니다.', 7000);
+  if (report && bad.length) toast('자리를 고정하지 못한 학생: ' + bad.join(', ') + ' — 일반 뽑기로 돌립니다.', 7000);
   return bad;
 }
 function setClass(key) { curClass = classByKey[key] || null; store.set('class', key); }
