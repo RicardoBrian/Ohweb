@@ -7,7 +7,9 @@ import { fsEncode, textsOf, withTexts, needsTr, srcKey } from '../../ohinfo/publ
 import { readFileSync } from 'node:fs';
 // 번역(중·러·영)은 AI 번역 API 가 아니라 이 파일에 미리 써 둔 것을 그대로 넣는다(한국어 문장 → 언어별 번역).
 const TRMAP = JSON.parse(readFileSync(new URL('./ebs-textmining-tr.json', import.meta.url), 'utf8'));
-const trOf = blocks => Object.fromEntries(['zh', 'ru', 'en'].map(lang => [lang, Object.fromEntries(blocks.filter(needsTr).map(b => [b.id, { src: srcKey(b), data: withTexts(b, textsOf(b).map(t => TRMAP[t]?.[lang] ?? (String(t).trim() ? (console.log('번역 없음:', t), t) : t))) }]))]));
+// 2단(cols)·접기(toggle) 안쪽 블록도 번역해야 한다(예전엔 맨 위 블록만 해서 안쪽이 한국어로 남았다)
+const flat = bs => bs.flatMap(b => [b, ...flat((b.data?.cols || []).flat()), ...flat(b.data?.blocks || [])]);
+const trOf = blocks => Object.fromEntries(['zh', 'ru', 'en'].map(lang => [lang, Object.fromEntries(flat(blocks).filter(needsTr).map(b => [b.id, { src: srcKey(b), data: withTexts(b, textsOf(b).map(t => TRMAP[t]?.[lang] ?? (String(t).trim() ? (console.log('번역 없음:', t), t) : t))) }]))]));
 
 const APPLY = process.argv.includes('--apply');
 const COURSE = 'BWlWY7L3740zvSTOFYHB', UNIT = 'u-aimodel';
