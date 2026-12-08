@@ -18,8 +18,8 @@
 // 선생님 발표 — 엔진은 kakainfo.com/kaka/deck.js(ohnotion 발표와 같은 모양·조작, PLATFORM-DESIGN §3.4). 주소 #3 = 3번째 장(표지가 1).
 import { requireAdmin, db, doc, getDoc } from './k.js?v=1203';
 import { LANGS, fsDecode, localized, slideOf, splitSlides, DOC_CSS } from 'https://kakainfo.com/kaka/render.js?v=1202';
-import { openDeck, DECK_CSS } from 'https://kakainfo.com/kaka/deck.js?v=1205';
-import { teacherLive, LIVE_CSS, LIVE_BUTTONS } from 'https://kakainfo.com/kaka/live.js?v=1134';
+import { openDeck, DECK_CSS } from 'https://kakainfo.com/kaka/deck.js?v=1206';
+import { teacherLive, LIVE_CSS, LIVE_BUTTONS } from 'https://kakainfo.com/kaka/live.js?v=1135';
 import { answersPanel, ANS_BUTTON, ANS_CSS } from './present-answers.js?v=1140';
 
 await requireAdmin();
@@ -51,6 +51,7 @@ function open(start) {
     extra: (live ? LIVE_BUTTONS + (ans ? ANS_BUTTON : '') + '<span class="kdeck__sep"></span>' : '') + LANGS.map(([k, n]) => `<button type="button" class="lang" data-a="lang:${k}" aria-pressed="${k === lang}" aria-label="${n}" title="${n}">${{ ko: '한', zh: '中', ru: 'Ру', en: 'En' }[k]}</button>`).join(''),
     onSlide: i => { history.replaceState(null, '', `?doc=${q.get('doc')}&lang=${lang}#${i + 1}`); live?.slide(); ans?.slide(); },
     onBlank: () => live?.blank(),
+    onTimer: t => live?.timer(t),
     onAction: a => { if (a === 'ans') return ans?.toggle(); if (a === 'follow' || a === 'pen') return live?.action(a); if (a.startsWith('lang:')) { const at = deck.index(); lang = a.slice(5); reopening = true; deck.close(); reopening = false; open(at); } },
     onClose: () => {
       const w = live?.closed(!reopening); if (reopening) return;
