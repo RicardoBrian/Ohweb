@@ -27,6 +27,7 @@ await ctx.route('**/*', route => {
   const u = route.request().url();
   if (u.includes('cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js')) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(path.join(NM, 'html2canvas/dist/html2canvas.min.js')) });
   if (u.includes('cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js')) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(path.join(NM, 'jspdf/dist/jspdf.umd.min.js')) });
+  if (u.includes('cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js')) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(path.join(NM, 'xlsx/dist/xlsx.full.min.js')) });
   if (u.startsWith('http://localhost:')) return route.continue();
   return route.abort();
 });
@@ -41,13 +42,26 @@ try {
   await page.waitForSelector('#rsText', { timeout: 10000 });
   ok('처음 열면 명렬표 창', true);
   // 양식 내려받기 → 이름 채워 불러오기
-  const [tpl] = await Promise.all([page.waitForEvent('download'), page.click('#rsTpl')]);
+  const [tpl] = await Promise.all([page.waitForEvent('download'), page.click('#rsTplCsv')]);
   const tplText = readFileSync(await tpl.path(), 'utf8');
-  ok('양식 내려받기', tpl.suggestedFilename() === '명렬표_양식.csv' && tplText.startsWith('\uFEFF번호,이름') && tplText.includes('30,'), tpl.suggestedFilename());
-  const filledCsv = tplText.replace('1,\r\n', '1,김하늘\r\n').replace('2,\r\n', '2,이도윤\r\n');
+  ok('CSV 양식 내려받기 (작성법 포함)', tpl.suggestedFilename() === '명렬표_양식.csv' && tplText.startsWith('\uFEFF# 작성법') && tplText.includes('번호,이름,앞에서 줄,왼쪽에서 열') && tplText.includes('\r\n30,,,') && tplText.includes('교사 기준') , tpl.suggestedFilename());
+  const [tx] = await Promise.all([page.waitForEvent('download'), page.click('#rsTpl')]);
+  const txPath = await tx.path();
+  const xb = readFileSync(txPath);
+  ok('엑셀 양식 내려받기 (xlsx)', tx.suggestedFilename() === '명렬표_양식.xlsx' && xb.subarray(0, 2).toString() === 'PK', tx.suggestedFilename());
+  const XL = (await import('xlsx')).default;
+  const wbx = XL.read(xb), rowsx = XL.utils.sheet_to_json(wbx.Sheets['명렬표'], { header: 1, defval: '' });
+  ok('엑셀 양식 머리줄·작성법', rowsx[0].slice(0, 4).join('|') === '번호|이름|앞에서 줄|왼쪽에서 열' && String(rowsx[3][5]).includes('교사'), JSON.stringify(rowsx[0]));
+  // 엑셀 양식에 이름·줄·열을 채워 올리기
+  rowsx[1][1] = '김하늘'; rowsx[2][1] = '이도윤'; rowsx[2][2] = 1; rowsx[2][3] = 1;
+  const wb2 = XL.utils.book_new(); XL.utils.book_append_sheet(wb2, XL.utils.aoa_to_sheet(rowsx), '명렬표');
+  await page.setInputFiles('#rsFile', { name: '명렬표.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(XL.write(wb2, { type: 'buffer', bookType: 'xlsx' })) });
+  await page.waitForFunction(() => document.querySelector('#rsCount').textContent.startsWith('2명 인식됨'));
+  ok('엑셀 파일 불러오기 (줄·열 인식)', (await page.textContent('#rsCount')).includes('자리 고정 1명'), await page.textContent('#rsCount'));
+  const filledCsv = tplText.replace('\r\n1,,,', '\r\n1,김하늘,,').replace('\r\n2,,,', '\r\n2,이도윤,,');
   await page.setInputFiles('#rsFile', { name: '명렬표.csv', mimeType: 'text/csv', buffer: Buffer.from(filledCsv, 'utf8') });
   await page.waitForFunction(() => document.querySelector('#rsCount').textContent === '2명 인식됨');
-  ok('채운 양식 불러오기 (빈 줄 건너뜀)', true);
+  ok('채운 CSV 양식 불러오기 (빈 줄 건너뜀)', true);
   // 엑셀에서 복사한 것처럼: 머리줄 + 탭, 학번 칸이 섞인 줄, 번호 없는 줄
   await page.fill('#rsName', '2학년 3반');
   await page.fill('#rsText', '번호\t이름\n1\t김하늘\n2\t이도윤\n3 박서연\n4,최지호\n5\t20305\t정하린\n6 강민준\n7 조수아\n8 윤지우\n9 장서준\n10 임예린');
@@ -96,6 +110,26 @@ try {
   await page.click('#rsSave');
   await page.waitForFunction(() => !document.querySelector('#modal').classList.contains('open'));
   ok('명렬표 고친 뒤 배치 유지', (await page.locator('.seat.filled').count()) === 10 && (await page.textContent('#leftCount')) === '1');
+
+  // 자리 고정: 줄+열 = 그 자리, 열만/줄만 = 그 안에서 무작위, 없는 자리는 알림. 줄은 앞에서, 열은 교사 기준 왼쪽에서.
+  await page.click('#btnNewRoster');
+  await page.fill('#rsName', '고정반');
+  await page.fill('#rsText', '번호\t이름\t앞에서 줄\t왼쪽에서 열\n1\t가나\t2\t1\n2\t다라\t1\t\n3\t마바\t\t1\n4\t사아\t\t\n5\t자차\t\t\n6\t하하\t9\t1');
+  ok('줄·열 머리줄 인식', (await page.textContent('#rsCount')).includes('6명 인식됨 · 자리 고정 4명'), await page.textContent('#rsCount'));
+  await page.click('#rsSave');
+  await page.waitForFunction(() => !document.querySelector('#modal').classList.contains('open'));
+  const seatName = n => page.textContent(`.seat[data-no="${n}"] .sname`).catch(() => '');
+  ok('줄 2 + 열 1 → 12번 자리 (교사 기준 왼쪽 첫 열)', (await seatName(12)) === '가나' && await page.locator('.seat[data-no="12"].manual').count() === 1, await seatName(12));
+  ok('열 1만 → 같은 열의 남은 자리(6번)', (await seatName(6)) === '마바');
+  const dr = await page.evaluate(() => [...document.querySelectorAll('.seat.manual')].filter(e => e.textContent.includes('다라')).map(e => +e.dataset.no));
+  ok('줄 1만 → 맨 앞줄(1~5번) 어딘가', dr.length === 1 && dr[0] >= 1 && dr[0] <= 5, JSON.stringify(dr));
+  ok('못 정한 학생 알림(줄 9)', (await page.textContent('#toast')).includes('하하') , await page.textContent('#toast'));
+  ok('고정 아닌 자리는 비어 있음', (await page.locator('.seat.filled').count()) === 3);
+  await page.click('#btnReset'); await page.click('#mResetAll');
+  ok('모두 비우기 뒤에도 고정 학생은 다시 앉음', (await page.locator('.seat.filled').count()) === 3 && (await seatName(12)) === '가나');
+  await page.click('#btnAll');
+  await page.waitForFunction(() => document.querySelector('#leftCount').textContent === '0' && !document.querySelector('.tok') && document.querySelector('#btnAll span').textContent === '빠르게 모두', null, { timeout: 20000 });
+  ok('나머지를 뽑으면 고정 자리는 그대로', (await seatName(12)) === '가나' && (await seatName(6)) === '마바' && (await page.locator('.seat.filled').count()) === 6);
 
   await page.setViewportSize({ width: 390, height: 844 });
   ok('모바일 가로 넘침 없음', !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)));
