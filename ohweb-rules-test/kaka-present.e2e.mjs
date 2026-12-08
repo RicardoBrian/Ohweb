@@ -188,17 +188,7 @@ try {
   await tp.keyboard.press('ArrowRight'); await until(async () => (await sp.textContent('.kdeck__count')) === '3 / 3');
   await sp.click('.kdeck-split [data-split="close"]'); await until(async () => !(await sp.$('.kdeck-split')));
   ok('닫으면 장이 다시 전체 폭', Math.abs((await edge('.kdeck'))[1] - vw) <= 2);
-  // 고정이 켜질 때 언어 버튼 = 시작(작은 창도 같이)
-  await sp.evaluate(() => localStorage.setItem('kaka-pip', '1')); pgs.length = 0;
-  await tp.keyboard.press('l'); await until(async () => !(await sp.$('.kdeck')));
-  await tp.keyboard.press('l');
-  await sp.waitForSelector('.kdeck-start [data-l="ko"]', { timeout: 15000 });
-  ok('고정이 켜지면 언어 고르기 대화창(발표는 아직 안 그림)', !(await sp.$('.kdeck')) && (await sp.$$('.kdeck-start [data-l]')).length === 4);
-  await sp.click('.kdeck-start [data-l="ko"]'); await sp.waitForSelector('.kdeck.is-locked', { timeout: 15000 });
-  ok('언어 버튼을 누르면 그 언어로 시작 + 작은 창도 같이 열림', !(await sp.$('.kdeck-start')) && !!(await until(mirrorPage)));
-  await sp.evaluate(() => localStorage.setItem('kaka-pip', '0'));
-  for (const q of pgs) await q.close().catch(() => {});
-  await new Promise(r => setTimeout(r, 600));
+  ok('고정이 켜져도 언어 고르기 대화창이 안 뜸(작은 창은 외부 링크를 누를 때만)', !(await sp.$('.kdeck-start')));
   // 도구로 갔다가 돌아오기(§8.36): 도구 화면 왼쪽 아래 큰 [발표 화면으로 돌아가기] → 다시 선생님 장 (분할이 아닌 화면으로 간 경우)
   await sp.evaluate(async () => { (await import('/k/back.js')).markReturn({ lessonId: 'L1', live: true }); location.href = '/k/py.html?lesson=L1&block=py'; }); await sp.waitForURL(/\/k\/py\.html/);
   await sp.waitForSelector('.k-back-fab', { timeout: 15000 });

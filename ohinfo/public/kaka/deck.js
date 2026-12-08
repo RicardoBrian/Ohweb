@@ -73,38 +73,41 @@ body.k-presenting { overflow: hidden; }
 .kdeck--ebs .kslide__in p { margin: 0 0 12px; }
 .kdeck--ebs .kslide__in .kd-h2, .kdeck--ebs .kslide__in .kd-h3 { font-size: 1.15em; line-height: 1.25; margin: 0 0 12px !important; color: #4285F4; font-weight: 700; }
 .kdeck--ebs .kslide__in b { font-weight: 700; }
-.kdeck--ebs .kslide__in ul, .kdeck--ebs .kslide__in ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 14px; counter-reset: st; }
-.kdeck--ebs .kslide__in li { position: relative; background: #fff; border-radius: 18px; padding: 8px 22px 8px 88px; min-height: 64px; display: block; counter-increment: st; font-weight: 600; color: #4285F4; }
-.kdeck--ebs .kslide__in li::before { content: counter(st); position: absolute; left: 16px; top: 50%; transform: translateY(-50%); width: 52px; height: 52px; border-radius: 50%; background: #EA4335; color: #fff; display: grid; place-items: center; font: 800 30px/1 var(--font-sans); }
+.kdeck--ebs .kslide__in ul, .kdeck--ebs .kslide__in ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; counter-reset: st; }
+.kdeck--ebs .kslide__in li { position: relative; padding: 6px 10px 6px 80px; min-height: 60px; display: block; counter-increment: st; font-weight: 600; color: #202124; }
+.kdeck--ebs .kslide__in li::before { content: counter(st); position: absolute; left: 8px; top: 6px; width: 48px; height: 48px; border-radius: 50%; background: #EA4335; color: #fff; display: grid; place-items: center; font: 800 28px/1 var(--font-sans); }
 .kdeck--ebs .kslide__in li:nth-child(2)::before { background: #34A853; } .kdeck--ebs .kslide__in li:nth-child(3)::before { background: #4285F4; } .kdeck--ebs .kslide__in li:nth-child(4)::before { background: #FBBC04; color: #202124; }
 .kdeck--ebs .kslide__in li:nth-child(n+5)::before { background: #858585; }
-.kdeck--ebs .kslide__in ul.kd-plain li, .kdeck--ebs .kslide__in ul li { color: #202124; }
-.kdeck--ebs .kslide__in ul li::before { content: ''; width: 18px; height: 18px; left: 34px; background: #4285F4; }
+.kdeck--ebs .kslide__in ul li::before { content: ''; width: 16px; height: 16px; left: 22px; top: 22px; background: #4285F4; }
+.kdeck--ebs .kslide__in ul li { padding-left: 60px; }
 .kdeck--ebs .kslide__in .kd-cols { gap: 22px; align-items: center; }
 .kdeck--ebs .kslide__in .kd-col { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
 .kdeck--ebs .kslide__in .kd-fig { margin: 0; background: #fff; border-radius: 18px; padding: 10px; display: grid; place-items: center; }
 .kdeck--ebs .kslide__in .kd-fig img { max-height: 400px; width: auto; max-width: 100%; border-radius: 10px; }
 .kdeck--ebs .kslide__in .kd-cols { grid-template-columns: 1fr 1fr; }
-.kdeck--ebs .kslide__in .kd-bm { min-height: 0; }
-.kdeck--ebs .kslide__in .kd-bm__text { padding: 14px 24px; gap: 6px; }
-.kdeck--ebs .kslide__in .kd-bm__t { font: 700 34px/1.25 var(--font-sans); color: #4285F4; white-space: normal; }
-.kdeck--ebs .kslide__in .kd-bm__d { font: 500 24px/1.3 var(--font-sans); color: #5F6368; }
+.kdeck--ebs .kslide__in .kd-bm { min-height: 0; background: #4285F4; border: 0; border-radius: 18px; color: #fff !important; }
+.kdeck--ebs .kslide__in .kd-bm--dl { background: #34A853; }
+.kdeck--ebs .kslide__in .kd-bm__text { padding: 16px 28px; gap: 4px; }
+.kdeck--ebs .kslide__in .kd-bm__t { font: 700 36px/1.25 var(--font-sans); white-space: normal; color: #fff; }
+.kdeck--ebs .kslide__in .kd-bm__t::after { content: ' ↗'; } .kdeck--ebs .kslide__in .kd-bm--dl .kd-bm__t::after { content: ' ⬇'; }
+.kdeck--ebs .kslide__in .kd-bm__d { font: 500 24px/1.3 var(--font-sans); color: rgba(255,255,255,.92); }
 .kdeck--ebs .kslide__in .kd-bm__u { display: none; }
 .kdeck--ebs .kslide__in .kd-timer { display: flex; align-items: center; gap: 14px; font-size: 26px; }
 .kdeck--ebs .kslide__in .kd-timer__btn { font-size: 24px; padding: 8px 20px; }
+.kdeck--ebs.is-locked .kd-timer:not(:has(.is-run)):not(:has(.is-end)) { display: none; }
+.kdeck--ebs .kd-timer__btn.is-run { font-size: 48px; }
 .kdeck--ebs .kslide__in .k-tool { font-size: 26px; }
 .kdeck--ebs .kslide__in .k-tool * { font-size: inherit; }
 .kdeck--ebs .kslide__in .kd-fig figcaption { font-size: 22px; color: #5F6368; margin-top: 6px; text-align: center; }
 .kdeck--ebs .kslide__in .k-callout { max-width: none; border: 0; border-radius: 18px; background: #fff; color: #202124; padding: 16px 24px; font-size: 1em; font-weight: 600; }
-.kdeck--ebs .kslide__in .k-callout--tip { background: #4285F4; color: #fff; }
-.kdeck--ebs .kslide__in .k-callout--tip > span > b:first-child { display: inline-block; background: #fff; color: #4285F4; border-radius: 12px; padding: 2px 18px; margin-right: 14px; font-size: .9em; }
-.kdeck--ebs .kslide__in .k-callout--warn { background: #FBBC04; color: #202124; }
-.kdeck--ebs .kslide__in .k-callout--green { background: #34A853; color: #fff; } .kdeck--ebs .kslide__in .k-callout--red { background: #EA4335; color: #fff; }
-.kdeck--ebs .kslide__in .k-callout--blue { background: #4285F4; color: #fff; }
+.kdeck--ebs .kslide__in .k-callout--tip { background: #fff; color: #202124; border-left: 8px solid #4285F4; border-radius: 12px; }
+.kdeck--ebs .kslide__in .k-callout--tip > span > b:first-child { display: inline-block; background: #E8F0FE; color: #1A73E8; border-radius: 12px; padding: 2px 18px; margin-right: 14px; font-size: .9em; }
+.kdeck--ebs .kslide__in .k-callout--warn { background: #FFF4CC; color: #202124; border-left: 8px solid #FBBC04; border-radius: 12px; }
+.kdeck--ebs .kslide__in .k-callout--green { background: #fff; border-left: 8px solid #34A853; border-radius: 12px; } .kdeck--ebs .kslide__in .k-callout--red { background: #fff; border-left: 8px solid #EA4335; border-radius: 12px; }
+.kdeck--ebs .kslide__in .k-callout--blue { background: #fff; border-left: 8px solid #4285F4; border-radius: 12px; }
 .kdeck--ebs .kslide__in .k-callout--yellow { background: #FFE082; color: #202124; }
 .kdeck--ebs .kslide__in .k-table { font-size: .8em; background: #fff; border-radius: 14px; overflow: hidden; width: 100%; }
 .kdeck--ebs .kslide__in .k-table th { background: #4285F4; color: #fff; }
-.kdeck--ebs .kslide__in .kd-bm { background: #fff; border: 0; border-radius: 18px; font-size: 30px; }
 .kdeck--ebs .kslide__in .k-tool { background: #fff; border: 0; border-radius: 18px; }
 .kdeck--ebs .kslide--title { background: #4285F4; align-items: center; text-align: center; padding: 96px 120px; justify-content: center; }
 .kdeck--ebs .kslide--title > * { position: relative; z-index: 1; }
@@ -135,7 +138,7 @@ const I = {
  * extra: 아래 막대에 더 붙일 단추 HTML(언어·따라가기·필기 등) — 누르면 onAction(data-a 값, 단추).
  * 바깥 알림: onSlide(i, total), onClose(), onBlank(on).
  */
-export function openDeck({ slides, title = '', eyebrow = '', address = '', lang = 'ko', start = 0, locked = false, closable = true, extra = '', theme = '', onSlide, onClose, onBlank, onAction }) {
+export function openDeck({ slides, title = '', eyebrow = '', address = '', lang = 'ko', start = 0, locked = false, closable = true, extra = '', theme = '', onTimer, onSlide, onClose, onBlank, onAction }) {
   const pad = PADS[theme] || { t: PAD, b: PAD, x: PAD };
   let index = 0, hideT = null, isLocked = !!locked;
   const deck = document.createElement('div');
@@ -196,11 +199,16 @@ export function openDeck({ slides, title = '', eyebrow = '', address = '', lang 
 
   // 타이머 블록(발표에만 보임)
   let timer = null;
-  function runTimer(b) {
-    clearInterval(timer);
-    let left = Number(b.closest('.kd-timer').dataset.min) * 60;
-    const tick = () => { b.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; if (left-- <= 0) { clearInterval(timer); b.textContent = '끝'; b.classList.add('is-end'); } };
+  // 끝나는 시각(end, 밀리초)을 기준으로 센다 — 선생님이 누르면 그 시각이 학생 화면으로 가서 같이 센다
+  let timerEnd = 0;
+  function runTimer(b, end) {
+    clearInterval(timer); timerEnd = end;
+    const tick = () => { const left = Math.max(0, Math.ceil((end - Date.now()) / 1000)); b.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; if (left <= 0) { clearInterval(timer); b.textContent = '끝'; b.classList.add('is-end'); } };
     b.classList.add('is-run'); b.classList.remove('is-end'); tick(); timer = setInterval(tick, 1000);
+  }
+  function setTimer(t) { // 밖(선생님 소식)에서 받은 타이머
+    if (!t?.end || t.end === timerEnd || t.end < Date.now() - 30000) return;
+    const b = els[t.slide]?.querySelector('.kd-timer__btn'); if (b) runTimer(b, t.end);
   }
 
   // ── 사진 크게 보기 ──
@@ -234,7 +242,7 @@ export function openDeck({ slides, title = '', eyebrow = '', address = '', lang 
   });
   deck.querySelector('.kdeck__stage').addEventListener('click', e => {
     const img = e.target.closest('.kd-fig img'); if (img) return openLb(img);
-    const tb = e.target.closest('.kd-timer__btn'); if (tb) { if (!isLocked) runTimer(tb); return; }
+    const tb = e.target.closest('.kd-timer__btn'); if (tb) { if (!isLocked) { const end = Date.now() + Number(tb.closest('.kd-timer').dataset.min) * 60000; runTimer(tb, end); onTimer?.({ slide: index, end, min: Number(tb.closest('.kd-timer').dataset.min) }); } return; }
     if (isLocked || deck.classList.contains('is-inking')) return;
     if (e.target.closest('a, button, iframe, video, audio, summary, pre, input, select, textarea, .kd-embed, .kd-quiz, .kd-runbox')) return;
     if (getSelection()?.toString()) return;
@@ -282,5 +290,5 @@ export function openDeck({ slides, title = '', eyebrow = '', address = '', lang 
   }
 
   layout(); go(start, true); setLocked(isLocked); showUi();
-  return { el: deck, go: i => { unblank(); go(i); }, index: () => index, total: () => els.length, slide: i => els[i], close, setLocked, setBlank, layout, showUi, toggleFull };
+  return { el: deck, go: i => { unblank(); go(i); }, index: () => index, total: () => els.length, slide: i => els[i], close, setLocked, setBlank, setTimer, layout, showUi, toggleFull };
 }
