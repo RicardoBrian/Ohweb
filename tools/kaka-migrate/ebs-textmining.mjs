@@ -16,10 +16,11 @@ const C = (text, tone = '') => ({ id: id(), type: 'callout', data: { tone, text 
 const S = () => ({ id: id(), type: 'slide', data: {} });
 const NOTE = text => ({ id: id(), type: 'note', data: { text } });
 const T = (rows) => ({ id: id(), type: 'table', data: { withHeadings: true, content: rows } });
-const BM = (url, title, desc = '') => ({ id: id(), type: 'bookmark', data: { url, title, desc } });
+const BM = (url, title, desc = '', download = false) => ({ id: id(), type: 'bookmark', data: { url, title, desc, ...(download ? { download: true } : {}) } });
+const FILE = f => `https://kakainfo.com/ebs/${encodeURIComponent(f)}`;
 const TIMER = (minutes, label) => ({ id: id(), type: 'timer', data: { minutes, label } });
 const TOOL = (tool, title, desc = '') => ({ id: id(), type: 'tool', data: { tool, title, desc, starter: '', starterId: '', starterName: '', boards: {}, labs: {}, questions: [] } });
-const IMG = (n, caption = '') => ({ id: id(), type: 'image', data: { url: `/ebs/${n}.png`, caption } });
+const IMG = (n, caption = '') => ({ id: id(), type: 'image', data: { url: `https://kakainfo.com/ebs/${n}.png`, caption } });
 const COLS = (...cols) => ({ id: id(), type: 'columns', data: { cols } });
 const BAR = (pill, title) => [H(pill, 3), H(title, 2)];            // 장 맨 위 = 단계 알약 + 제목(테마 ebs 가 위 막대로 뺌)
 const CORE = t => C(`<b>핵심</b> ${t}`, 'tip');
@@ -27,7 +28,7 @@ const CORE = t => C(`<b>핵심</b> ${t}`, 'tip');
 const STEP = (n, title, steps, img, core, cap) => [S(), ...BAR(`STEP ${n}`, title), COLS([L(steps, 'ordered'), CORE(core)], [IMG(img, cap)])];
 
 const doc1 = [
-  ...BAR('사전 설문', '수업 시작 전, 5분'), BM('https://forms.gle/ZuuajcRd4aAbEQxx8', '사전 설문 열기', '먼저 답해 주세요. 끝나면 다음 장으로.'),
+  ...BAR('사전 설문', '수업 시작 전, 5분'), BM('https://forms.gle/ZuuajcRd4aAbEQxx8', '사전 설문 열기', '답하고 나면 다음 장으로 넘어가요.'),
   NOTE('사전 설문 5분 → 끝나면 다음 장. 교실 서버가 약하니 도구 접속은 10명씩 순서로.'),
   S(), ...BAR('문제 인식', '재미있는 게임을 고르는 방법은?'),
   COLS([L(['최근에 재미있게 했던 <b>게임</b>은? 어떤 점이 재미있었나요?', '순위나 평점만으로는 <b>알 수 없는 것</b>은 무엇일까요?']), C('<b>생각해 봅시다</b> 별점 4.9인데 해 보니 별로였던 적 있어?', 'warn')], [IMG('s02_1')]),
@@ -36,13 +37,16 @@ const doc1 = [
   L(['리뷰 글을 분석하고', '게임 특성을 찾고', '게임 선택 가이드를 제안해요']), TIMER(8, '문제 인식'),
   S(), ...BAR('오늘의 실습', '한눈에 보기'),
   L(['<b>데이터 준비</b> · 리뷰 파일을 불러와서 준비해요 (STEP 1)', '<b>데이터 확인</b> · 속성을 확인해요 (STEP 2)', '<b>텍스트 전처리</b> · 분석하기 좋게 다듬어요 (STEP 3~5)', '<b>단어구름 분석</b> · 긍정·부정 리뷰를 비교해요 (STEP 6~8)']),
-  S(), ...BAR('EBS AI 실습도구', '위젯, 이렇게 사용해요'),
-  COLS([L(['<b>위젯 고르기</b> · 목록에서 필요한 위젯 찾기', '<b>캔버스에 놓기</b> · 빈 화면으로 끌어오기', '<b>선으로 연결</b> · 끝을 끌어 다음 위젯에 잇기', '<b>더블클릭</b> · 설정 창에서 옵션 고르기'], 'ordered'), BM(ORANGE, 'AI교육 실습도구 열기 (새 창)', '이 창은 닫지 말고 오가며 보세요.')], [IMG('s05_1', '선 위의 글자 = 넘어가는 데이터 종류')]),
+  S(), ...BAR('준비하기', '자료 받고 도구 열기'),
+  BM(FILE('게임리뷰.csv'), '① 게임리뷰.csv 내려받기', '컴퓨터에 저장돼요. 다음 장에서 도구에 불러와요.', true),
+  BM(ORANGE, '② AI교육 실습도구 열기', '새 창이 열려요. 이 화면은 작은 창으로 따라와요.'),
   C('도구는 <b>저장되지 않아요</b>. 끝나기 전에 꼭 캡처·기록!', 'warn'),
+  S(), ...BAR('EBS AI 실습도구', '위젯, 이렇게 사용해요'),
+  COLS([L(['<b>위젯 고르기</b> · 목록에서 찾기', '<b>캔버스에 놓기</b> · 끌어오기', '<b>선으로 연결</b> · 끝을 끌어 잇기', '<b>더블클릭</b> · 설정 창 열기'], 'ordered')], [IMG('s05_1', '선 위의 글자 = 넘어가는 데이터 종류')]),
   S(), ...BAR('실습 데이터', '게임리뷰.csv 살펴보기'),
   COLS([L(['<b>인스턴스 200개</b> · 표의 한 줄(행) = 리뷰 1개', '<b>리뷰 속성</b> · 오늘 분석할 주인공(글)', '나머지 3개 · 번호, 감성(긍정/부정), 라벨(1/0)']), CORE('긍정과 부정 리뷰는 각각 몇 개일까요?')], [IMG('s06_1')]),
   NOTE('게임리뷰.csv 는 학생 도구에서 불러오는 파일. 드라이브 링크가 필요하면 이 장에 링크 카드를 추가.'),
-  ...STEP(1, '데이터 불러오기 (파일)', ['[데이터] > [파일] 위젯을 캔버스로', '파일 위젯 더블클릭 → 게임리뷰.csv 선택', '역할: 감성·라벨·리뷰는 메타, 번호는 건너뛰기'], 's08_1', '분석할 리뷰 파일을 도구 안으로 불러오는 단계예요.'),
+  ...STEP(1, '데이터 불러오기 (파일)', ['[데이터] > [파일] 위젯을 캔버스로', '파일 위젯 더블클릭 → <b>내려받은 게임리뷰.csv</b> 선택', '역할: 감성·라벨·리뷰는 메타, 번호는 건너뛰기'], 's08_1', '분석할 리뷰 파일을 도구 안으로 불러오는 단계예요.'),
   ...STEP(2, '데이터 살펴보기 (데이터 테이블)', ['[데이터] > [데이터 테이블] 추가', '파일 위젯과 선으로 연결', '더블클릭해서 표 확인'], 's09_2', '한 줄(행) = 리뷰 1개. 리뷰 200개, 속성 4개!'),
   S(), ...BAR('자료 발견', '데이터 살펴보기와 리뷰 읽기'),
   L(['열(속성)의 개수 · 이름 · 분석할 글이 있는 열 · 전체 리뷰 수', '리뷰 세 편을 읽고 좋은 점·아쉬운 점을 <b>번호와 함께</b> 적기']),
@@ -71,7 +75,7 @@ const doc2 = [
   NOTE('1차시 대표 워드 클라우드 캡처(학급)를 이 장에 그림 블록으로 넣을 것.'),
   COLS([P('어제 큰 단어는 <b>"너무", "진짜"</b> 같은 말이었어요.'), C('걷어내면 무엇이 보일까?', 'warn')], [IMG('s16_2')]),
   S(), ...BAR('문제 발견', '재분석 — 불용어 걷어내기'),
-  COLS([L(['도구 열고 STEP 1~7을 다시 연결 (파일부터)', '<b>불용어사전.txt</b>를 텍스트 전처리에서 불러오기', '워드클라우드 → 어제와 달라진 점은?'], 'ordered'), BM(ORANGE, 'AI교육 실습도구 열기 (새 창)', '파일 불러오는 것부터 시작해요.')], [IMG('s19_1', '완성된 분석 흐름 (STEP 1~8)')]),
+  COLS([L(['도구에서 STEP 1~7을 다시 연결 (파일부터)', '텍스트 전처리에서 <b>불용어사전.txt</b> 불러오기', '워드클라우드 → 어제와 달라진 점은?'], 'ordered'), BM(FILE('불용어사전.txt'), '불용어사전.txt 내려받기', '', true), BM(ORANGE, '도구 열기', '')], [IMG('s19_1', '완성된 분석 흐름 (STEP 1~8)')]),
   S(), ...BAR('문제 발견', '불용어를 걷어낸 뒤 달라진 것'),
   TOOL('write', '불용어를 걷어낸 뒤 달라진 것', '새로 크게 보이는 단어 2개와 이유.'), TIMER(10, '재분석'),
   S(), ...BAR('아이디어 발견', '게임 고르기 전 확인할 질문'),

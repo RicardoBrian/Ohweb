@@ -22,8 +22,8 @@
 <link rel="modulepreload" href="/kaka/icons.js?v=1137">
 <link rel="modulepreload" href="/k/board.js?v=1128">
 <link rel="modulepreload" href="/kaka/render.js?v=1202">
-<link rel="modulepreload" href="/kaka/deck.js?v=1205">
-<link rel="modulepreload" href="/kaka/live.js?v=1134">
+<link rel="modulepreload" href="/kaka/deck.js?v=1206">
+<link rel="modulepreload" href="/kaka/live.js?v=1135">
 <link rel="modulepreload" href="/k/back.js">
 <link rel="modulepreload" href="/exam-lock.js">
 <link rel="modulepreload" href="/escape.js">
@@ -183,8 +183,8 @@ import { LOGO_SVG } from '/kaka/logo.js?v=1128';
 import { icon } from '/kaka/icons.js?v=1137';
 import { mountBoard, BOARD_CSS } from '/k/board.js?v=1128';
 import { LANGS, fsDecode, localized, renderBlocks, slideOf, splitSlides, clean, DOC_CSS } from '/kaka/render.js?v=1202';
-import { openDeck, DECK_CSS } from '/kaka/deck.js?v=1205';
-import { studentLive, LIVE_CSS } from '/kaka/live.js?v=1134';
+import { openDeck, DECK_CSS } from '/kaka/deck.js?v=1206';
+import { studentLive, LIVE_CSS } from '/kaka/live.js?v=1135';
 import { markReturn, clearReturn } from '/k/back.js';
 // 도구 [열기]로 넘어가면 그 화면에 큰 [돌아가기]를 띄운다(§8.36). 여기로 돌아오면 지운다.
 clearReturn();
@@ -557,6 +557,7 @@ function startLive() {
       fillTools(D.el, id, true); paintQuiz(id, D.el);
       // 작은 창 복사본도 같이 넘기고, 고정이 끝나면 같이 닫는다
       const go0 = D.go, blank0 = D.setBlank, close0 = D.close;
+      const tm0 = D.setTimer; D.setTimer = t => { tm0(t); mirror?.setTimer(t); };
       D.go = i => { go0(i); mirror?.go(i); }; D.setBlank = on => { blank0(on); mirror?.setBlank(on); }; D.close = () => { close0(); pipClose(false); };
       curLive = { D, make };
       if (startChanged) { startChanged = false; rerender(); }
@@ -589,7 +590,7 @@ document.addEventListener('click', e => {
   if (b?.dataset.railOpen !== undefined) { railToggle(b.dataset.railOpen); return; }
   if (b?.dataset.railMax !== undefined) { railMax = !railMax; paintRail(currentId()); return; }
   if (b?.dataset.ntab) { tabSub = b.dataset.ntab === 'sub'; paintRail(currentId()); scrollTo(0, 0); return; }
-  const bm = e.target.closest('.kdeck a.kd-bm');
+  const bm = e.target.closest('.kdeck a.kd-bm:not(.kd-bm--dl)');
   if (bm && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) { e.preventDefault(); if (!pipWin && pipPref()) pipAttach(pipRequest()); popRight(bm.href); return; } // PiP 를 먼저(클릭은 한 번만 쓸 수 있다)
   const op = e.target.closest('a[data-inline]');
   if (op && op.closest('.kdeck') && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) { e.preventDefault(); splitToggle(op); return; }
@@ -706,22 +707,9 @@ function pipClose(restore) {
 }
 function pipToggle() { if (pipWin) { pipClose(true); setPipPref(false); } else { setPipPref(true); pipAttach(pipRequest()); } }
 const PIP_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="5" rx="1" fill="currentColor"/></svg>';
-// 고정이 켜질 때(작은 창을 쓸 수 있는 크롬만, 한 번): 언어 버튼 = 시작 버튼. 누른 클릭으로 작은 창도 같이 연다.
-let startP = null, startChanged = false;
-function liveStart() {
-  if (!PIP_OK || pipWin || !pipPref()) return Promise.resolve();
-  return startP ||= new Promise(res => {
-    const el = document.createElement('div'); el.className = 'kdeck-start';
-    el.innerHTML = `<div class="kdeck-start__card" role="dialog" aria-modal="true" aria-label="${esc(t().liveHi)}"><h2>${esc(t().liveHi)}</h2><p>${esc(t().liveSub)}</p><div class="kdeck-start__langs">${LANGS.map(([k, n]) => `<button type="button" class="k-btn${k === lang ? ' k-btn--primary' : ''}" data-l="${k}">${esc(n)}</button>`).join('')}</div><button type="button" class="kdeck-start__skip" data-skip>${esc(t().liveNoPip)}</button></div>`;
-    document.body.append(el);
-    el.addEventListener('click', e => {
-      const b = e.target.closest('[data-l], [data-skip]'); if (!b) return;
-      if (b.dataset.l) { if (b.dataset.l !== lang) { lang = b.dataset.l; setLang(lang); startChanged = true; } pendingReq = pipRequest(); } else setPipPref(false);
-      el.remove(); startP = null; res();
-    });
-    el.querySelector(`[data-l="${lang}"]`)?.focus();
-  });
-}
+// 작은 창(PiP)은 외부 링크를 누를 때만 뜬다(위 클릭 처리). 고정이 켜질 때 따로 묻지 않는다.
+let startChanged = false;
+const liveStart = () => Promise.resolve();
 document.addEventListener('click', e => { const sb = e.target.closest('[data-split]'); if (!sb) return; if (sb.dataset.split === 'close') splitClose(); else splitBig(sb); });
 const currentId = () => location.hash.startsWith('#lesson=') ? location.hash.slice(8) : today?.current;
 // 펼친 칸·게시판은 읽기 폭(720)보다 넓게: 본문 단(왼쪽 목록 오른쪽 전체)의 가운데, 최대 1200

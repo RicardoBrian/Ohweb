@@ -104,10 +104,10 @@ function applyScroll(inner, sc) {
 export function teacherLive({ db, courseId, lessonId, D }) {
   const fRef = doc(db, 'appSettings', `kaka_follow_${courseId}`), iRef = doc(db, 'appSettings', `kaka_ink_${courseId}`);
   const sid = Math.random().toString(36).slice(2, 10), resumeKey = `kaka-follow-on:${courseId}`, keepKey = `kaka-ink:${courseId}`;
-  let on = false, beat = null, pending = null, remote = null, myAt = 0, ink = null, inking = false, color = 0, bar = null;
+  let tm = null, on = false, beat = null, pending = null, remote = null, myAt = 0, ink = null, inking = false, color = 0, bar = null;
   const write = data => setDoc(fRef, { ...data, sid, at: serverTimestamp() }, { merge: true }).catch(e => alert('학생 고정을 바꾸지 못했습니다: ' + e.message));
   const saveInk = (data, merge = true) => setDoc(iRef, { ...data, at: serverTimestamp() }, { merge }).catch(e => alert('필기를 저장하지 못했습니다: ' + e.message));
-  const state = () => ({ on: true, lessonId, slide: D()?.index() || 0, total: D()?.total() || 0, blank: !D()?.el.querySelector('.kdeck__blank')?.hidden });
+  const state = () => ({ on: true, lessonId, slide: D()?.index() || 0, total: D()?.total() || 0, blank: !D()?.el.querySelector('.kdeck__blank')?.hidden, timer: tm });
   const takenOver = d => { const at = d?.at?.toMillis?.(); return !!d && d.sid !== sid && !!at && !!myAt && at > myAt; };
   function paint() {
     const d = D(); if (!d) return;
@@ -256,6 +256,7 @@ export function teacherLive({ db, courseId, lessonId, D }) {
     opened() { addBar(); setInking(inking); paint(); render(); const d = D(); d.el.addEventListener('load', later, true); d.el.addEventListener('toggle', later, true); },
     slide() { if (!on) return; clearTimeout(pending); pending = setTimeout(() => { if (on) write(state()); }, 250); },
     blank() { if (on) write(state()); },
+    timer(t) { tm = t; if (on) write(state()); },
     action(a) { if (a === 'follow') setOn(!on); else if (a === 'pen') setInking(!inking); },
     // 발표를 끝낼 때: 고정 풀기·필기 지우기를 다 쓴 뒤에 돌아온다(바로 페이지를 떠나면 못 씀)
     closed(final) {
@@ -301,6 +302,7 @@ export function studentLive({ db, courseIds, open, close }) {
     }
     if (cur.D.index() !== d.slide) { lastScroll = ''; cur.D.go(d.slide || 0); }
     cur.D.setBlank(!!d.blank);
+    cur.D.setTimer?.(d.timer);
     drawInk();
   }
   const last = {};
