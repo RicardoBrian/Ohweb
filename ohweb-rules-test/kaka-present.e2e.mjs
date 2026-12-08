@@ -150,10 +150,20 @@ try {
   await until(async () => (await sp.textContent('.kdeck__count')) === '3 / 3');
   const on = '.kdeck .kslide.is-on';
   ok('학생 고정 화면: 확인 문제를 풀 수 있고 도구에 [열기](시험·파이썬은 그 화면으로)', await sp.isEnabled(`${on} .kd-q[data-q="q1"] input[value="1"]`) && await sp.isVisible(`${on} .kd-q[data-q="q1"] [data-check]`)
-    && (await sp.getAttribute(`${on} .kd-tool[data-block="ex"] a.k-btn`, 'href')) === '/exam.html' && /\/k\/py\.html\?lesson=L1&block=py/.test(await sp.getAttribute(`${on} .kd-tool[data-block="py"] a.k-btn`, 'href'))
-    && !(await sp.$(`${on} a[data-inline]`)));
-  // 도구로 갔다가 돌아오기(§8.36): 도구 화면 왼쪽 아래 큰 [발표 화면으로 돌아가기] → 다시 선생님 장
-  await sp.click(`${on} .kd-tool[data-block="py"] a.k-btn`); await sp.waitForURL(/\/k\/py\.html/);
+    && (await sp.getAttribute(`${on} .kd-tool[data-block="ex"] a.k-btn`, 'href')) === '/exam.html' && /\/k\/py\.html\?lesson=L1&block=py/.test(await sp.getAttribute(`${on} .kd-tool[data-block="py"] a.k-btn`, 'href')));
+  // 같은 사이트 도구는 새 화면이 아니라 오른쪽 절반에(화면 분할): 장은 왼쪽 절반, 주소는 그대로, 선생님이 넘겨도 그대로, 닫으면 전체 폭
+  const urlBefore = sp.url();
+  await sp.click(`${on} .kd-tool[data-block="py"] a.k-btn`); await sp.waitForSelector('.kdeck-split iframe', { timeout: 15000 });
+  const edge = async s => sp.evaluate(q => { const r = document.querySelector(q).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; }, s);
+  const [dl, dr] = await edge('.kdeck'), [pl, pr] = await edge('.kdeck-split'), vw = await sp.evaluate(() => innerWidth);
+  ok('도구 [열기] = 오른쪽 절반 분할(장은 왼쪽 절반), 새 화면으로 안 감', sp.url() === urlBefore && dl === 0 && Math.abs(dr - vw / 2) <= 2 && Math.abs(pl - vw / 2) <= 2 && pr === vw && /embed=1/.test(await sp.getAttribute('.kdeck-split iframe', 'src')));
+  await tp.keyboard.press('ArrowLeft'); await until(async () => (await sp.textContent('.kdeck__count')) === '2 / 3');
+  ok('분할 중 선생님이 장을 넘겨도 도구는 그대로', !!(await sp.$('.kdeck-split iframe')) && (await sp.textContent('.kdeck__count')) === '2 / 3');
+  await tp.keyboard.press('ArrowRight'); await until(async () => (await sp.textContent('.kdeck__count')) === '3 / 3');
+  await sp.click('.kdeck-split [data-split="close"]'); await until(async () => !(await sp.$('.kdeck-split')));
+  ok('닫으면 장이 다시 전체 폭', Math.abs((await edge('.kdeck'))[1] - vw) <= 2);
+  // 도구로 갔다가 돌아오기(§8.36): 도구 화면 왼쪽 아래 큰 [발표 화면으로 돌아가기] → 다시 선생님 장 (분할이 아닌 화면으로 간 경우)
+  await sp.evaluate(async () => { (await import('/k/back.js')).markReturn({ lessonId: 'L1', live: true }); location.href = '/k/py.html?lesson=L1&block=py'; }); await sp.waitForURL(/\/k\/py\.html/);
   await sp.waitForSelector('.k-back-fab', { timeout: 15000 });
   ok('도구 화면: 왼쪽 아래 큰 [발표 화면으로 돌아가기]', (await sp.textContent('.k-back-fab')).includes('발표 화면으로 돌아가기') && (await sp.getAttribute('.k-back-fab', 'href')) === '/k/');
   if (process.env.SHOT_DIR) { await sp.waitForTimeout(600); await sp.screenshot({ path: process.env.SHOT_DIR + '/back-fab.png' }); }

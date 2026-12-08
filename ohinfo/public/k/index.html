@@ -22,7 +22,7 @@
 <link rel="modulepreload" href="/kaka/icons.js?v=1137">
 <link rel="modulepreload" href="/k/board.js?v=1128">
 <link rel="modulepreload" href="/kaka/render.js?v=1201">
-<link rel="modulepreload" href="/kaka/deck.js?v=1141">
+<link rel="modulepreload" href="/kaka/deck.js?v=1142">
 <link rel="modulepreload" href="/kaka/live.js?v=1134">
 <link rel="modulepreload" href="/k/back.js">
 <link rel="modulepreload" href="/exam-lock.js">
@@ -183,7 +183,7 @@ import { LOGO_SVG } from '/kaka/logo.js?v=1128';
 import { icon } from '/kaka/icons.js?v=1137';
 import { mountBoard, BOARD_CSS } from '/k/board.js?v=1128';
 import { LANGS, fsDecode, localized, renderBlocks, splitSlides, clean, DOC_CSS } from '/kaka/render.js?v=1201';
-import { openDeck, DECK_CSS } from '/kaka/deck.js?v=1141';
+import { openDeck, DECK_CSS } from '/kaka/deck.js?v=1142';
 import { studentLive, LIVE_CSS } from '/kaka/live.js?v=1134';
 import { markReturn, clearReturn } from '/k/back.js';
 // 도구 [열기]로 넘어가면 그 화면에 큰 [돌아가기]를 띄운다(§8.36). 여기로 돌아오면 지운다.
@@ -196,7 +196,13 @@ document.addEventListener('click', e => {
 }, true);
 
 document.head.insertAdjacentHTML('beforeend', `<style>${DOC_CSS}${BOARD_CSS}
-.kd-board { margin: var(--space-4) 0 var(--space-6); }</style>`);
+.kd-board { margin: var(--space-4) 0 var(--space-6); }
+.kdeck.is-split { right: 50%; }
+.kdeck-split { position: fixed; top: 0; right: 0; bottom: 0; width: 50%; z-index: 1001; display: flex; flex-direction: column; background: var(--bg); border-left: 1px solid var(--line-strong); }
+.kdeck-split__bar { display: flex; align-items: center; gap: 2px; padding: 4px 8px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+.kdeck-split__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.kdeck-split iframe { flex: 1; width: 100%; border: 0; background: var(--bg); }
+@media (max-width: 899px) { .kdeck.is-split { right: 0; } .kdeck-split { width: 100%; } }</style>`);
 
 // 화면 글(네 언어). 짧고 번역하기 쉽게.
 const T = {
@@ -295,7 +301,7 @@ function fillTools(root, id, inDeck) {
   });
   // MakeCode 는 아직 자리만 — 공식 사이트를 학생 언어로 새 탭에(저장·제출 연결은 나중, PLATFORM-DESIGN §8.7)
   root.querySelectorAll('.kd-tool__slot[data-tool="makecode"]').forEach(s => { s.innerHTML = `<a class="k-btn k-btn--primary" href="https://makecode.microbit.org/?lang=${{ ko: 'ko', zh: 'zh-CN', ru: 'ru', en: 'en' }[lang] || 'ko'}" target="_blank" rel="noopener">${esc(t().open)} ↗</a>`; });
-  root.querySelectorAll('.kd-tool__slot:not([data-tool="board"]):not([data-tool="makecode"]):not([data-tool="write"])').forEach(s => { s.innerHTML = `<a class="k-btn k-btn--primary"${!inDeck && INLINE.has(s.dataset.tool) ? ' data-inline=""' : ''} href="${esc(s.dataset.href || `/k/${{ scratch: 'scratch', colab: 'colab', appinventor: 'aia' }[s.dataset.tool] || 'py'}.html?lesson=${encodeURIComponent(id)}&block=${encodeURIComponent(s.dataset.block)}`)}">${esc(t().open)}</a>`; });
+  root.querySelectorAll('.kd-tool__slot:not([data-tool="board"]):not([data-tool="makecode"]):not([data-tool="write"])').forEach(s => { s.innerHTML = `<a class="k-btn k-btn--primary"${INLINE.has(s.dataset.tool) ? ' data-inline=""' : ''} href="${esc(s.dataset.href || `/k/${{ scratch: 'scratch', colab: 'colab', appinventor: 'aia' }[s.dataset.tool] || 'py'}.html?lesson=${encodeURIComponent(id)}&block=${encodeURIComponent(s.dataset.block)}`)}">${esc(t().open)}</a>`; });
 }
 
 // ── 수행평가(PLATFORM-DESIGN §8.40): 카드 머리 아래 띠 "수행평가 · ○일 ○시까지 · 냄/안 냄" + [제출]. 첫 화면·내 과목 위에 '해야 할 수행평가' ──
@@ -526,6 +532,7 @@ function startLive() {
   import('/firebase-config.js').then(({ db }) => studentLive({
     db, courseIds: today.courses.map(c => c.id),
     open: async (id, slide) => {
+      await splitClose();
       const d = await loadDoc(id); if (!d) return null;
       // 고정 중에도 학생이 쓰게: 확인 문제(코드 포함) 풀기·도구 [열기](그 도구 화면으로 — 돌아오면 다시 선생님 장을 따라감)
       const slides = splitSlides(localized(d.doc, lang)).map(s => renderBlocks(s, { mode: 'slide', act: true, lang }));
@@ -534,7 +541,7 @@ function startLive() {
       fillTools(D.el, id, true); paintQuiz(id, D.el);
       return D;
     },
-    close: id => { if (location.hash !== '#lesson=' + id) location.hash = '#lesson=' + id; },
+    close: id => { splitClose(); if (location.hash !== '#lesson=' + id) location.hash = '#lesson=' + id; },
   }));
 }
 
@@ -560,7 +567,10 @@ document.addEventListener('click', e => {
   if (b?.dataset.railOpen !== undefined) { railToggle(b.dataset.railOpen); return; }
   if (b?.dataset.railMax !== undefined) { railMax = !railMax; paintRail(currentId()); return; }
   if (b?.dataset.ntab) { tabSub = b.dataset.ntab === 'sub'; paintRail(currentId()); scrollTo(0, 0); return; }
+  const bm = e.target.closest('.kdeck a.kd-bm');
+  if (bm && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) { e.preventDefault(); popRight(bm.href); return; }
   const op = e.target.closest('a[data-inline]');
+  if (op && op.closest('.kdeck') && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) { e.preventDefault(); splitToggle(op); return; }
   if (op && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0 && inRail(op)) { e.preventDefault(); railToggle(op.closest('.kd-tool').dataset.block); return; }
   if (op && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) { e.preventDefault(); toggleFrame(op); return; }
   if (b?.dataset.frame) { frameAct(b); return; }
@@ -592,6 +602,29 @@ function frameAct(b) {
   b.setAttribute('aria-label', big ? t().fSmall : t().fBig); b.dataset.tip = big ? t().fSmall : t().fBig;
   if (!big) { fitFrames(); box.scrollIntoView({ block: 'nearest' }); }
 }
+// ── 학생 고정(발표) 중 도구 — 선생님 장은 왼쪽 절반에 두고, 도구는 오른쪽 절반에 연다(2026-12-08 사용자: 새 창이 아니라 화면 분할) ──
+// 같은 사이트 도구(파이썬·스크래치·코랩·앱 인벤터·AI 실험실·보고서)는 오른쪽 칸 안에(?embed=1). 선생님이 장을 넘겨도 그대로, 닫으면 장이 다시 전체 폭.
+const splitSave = async () => { const f = document.querySelector('.kdeck-split iframe'); try { const w = f?.contentWindow; await (w?.kStu?.save || w?.kPy?.save || w?.kForm?.save)?.('auto'); } catch (e) { console.warn('split save', e); } };
+async function splitClose() {
+  const pane = document.querySelector('.kdeck-split'); if (!pane) return;
+  pane.hidden = true; await splitSave(); pane.remove();
+  document.querySelector('.kdeck.is-split')?.classList.remove('is-split'); dispatchEvent(new Event('resize'));
+}
+async function splitToggle(a) {
+  const deck = a.closest('.kdeck'), url = a.getAttribute('href'), same = document.querySelector('.kdeck-split')?.dataset.url === url;
+  await splitClose(); if (same) return;
+  const name = a.closest('.kd-tool')?.querySelector('.k-tool__name')?.textContent || '', pane = document.createElement('div');
+  pane.className = 'kdeck-split'; pane.dataset.url = url;
+  pane.innerHTML = `<div class="kdeck-split__bar"><span class="kdeck-split__name">${esc(name)}</span><a class="k-ibtn" href="${esc(url)}" target="_blank" rel="noopener" aria-label="${esc(t().fTab)}" data-tip="${esc(t().fTab)}">${icon('link')}</a><button type="button" class="k-ibtn" data-split="close" aria-label="${esc(t().fClose)}" data-tip="${esc(t().fClose)}">${icon('x')}</button></div><iframe title="${esc(name)}" src="${esc(url + (url.includes('?') ? '&' : '?') + 'embed=1')}" allow="camera; microphone; clipboard-write; fullscreen"></iframe>`;
+  document.body.append(pane); deck.classList.add('is-split'); dispatchEvent(new Event('resize'));
+}
+// 다른 사이트(EBS 도구 등)는 우리 화면 안에 못 넣으니, 화면 오른쪽 절반 크기로 따로 연다
+function popRight(url) {
+  const sw = screen.availWidth || innerWidth, sh = screen.availHeight || innerHeight, l = (screen.availLeft || 0) + Math.floor(sw / 2), tp = screen.availTop || 0;
+  const w = open(url, 'kaka-ext-tool', `popup=yes,left=${l},top=${tp},width=${Math.floor(sw / 2)},height=${sh}`);
+  if (!w) open(url, '_blank', 'noopener'); else w.focus?.();
+}
+document.addEventListener('click', e => { if (e.target.closest('[data-split="close"]')) splitClose(); });
 const currentId = () => location.hash.startsWith('#lesson=') ? location.hash.slice(8) : today?.current;
 // 펼친 칸·게시판은 읽기 폭(720)보다 넓게: 본문 단(왼쪽 목록 오른쪽 전체)의 가운데, 최대 1200
 function fitFrames() {
