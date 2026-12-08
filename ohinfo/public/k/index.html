@@ -21,7 +21,7 @@
 <link rel="modulepreload" href="/kaka/logo.js?v=1128">
 <link rel="modulepreload" href="/kaka/icons.js?v=1137">
 <link rel="modulepreload" href="/k/board.js?v=1128">
-<link rel="modulepreload" href="/kaka/render.js?v=1202">
+<link rel="modulepreload" href="/kaka/render.js?v=1207">
 <link rel="modulepreload" href="/kaka/deck.js?v=1206">
 <link rel="modulepreload" href="/kaka/live.js?v=1135">
 <link rel="modulepreload" href="/k/back.js">
@@ -182,7 +182,7 @@ import { session, api, getLang, setLang, esc, nameIn, stuNo, logout } from '/k/s
 import { LOGO_SVG } from '/kaka/logo.js?v=1128';
 import { icon } from '/kaka/icons.js?v=1137';
 import { mountBoard, BOARD_CSS } from '/k/board.js?v=1128';
-import { LANGS, fsDecode, localized, renderBlocks, slideOf, splitSlides, clean, DOC_CSS } from '/kaka/render.js?v=1202';
+import { LANGS, fsDecode, localized, renderBlocks, slideOf, splitSlides, clean, DOC_CSS } from '/kaka/render.js?v=1207';
 import { openDeck, DECK_CSS } from '/kaka/deck.js?v=1206';
 import { studentLive, LIVE_CSS } from '/kaka/live.js?v=1135';
 import { markReturn, clearReturn } from '/k/back.js';
@@ -608,7 +608,7 @@ document.addEventListener('keydown', e => { const big = document.querySelector('
 // ── 도구를 노트 안에서 열기(2026-11-29 사용자: 눌러서 들어가면 노트로 돌아오려고 뒤로를 또 눌러야 함) ──
 // 파이썬·스크래치·코랩·앱 인벤터·AI 실험실·보고서(설문 양식)는 카드 아래에 펼쳐 연다(?embed=1 → 그 화면은 로고·돌아가기 숨김). 저장은 그 화면이 하던 대로.
 // 시험은 이탈 감지 때문에 따로 연다. Ctrl/⌘ 클릭은 원래대로 새 탭.
-const INLINE = new Set(['python', 'scratch', 'colab', 'appinventor', 'ailab', 'report']);
+const INLINE = new Set(['python', 'scratch', 'colab', 'appinventor', 'ailab', 'report', 'survey']);
 function toggleFrame(a) {
   const card = a.closest('.kd-tool'), open = card.nextElementSibling?.classList.contains('kd-frame') ? card.nextElementSibling : null;
   if (open) { open.hidden = true; open.className = 'kd-frame-closing'; frameSave(open).finally(() => { open.remove(); refreshAssess(currentId()); }); a.textContent = t().open; a.setAttribute('aria-expanded', 'false'); paintProgress(currentId()); return; }
@@ -734,7 +734,7 @@ const RAIL_MQ = matchMedia('(min-width: 1100px)');
 let railOpen = '', railHidSide = false, tabSub = false, railMax = false;
 const RAIL_FIT = { scratch: 1024 }; // 이 폭보다 좁으면 줄여서
 // AI 실험실도(2026-12-01 사용자: 3-4 실생활 AI 프로그램 차시에 안 뜸) — 상태는 우리 모둠의 지금 단계
-const RAIL_TOOLS = new Set(['python', 'scratch', 'colab', 'appinventor', 'write', 'ailab', 'report']);
+const RAIL_TOOLS = new Set(['python', 'scratch', 'colab', 'appinventor', 'write', 'ailab', 'report', 'survey']);
 const reportSt = {}; // 설문 ID → { submittedAt, editedAt }(ms) | null(안 냄)
 const blockOf = (id, bid) => (docCache[id]?.doc?.blocks || []).find(b => b.id === bid);
 function railItems(id) {
@@ -750,6 +750,7 @@ function railSt(it) {
   if (it.a) { const [st, cls] = assessSt(it.a); return { due: it.a.due ? t().dueBy(fmtAt(dueMs(it.a.due))) : '', st, cls }; }
   if (it.tool === 'ailab') { const L = docCache[currentId()]?.labs?.[it.bid]; if (!L) return { st: '', cls: '' }; if (!L.group) return { st: t().notStarted, cls: '' };
     return { st: t().labStep(L.step, L.kind === 'table' && L.step === 2 ? t().labTs2 : t().labSteps[L.step - 1] || ''), cls: L.step >= 5 ? 'is-done' : '' }; }
+  if (it.tool === 'survey') return { st: '', cls: '' }; // 냈는지는 설문 화면이 보여 준다
   if (it.tool !== 'report') { const p = docCache[currentId()]?.progress?.[it.bid]; return p === 'done' ? { st: t().done, cls: 'is-done' } : p === 'doing' ? { st: t().doing, cls: '' } : { st: t().notStarted, cls: '' }; }
   const r = reportSt[it.formId];
   if (r === undefined) return { st: '', cls: '' };

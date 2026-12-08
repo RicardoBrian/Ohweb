@@ -43,6 +43,7 @@ const T = {
   en: { back: 'Back to lessons', pre: 'Pre-survey', post: 'Post-survey', intro: 'Answer in your own words. Written answers are translated into Korean for your teacher. You can submit only once.', me: 'This information is filled in automatically', part1: 'What I think about AI', part2: 'Solving problems with AI', done: n => `${n} answered`, send: 'Submit', sending: 'Sending…', missing: 'Some questions are not answered', thanks: 'Sent. Thank you!', already: 'You have already submitted this survey.', fail: 'Could not send. Please try again.', badLink: 'This survey link is not valid.', lang: 'Language' },
 };
 const LANGS = [['ko', '한국어'], ['zh', '中文'], ['ru', 'Русский'], ['en', 'English']];
+const embedded = self !== top; // 수업 오른쪽 칸(iframe)에 열렸을 때는 머리글·돌아가기를 뺀다
 const key = new URLSearchParams(location.search).get('f'), spec = SURVEYS[key];
 let lang = getLang(T);
 const rows = [], longs = [];
@@ -59,8 +60,8 @@ const answered = () => rows.filter(Boolean).length;
 function paint() {
   const t = T[lang]; document.documentElement.lang = lang; document.title = `${t[key]} · kaká`;
   const tx = o => (lang !== 'ko' && o[lang]) || o.ko;
-  document.body.innerHTML = `<header class="k-header"><a class="k-logo" href="/k/" aria-label="kaká">${LOGO_SVG}</a><a class="back" href="/k/">← ${esc(t.back)}</a>
-    <div class="k-header__end"><a class="k-avatar" href="/k/me.html" style="width:auto;min-width:32px;padding:0 10px;border-radius:999px;text-decoration:none">${esc(stuNo(session))}</a></div></header>
+  document.body.innerHTML = `${embedded ? '' : `<header class="k-header"><a class="k-logo" href="/k/" aria-label="kaká">${LOGO_SVG}</a><a class="back" href="/k/">← ${esc(t.back)}</a>
+    <div class="k-header__end"><a class="k-avatar" href="/k/me.html" style="width:auto;min-width:32px;padding:0 10px;border-radius:999px;text-decoration:none">${esc(stuNo(session))}</a></div></header>`}
   <main class="wrap"><h1 class="t-title">${esc(t[key])}</h1><p class="sub">${esc(t.intro)}</p>
     <div class="langs">${LANGS.map(([k, n]) => `<button type="button" class="k-btn${k === lang ? ' k-btn--primary' : ''}" data-l="${k}">${n}</button>`).join('')}</div>
     <p class="me">${esc(t.me)} · ${esc(session.schoolName || '')} ${esc(session.grade)}-${esc(session.class)} ${esc(session.number)}</p>
@@ -82,7 +83,7 @@ function bind() {
     if (answered() < spec.rows.length || longs.filter(x => x?.trim()).length < spec.longs.length || spec.longs.some((_, i) => !longs[i]?.trim())) { err.textContent = t.missing; err.hidden = false; return; }
     btn.disabled = true; btn.textContent = t.sending;
     const d = await call('send', { rows: rows.slice(0, spec.rows.length), longs });
-    if (d.sent) { document.body.innerHTML = `<main class="wrap done"><h2>${esc(d.already ? t.already : t.thanks)}</h2><a class="k-btn k-btn--primary" href="/k/">${esc(t.back)}</a></main>`; return; }
+    if (d.sent) { document.body.innerHTML = `<main class="wrap done"><h2>${esc(d.already ? t.already : t.thanks)}</h2>${embedded ? '' : `<a class="k-btn k-btn--primary" href="/k/">${esc(t.back)}</a>`}</main>`; return; }
     btn.disabled = false; btn.textContent = t.send; err.textContent = d.error || t.fail; err.hidden = false;
   });
   document.body.addEventListener('input', e => { const g = e.target.closest('textarea[data-g]'); if (g) longs[+g.dataset.g] = g.value; });
@@ -90,7 +91,7 @@ function bind() {
 if (!spec) { document.body.innerHTML = `<main class="wrap"><p>${esc(T[lang].badLink)}</p></main>`; }
 else {
   const st = await call('state');
-  if (st.sent) document.body.innerHTML = `<main class="wrap done"><h2>${esc(T[lang].already)}</h2><a class="k-btn k-btn--primary" href="/k/">${esc(T[lang].back)}</a></main>`;
+  if (st.sent) document.body.innerHTML = `<main class="wrap done"><h2>${esc(T[lang].already)}</h2>${embedded ? '' : `<a class="k-btn k-btn--primary" href="/k/">${esc(T[lang].back)}</a>`}</main>`;
   else { paint(); bind(); }
 }
 </script>
