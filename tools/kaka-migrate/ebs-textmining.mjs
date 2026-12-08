@@ -3,7 +3,11 @@
 //   node tools/kaka-migrate/ebs-textmining.mjs --apply    운영 DB에 새 문서만 만듦(이미 있으면 실패 — 덮어쓰지 않음)
 // openTo 는 비워 둔다(학생에게 안 보임). 공개는 선생님 화면 [공개]로.
 import { commitRaw, commitUpdates, getDoc, toValue, DOCS_ROOT } from '../exam-grading/firestore.mjs';
-import { fsEncode } from '../../ohinfo/public/kaka/render.js';
+import { fsEncode, textsOf, withTexts, needsTr, srcKey } from '../../ohinfo/public/kaka/render.js';
+import { readFileSync } from 'node:fs';
+// 번역(중·러·영)은 AI 번역 API 가 아니라 이 파일에 미리 써 둔 것을 그대로 넣는다(한국어 문장 → 언어별 번역).
+const TRMAP = JSON.parse(readFileSync(new URL('./ebs-textmining-tr.json', import.meta.url), 'utf8'));
+const trOf = blocks => Object.fromEntries(['zh', 'ru', 'en'].map(lang => [lang, Object.fromEntries(blocks.filter(needsTr).map(b => [b.id, { src: srcKey(b), data: withTexts(b, textsOf(b).map(t => TRMAP[t]?.[lang] ?? (String(t).trim() ? (console.log('번역 없음:', t), t) : t))) }]))]));
 
 const APPLY = process.argv.includes('--apply');
 const COURSE = 'BWlWY7L3740zvSTOFYHB', UNIT = 'u-aimodel';
@@ -96,8 +100,8 @@ const doc2 = [
   BM('https://forms.gle/WFkWFb8w5ZZfPHH26', '학생 사후 설문', ''), BM('https://forms.gle/19uJis4X3ttaS6na8', '학생 사용성 설문', '')];
 
 const lessons = [
-  { id: 'ebs-tm-1', order: 4, name: '게임 리뷰로 배우는 텍스트 마이닝 ①: 리뷰에서 특성 찾기', blocks: doc1 },
-  { id: 'ebs-tm-2', order: 5, name: '게임 리뷰로 배우는 텍스트 마이닝 ②: 찾은 것을 쓸모 있게 바꾸기', blocks: doc2 }];
+  { id: 'ebs-tm-1', order: 4, name: '게임 리뷰로 배우는 텍스트 마이닝 ①: 리뷰에서 특성 찾기', i18n: { zh: '用游戏评论学文本挖掘①：从评论中找特点', ru: 'Текстовый майнинг на отзывах об играх ①: ищем особенности', en: 'Text Mining with Game Reviews ①: Finding Features' }, blocks: doc1 },
+  { id: 'ebs-tm-2', order: 5, name: '게임 리뷰로 배우는 텍스트 마이닝 ②: 찾은 것을 쓸모 있게 바꾸기', i18n: { zh: '用游戏评论学文本挖掘②：让发现派上用场', ru: 'Текстовый майнинг на отзывах об играх ②: применяем найденное', en: 'Text Mining with Game Reviews ②: Putting Findings to Use' }, blocks: doc2 }];
 const now = new Date().toISOString();
 const dump = process.argv.indexOf('--dump');
 if (dump > 0) { (await import('node:fs')).writeFileSync(process.argv[dump + 1], JSON.stringify(lessons.map(l => ({ id: l.id, blocks: l.blocks })))); process.exit(0); }
@@ -106,10 +110,11 @@ const upd = [], writes = [];
 for (const l of lessons) {
   console.log(l.id, l.name, l.blocks.length + '블록');
   const exists = APPLY && await getDoc(`docs/${l.id}`).catch(() => null);
-  if (exists) upd.push({ path: `docs/${l.id}`, data: { blocks: fsEncode(l.blocks), theme: 'ebs', updatedAt: now } });
+  if (exists) upd.push({ path: `course_lessons/${l.id}`, data: { i18n: l.i18n, updatedAt: now } });
+  if (exists) upd.push({ path: `docs/${l.id}`, data: { blocks: fsEncode(l.blocks), tr: fsEncode(trOf(l.blocks)), theme: 'ebs', updatedAt: now } });
   else {
-    writes.push({ update: { name: `${DOCS_ROOT}/docs/${l.id}`, fields: Object.fromEntries(Object.entries({ kind: 'lesson', courseId: COURSE, lessonId: l.id, blocks: fsEncode(l.blocks), theme: 'ebs', tr: {}, createdAt: now, updatedAt: now }).map(([k, v]) => [k, toValue(v)])) }, currentDocument: { exists: false } });
-    writes.push({ update: { name: `${DOCS_ROOT}/course_lessons/${l.id}`, fields: Object.fromEntries(Object.entries({ courseId: COURSE, unitId: UNIT, order: l.order, name: l.name, docId: l.id, openTo: [], standards: ['9정04-04'], createdAt: now, updatedAt: now }).map(([k, v]) => [k, toValue(v)])) }, currentDocument: { exists: false } });
+    writes.push({ update: { name: `${DOCS_ROOT}/docs/${l.id}`, fields: Object.fromEntries(Object.entries({ kind: 'lesson', courseId: COURSE, lessonId: l.id, blocks: fsEncode(l.blocks), theme: 'ebs', tr: fsEncode(trOf(l.blocks)), createdAt: now, updatedAt: now }).map(([k, v]) => [k, toValue(v)])) }, currentDocument: { exists: false } });
+    writes.push({ update: { name: `${DOCS_ROOT}/course_lessons/${l.id}`, fields: Object.fromEntries(Object.entries({ courseId: COURSE, unitId: UNIT, order: l.order, name: l.name, i18n: l.i18n, docId: l.id, openTo: [], standards: ['9정04-04'], createdAt: now, updatedAt: now }).map(([k, v]) => [k, toValue(v)])) }, currentDocument: { exists: false } });
   }
 }
 if (APPLY) { if (upd.length) await commitUpdates(upd); if (writes.length) await commitRaw(writes); console.log(`운영 DB 반영: 갱신 ${upd.length}, 새로 ${writes.length / 2}`); } else console.log('--apply 로 쓰기');
