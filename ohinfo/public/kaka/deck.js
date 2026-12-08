@@ -7,6 +7,7 @@
 //       화면 왼쪽 1/3 클릭 = 이전, 나머지 = 다음 / 스와이프 / 사진 누르면 크게(← → 다른 사진, Esc 닫기). 리모컨(PageDown/PageUp)도 된다.
 // 잠금(locked): 학생 따라가기 — 넘기기·끝내기·가리기가 다 막히고 밖에서 go()로만 움직인다(전체 화면 F만 됨).
 const W = 1280, H = 720, PAD = 72, MIN_FIT = 0.55;
+const PADS = { ebs: { t: 138, b: 58, x: 74 } }; // 테마별 안쪽 여백(위는 막대 아래)
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export const DECK_CSS = `
@@ -19,6 +20,7 @@ body.k-presenting { overflow: hidden; }
 .kdeck .kslide.is-on { opacity: 1; visibility: visible; transform: none; transition: opacity .25s ease, transform .25s ease; }
 .kdeck .kslide__in { position: absolute; left: ${PAD}px; top: ${PAD}px; right: ${PAD}px; transform-origin: top left; max-width: none; font-size: 28px; line-height: 1.55; }
 .kdeck .kslide.is-scroll .kslide__in { bottom: ${PAD}px; overflow-y: auto; }
+.kdeck--ebs .kslide.is-scroll .kslide__in { bottom: 58px; }
 .kdeck .kslide__in > :first-child, .kdeck .kslide__in > .kd-toggle:first-child .kd-h { margin-top: 0 !important; }
 .kdeck .kslide__in > * { margin: 0 0 .55em; }
 .kdeck .kslide__in .kd-h1 { font-size: 1.9em; line-height: 1.25; margin: .9em 0 .35em; } .kdeck .kslide__in .kd-h2 { font-size: 1.45em; line-height: 1.3; margin: .8em 0 .3em; } .kdeck .kslide__in .kd-h3 { font-size: 1.2em; line-height: 1.35; }
@@ -58,6 +60,58 @@ body.k-presenting { overflow: hidden; }
 .kdeck__lock { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 6px 14px; border-radius: 999px; background: rgba(20,22,21,.8); color: #fff; font: 500 14px/20px var(--font-sans); z-index: 4; pointer-events: none; }
 .kdeck.is-locked .kdeck__ui [data-a]:not([data-a="full"]), .kdeck.is-locked .kdeck__count, .kdeck.is-locked .kdeck__sep { display: none; }
 .kdeck.is-locked .kdeck__stage { cursor: default; }
+
+/* 테마 ebs — 발표 PPT 모양(1280×720 = PPT 20×11.25in, 1in = 64px). 파랑 4285F4·초록 34A853·빨강 EA4335·노랑 FBBC04·회색 카드 F3F3F3 */
+.kdeck--ebs .kslide { background: #4285F4; }
+.kdeck--ebs .kslide::before { content: ''; position: absolute; inset: 38px; background: #F3F3F3; border-radius: 26px; }
+.kdeck--ebs .kslide__bar { position: absolute; left: 38px; right: 38px; top: 38px; height: 83px; background: #fff; border-radius: 26px 26px 0 0; display: flex; align-items: center; gap: 12px; padding: 0 30px; z-index: 1; }
+.kdeck--ebs .kslide__bar i { width: 19px; height: 19px; border-radius: 50%; background: #858585; flex: none; }
+.kdeck--ebs .kslide__bar .pill { margin-left: 22px; padding: 9px 26px; border-radius: 18px; background: #4285F4; color: #fff; font: 700 30px/1.1 var(--font-sans); white-space: nowrap; flex: none; }
+.kdeck--ebs .kslide__bar h2 { margin: 0 0 0 18px; font: 700 42px/1.15 var(--font-sans); color: #202124; letter-spacing: -.01em; word-break: keep-all; min-width: 0; }
+.kdeck--ebs .kslide__in { z-index: 1; color: #202124; font-size: 34px; line-height: 1.4; font-weight: 500; }
+.kdeck--ebs .kslide__in > * { margin: 0 0 14px; }
+.kdeck--ebs .kslide__in p { margin: 0 0 12px; }
+.kdeck--ebs .kslide__in .kd-h2, .kdeck--ebs .kslide__in .kd-h3 { font-size: 1.15em; line-height: 1.25; margin: 0 0 12px !important; color: #4285F4; font-weight: 700; }
+.kdeck--ebs .kslide__in b { font-weight: 700; }
+.kdeck--ebs .kslide__in ul, .kdeck--ebs .kslide__in ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 14px; counter-reset: st; }
+.kdeck--ebs .kslide__in li { position: relative; background: #fff; border-radius: 18px; padding: 8px 22px 8px 88px; min-height: 64px; display: block; counter-increment: st; font-weight: 600; color: #4285F4; }
+.kdeck--ebs .kslide__in li::before { content: counter(st); position: absolute; left: 16px; top: 50%; transform: translateY(-50%); width: 52px; height: 52px; border-radius: 50%; background: #EA4335; color: #fff; display: grid; place-items: center; font: 800 30px/1 var(--font-sans); }
+.kdeck--ebs .kslide__in li:nth-child(2)::before { background: #34A853; } .kdeck--ebs .kslide__in li:nth-child(3)::before { background: #4285F4; } .kdeck--ebs .kslide__in li:nth-child(4)::before { background: #FBBC04; color: #202124; }
+.kdeck--ebs .kslide__in li:nth-child(n+5)::before { background: #858585; }
+.kdeck--ebs .kslide__in ul.kd-plain li, .kdeck--ebs .kslide__in ul li { color: #202124; }
+.kdeck--ebs .kslide__in ul li::before { content: ''; width: 18px; height: 18px; left: 34px; background: #4285F4; }
+.kdeck--ebs .kslide__in .kd-cols { gap: 22px; align-items: center; }
+.kdeck--ebs .kslide__in .kd-col { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.kdeck--ebs .kslide__in .kd-fig { margin: 0; background: #fff; border-radius: 18px; padding: 10px; display: grid; place-items: center; }
+.kdeck--ebs .kslide__in .kd-fig img { max-height: 400px; width: auto; max-width: 100%; border-radius: 10px; }
+.kdeck--ebs .kslide__in .kd-cols { grid-template-columns: 1fr 1fr; }
+.kdeck--ebs .kslide__in .kd-bm { min-height: 0; }
+.kdeck--ebs .kslide__in .kd-bm__text { padding: 14px 24px; gap: 6px; }
+.kdeck--ebs .kslide__in .kd-bm__t { font: 700 34px/1.25 var(--font-sans); color: #4285F4; white-space: normal; }
+.kdeck--ebs .kslide__in .kd-bm__d { font: 500 24px/1.3 var(--font-sans); color: #5F6368; }
+.kdeck--ebs .kslide__in .kd-bm__u { display: none; }
+.kdeck--ebs .kslide__in .kd-timer { display: flex; align-items: center; gap: 14px; font-size: 26px; }
+.kdeck--ebs .kslide__in .kd-timer__btn { font-size: 24px; padding: 8px 20px; }
+.kdeck--ebs .kslide__in .k-tool { font-size: 26px; }
+.kdeck--ebs .kslide__in .k-tool * { font-size: inherit; }
+.kdeck--ebs .kslide__in .kd-fig figcaption { font-size: 22px; color: #5F6368; margin-top: 6px; text-align: center; }
+.kdeck--ebs .kslide__in .k-callout { max-width: none; border: 0; border-radius: 18px; background: #fff; color: #202124; padding: 16px 24px; font-size: 1em; font-weight: 600; }
+.kdeck--ebs .kslide__in .k-callout--tip { background: #4285F4; color: #fff; }
+.kdeck--ebs .kslide__in .k-callout--tip > span > b:first-child { display: inline-block; background: #fff; color: #4285F4; border-radius: 12px; padding: 2px 18px; margin-right: 14px; font-size: .9em; }
+.kdeck--ebs .kslide__in .k-callout--warn { background: #FBBC04; color: #202124; }
+.kdeck--ebs .kslide__in .k-callout--green { background: #34A853; color: #fff; } .kdeck--ebs .kslide__in .k-callout--red { background: #EA4335; color: #fff; }
+.kdeck--ebs .kslide__in .k-callout--blue { background: #4285F4; color: #fff; }
+.kdeck--ebs .kslide__in .k-callout--yellow { background: #FFE082; color: #202124; }
+.kdeck--ebs .kslide__in .k-table { font-size: .8em; background: #fff; border-radius: 14px; overflow: hidden; width: 100%; }
+.kdeck--ebs .kslide__in .k-table th { background: #4285F4; color: #fff; }
+.kdeck--ebs .kslide__in .kd-bm { background: #fff; border: 0; border-radius: 18px; font-size: 30px; }
+.kdeck--ebs .kslide__in .k-tool { background: #fff; border: 0; border-radius: 18px; }
+.kdeck--ebs .kslide--title { background: #4285F4; align-items: center; text-align: center; padding: 96px 120px; justify-content: center; }
+.kdeck--ebs .kslide--title > * { position: relative; z-index: 1; }
+.kdeck--ebs .kslide--title h1 { color: #4285F4; font-size: 60px; }
+.kdeck--ebs .kslide--title .kt-eyebrow { color: #5F6368; font-size: 30px; }
+.kdeck--ebs .kslide--title .kt-label { color: #5F6368; }
+.kdeck--ebs .kslide--title .kt-url { color: #EA4335; }
 /* 사진 크게 보기 */
 .kdeck-lb { position: fixed; inset: 0; z-index: 1100; background: rgba(0,0,0,.9); display: grid; place-items: center; overflow: hidden; cursor: zoom-in; }
 .kdeck-lb img { max-width: 94vw; max-height: 92vh; object-fit: contain; transition: transform .15s ease; user-select: none; -webkit-user-drag: none; }
@@ -81,10 +135,11 @@ const I = {
  * extra: 아래 막대에 더 붙일 단추 HTML(언어·따라가기·필기 등) — 누르면 onAction(data-a 값, 단추).
  * 바깥 알림: onSlide(i, total), onClose(), onBlank(on).
  */
-export function openDeck({ slides, title = '', eyebrow = '', address = '', lang = 'ko', start = 0, locked = false, closable = true, extra = '', onSlide, onClose, onBlank, onAction }) {
+export function openDeck({ slides, title = '', eyebrow = '', address = '', lang = 'ko', start = 0, locked = false, closable = true, extra = '', theme = '', onSlide, onClose, onBlank, onAction }) {
+  const pad = PADS[theme] || { t: PAD, b: PAD, x: PAD };
   let index = 0, hideT = null, isLocked = !!locked;
   const deck = document.createElement('div');
-  deck.className = 'kdeck';
+  deck.className = 'kdeck' + (theme ? ` kdeck--${theme}` : '');
   deck.innerHTML = `<div class="kdeck__stage"><div class="kdeck__canvas"></div></div><div class="kdeck__blank" hidden></div>
     <div class="kdeck__lock" hidden>선생님 화면을 따라가는 중</div>
     <div class="kdeck__ui" role="toolbar" aria-label="발표"><button type="button" data-a="prev" aria-label="이전 장" title="이전 장">${I.prev}</button><span class="kdeck__count" aria-live="polite"></span><button type="button" data-a="next" aria-label="다음 장" title="다음 장">${I.next}</button>
@@ -92,7 +147,8 @@ export function openDeck({ slides, title = '', eyebrow = '', address = '', lang 
     <div class="kdeck__bar"><span></span></div>`;
   const canvas = deck.querySelector('.kdeck__canvas');
   const cover = `<section class="kslide kslide--title">${eyebrow ? `<p class="kt-eyebrow">${esc(eyebrow)}</p>` : ''}<h1>${esc(title)}</h1>${address ? `<div class="kt-addr"><div class="kt-label">이 주소로 들어오세요</div><div class="kt-url">${esc(address)}</div></div>` : ''}</section>`;
-  canvas.innerHTML = cover + slides.map(h => `<section class="kslide"><div class="kslide__in kd" lang="${esc(lang)}">${h || ''}</div></section>`).join('');
+  const barOf = b => b ? `<div class="kslide__bar"><i></i><i></i><i></i>${b.pill ? `<span class="pill">${b.pill}</span>` : ''}<h2>${b.title || ''}</h2></div>` : '';
+  canvas.innerHTML = cover + slides.map(h => { const o = typeof h === 'object' && h ? h : { html: h }; return `<section class="kslide">${barOf(o.bar)}<div class="kslide__in kd" lang="${esc(lang)}"${o.bar ? ' style="--bar:1"' : ''}>${o.html || ''}</div></section>`; }).join('');
   const els = [...canvas.children];
   // 제목 모양 접기는 발표에서 펼쳐 둔다(노션 발표와 같음)
   canvas.querySelectorAll('details.kd-toggle--h').forEach(d => { d.open = true; });
@@ -105,11 +161,13 @@ export function openDeck({ slides, title = '', eyebrow = '', address = '', lang 
     const inner = s.querySelector('.kslide__in');
     Object.assign(inner.style, { transform: '', width: '', right: '', top: '' });
     s.classList.remove('is-scroll');
-    const avail = H - PAD * 2, need = inner.scrollHeight;
-    if (need <= avail) { inner.style.top = `${PAD + Math.floor((avail - need) / 2)}px`; return; } // 세로 가운데
+    const hasBar = !!s.querySelector('.kslide__bar'), tp = hasBar ? pad.t : PAD, bp = hasBar ? pad.b : PAD, xp = hasBar ? pad.x : PAD;
+    inner.style.left = `${xp}px`; inner.style.right = `${xp}px`;
+    const avail = H - tp - bp, need = inner.scrollHeight;
+    if (need <= avail) { inner.style.top = `${tp + Math.floor((avail - need) / 2)}px`; return; } // 세로 가운데
     const f = avail / need;
     if (f < MIN_FIT) { s.classList.add('is-scroll'); return; } // 너무 길면 글씨는 그대로, 장 안에서 스크롤
-    inner.style.right = 'auto'; inner.style.width = `${(W - PAD * 2) / f}px`; inner.style.transform = `scale(${f})`;
+    inner.style.right = 'auto'; inner.style.width = `${(W - xp * 2) / f}px`; inner.style.transform = `scale(${f})`; inner.style.top = `${tp + Math.floor((avail - need * f) / 2)}px`;
   }
   function layout() {
     const scale = Math.min((deck.clientWidth || innerWidth) / W, (deck.clientHeight || innerHeight) / H); // 도구를 옆에 열면 deck 이 절반 폭(.is-split)
