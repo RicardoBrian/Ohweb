@@ -157,6 +157,16 @@ try {
   const edge = async s => sp.evaluate(q => { const r = document.querySelector(q).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; }, s);
   const [dl, dr] = await edge('.kdeck'), [pl, pr] = await edge('.kdeck-split'), vw = await sp.evaluate(() => innerWidth);
   ok('도구 [열기] = 오른쪽 절반 분할(장은 왼쪽 절반), 새 화면으로 안 감', sp.url() === urlBefore && dl === 0 && Math.abs(dr - vw / 2) <= 2 && Math.abs(pl - vw / 2) <= 2 && pr === vw && /embed=1/.test(await sp.getAttribute('.kdeck-split iframe', 'src')));
+  // 큰 화면: 도구는 전체, 선생님 화면은 작은 창으로 떠 있다(옮기기·크기 조절) → 다시 누르면 반반
+  await sp.click('.kdeck-split [data-split="big"]'); await sp.waitForSelector('.kdeck.is-pip', { timeout: 5000 });
+  const [bl, br] = await edge('.kdeck-split'), pip = await sp.evaluate(() => { const r = document.querySelector('.kdeck').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), Math.round(r.right), Math.round(r.bottom), innerWidth, innerHeight]; });
+  ok('큰 화면 = 도구 전체 폭 + 선생님 화면은 오른쪽 아래 작은 창', bl === 0 && br === vw && pip[0] < vw / 2 && pip[2] <= pip[4] && pip[3] <= pip[5] && pip[2] > pip[4] / 2);
+  const mv = await sp.evaluate(() => { const b = document.querySelector('.kdeck-pip__bar').getBoundingClientRect(); return [b.left + 60, b.top + 10]; });
+  await sp.mouse.move(mv[0], mv[1]); await sp.mouse.down(); await sp.mouse.move(mv[0] - 300, mv[1] - 200, { steps: 5 }); await sp.mouse.up();
+  const after = await sp.evaluate(() => Math.round(document.querySelector('.kdeck').getBoundingClientRect().left));
+  ok('작은 선생님 화면을 끌어 옮길 수 있음', after < pip[2] - pip[0] - 200);
+  await sp.click('.kdeck-pip__bar [data-split="back"]'); await until(async () => !(await sp.$('.kdeck.is-pip')));
+  ok('다시 누르면 반반(장 왼쪽 절반)', Math.abs((await edge('.kdeck'))[1] - vw / 2) <= 2 && Math.abs((await edge('.kdeck-split'))[0] - vw / 2) <= 2);
   await tp.keyboard.press('ArrowLeft'); await until(async () => (await sp.textContent('.kdeck__count')) === '2 / 3');
   ok('분할 중 선생님이 장을 넘겨도 도구는 그대로', !!(await sp.$('.kdeck-split iframe')) && (await sp.textContent('.kdeck__count')) === '2 / 3');
   await tp.keyboard.press('ArrowRight'); await until(async () => (await sp.textContent('.kdeck__count')) === '3 / 3');
