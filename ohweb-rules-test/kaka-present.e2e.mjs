@@ -71,6 +71,7 @@ const sv1 = serve(STU_ROOT, 8099, "'stua@ohinfo.local', 'pass99'"), sv2 = serve(
 
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+await ctx.addInitScript(() => { try { localStorage.setItem('kaka-pip', '0'); } catch { /* 무시 */ } }); // 시작 대화창은 따로 시험
 await ctx.route('**/*', async route => {
   const u = route.request().url();
   const g = u.match(/^https:\/\/www\.gstatic\.com\/firebasejs\/10\.12\.2\/([A-Za-z0-9_-]+\.js)$/);
@@ -158,14 +159,20 @@ try {
   const edge = async s => sp.evaluate(q => { const r = document.querySelector(q).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; }, s);
   const [dl, dr] = await edge('.kdeck'), [pl, pr] = await edge('.kdeck-split'), vw = await sp.evaluate(() => innerWidth);
   ok('도구 [열기] = 오른쪽 절반 분할(장은 왼쪽 절반), 새 화면으로 안 감', sp.url() === urlBefore && dl === 0 && Math.abs(dr - vw / 2) <= 2 && Math.abs(pl - vw / 2) <= 2 && pr === vw && /embed=1/.test(await sp.getAttribute('.kdeck-split iframe', 'src')));
-  // 다른 사이트로 나갈 때: 선생님 화면이 항상 위 작은 창(Document PiP)으로 따라간다
+  // 다른 사이트로 나갈 때: 선생님 화면 복사본이 항상 위 작은 창(Document PiP)으로 떠서 따라간다(우리 화면의 발표는 그대로)
   const pgs = []; ctx.on('page', q => pgs.push(q));
+  await sp.evaluate(() => localStorage.setItem('kaka-pip', '1'));
   await sp.click(`${on} a.kd-bm`); await until(async () => pgs.length >= 2, 8000);
-  const inPip = await until(async () => { for (const q of pgs) { try { if (await q.evaluate(() => !!document.querySelector('.kdeck'))) return true; } catch { /* 창이 아직 */ } } return false; });
-  ok('외부 링크를 누르면 선생님 화면이 PiP 창으로 뜸(우리 화면에선 빠짐)', !!inPip && !(await sp.$('.kdeck')));
+  const mirrorPage = async () => { for (const q of pgs) { try { if (await q.evaluate(() => !!document.querySelector('.kdeck--mirror'))) return q; } catch { /* 창이 아직 */ } } return null; };
+  const mp = await until(mirrorPage);
+  ok('외부 링크를 누르면 선생님 화면 복사본이 PiP 창으로 뜸(이 화면의 발표는 그대로)', !!mp && !!(await sp.$('.kdeck')));
+  ok('PiP 창도 지금 장(3/3)', !!mp && (await mp.textContent('.kdeck__count')) === '3 / 3');
+  await tp.keyboard.press('ArrowLeft'); await until(async () => (await sp.textContent('.kdeck__count')) === '2 / 3');
+  ok('선생님이 넘기면 PiP 창도 같이(2/3)', !!(await until(async () => (await mp.textContent('.kdeck__count')) === '2 / 3')));
+  await tp.keyboard.press('ArrowRight'); await until(async () => (await sp.textContent('.kdeck__count')) === '3 / 3');
   for (const q of pgs) await q.close().catch(() => {});
-  await until(async () => !!(await sp.$('.kdeck')));
-  ok('PiP 창을 닫으면 선생님 화면이 다시 이 화면으로', !!(await sp.$('.kdeck')));
+  await new Promise(r => setTimeout(r, 600));
+  ok('PiP 창을 닫아도 이 화면의 발표는 그대로', !!(await sp.$('.kdeck.is-locked')) && await sp.evaluate(() => document.body.classList.contains('k-presenting')));
   // 큰 화면: 도구는 전체, 선생님 화면은 작은 창으로 떠 있다(옮기기·크기 조절) → 다시 누르면 반반
   await sp.click('.kdeck-split [data-split="big"]'); await sp.waitForSelector('.kdeck.is-pip', { timeout: 5000 });
   const [bl, br] = await edge('.kdeck-split'), pip = await sp.evaluate(() => { const r = document.querySelector('.kdeck').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), Math.round(r.right), Math.round(r.bottom), innerWidth, innerHeight]; });
@@ -181,6 +188,17 @@ try {
   await tp.keyboard.press('ArrowRight'); await until(async () => (await sp.textContent('.kdeck__count')) === '3 / 3');
   await sp.click('.kdeck-split [data-split="close"]'); await until(async () => !(await sp.$('.kdeck-split')));
   ok('닫으면 장이 다시 전체 폭', Math.abs((await edge('.kdeck'))[1] - vw) <= 2);
+  // 고정이 켜질 때 언어 버튼 = 시작(작은 창도 같이)
+  await sp.evaluate(() => localStorage.setItem('kaka-pip', '1')); pgs.length = 0;
+  await tp.keyboard.press('l'); await until(async () => !(await sp.$('.kdeck')));
+  await tp.keyboard.press('l');
+  await sp.waitForSelector('.kdeck-start [data-l="ko"]', { timeout: 15000 });
+  ok('고정이 켜지면 언어 고르기 대화창(발표는 아직 안 그림)', !(await sp.$('.kdeck')) && (await sp.$$('.kdeck-start [data-l]')).length === 4);
+  await sp.click('.kdeck-start [data-l="ko"]'); await sp.waitForSelector('.kdeck.is-locked', { timeout: 15000 });
+  ok('언어 버튼을 누르면 그 언어로 시작 + 작은 창도 같이 열림', !(await sp.$('.kdeck-start')) && !!(await until(mirrorPage)));
+  await sp.evaluate(() => localStorage.setItem('kaka-pip', '0'));
+  for (const q of pgs) await q.close().catch(() => {});
+  await new Promise(r => setTimeout(r, 600));
   // 도구로 갔다가 돌아오기(§8.36): 도구 화면 왼쪽 아래 큰 [발표 화면으로 돌아가기] → 다시 선생님 장 (분할이 아닌 화면으로 간 경우)
   await sp.evaluate(async () => { (await import('/k/back.js')).markReturn({ lessonId: 'L1', live: true }); location.href = '/k/py.html?lesson=L1&block=py'; }); await sp.waitForURL(/\/k\/py\.html/);
   await sp.waitForSelector('.k-back-fab', { timeout: 15000 });
