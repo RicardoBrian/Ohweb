@@ -25,6 +25,7 @@ const T = (rows) => ({ id: id(), type: 'table', data: { withHeadings: true, cont
 const BM = (url, title, desc = '', download = false) => ({ id: id(), type: 'bookmark', data: { url, title, desc, ...(download ? { download: true } : {}) } });
 const FILE = f => `https://kakainfo.com/ebs/${encodeURIComponent(f)}`;
 const TIMER = (minutes, label) => ({ id: id(), type: 'timer', data: { minutes, label } });
+const SURVEY = (f, title, desc = '') => ({ id: id(), type: 'tool', data: { tool: 'survey', survey: f, title, desc, starter: '', starterId: '', starterName: '', boards: {}, labs: {}, questions: [] } }); // 수업 오른쪽 칸에 열리는 도구
 const TOOL = (tool, title, desc = '') => ({ id: id(), type: 'tool', data: { tool, title, desc, starter: '', starterId: '', starterName: '', boards: {}, labs: {}, questions: [] } });
 const IMG = (n, caption = '') => ({ id: id(), type: 'image', data: { url: `https://kakainfo.com/ebs/${n}.png`, caption } });
 const COLS = (...cols) => ({ id: id(), type: 'columns', data: { cols } });
@@ -34,7 +35,7 @@ const CORE = t => C(`<b>핵심</b> ${t}`, 'tip');
 const STEP = (n, title, steps, img, core, cap) => [S(), ...BAR(`STEP ${n}`, title), COLS([L(steps, 'ordered'), CORE(core)], [IMG(img, cap)])];
 
 const doc1 = [
-  ...BAR('사전 설문', '수업 시작 전, 5분'), BM('https://kakainfo.com/k/survey.html?f=pre', '사전 설문 열기', '답하고 나면 다음 장으로 넘어가요.'),
+  ...BAR('사전 설문', '수업 시작 전, 5분'), SURVEY('pre', '사전 설문', '답하고 나면 다음 장으로 넘어가요.'),
   NOTE('사전 설문 5분 → 끝나면 다음 장. 교실 서버가 약하니 도구 접속은 10명씩 순서로.'),
   S(), ...BAR('문제 인식', '재미있는 게임을 고르는 방법은?'),
   COLS([L(['최근에 재미있게 했던 <b>게임</b>은? 어떤 점이 재미있었나요?', '순위나 평점만으로는 <b>알 수 없는 것</b>은 무엇일까요?']), C('<b>생각해 봅시다</b> 별점 4.9인데 해 보니 별로였던 적 있어?', 'warn')], [IMG('s02_1')]),
@@ -99,7 +100,7 @@ const doc2 = [
   S(), ...BAR('오늘 배운 것', '정리'),
   L(['게임 리뷰 데이터를 불러오고 표로 확인했어요', '리뷰 글을 전처리해서 단어로 나눴어요', '긍정·부정 리뷰를 나눠 단어구름으로 비교했어요', '찾은 특성을 질문으로 바꿔 체크리스트를 만들었어요']),
   S(), ...BAR('사후 설문', '마무리 설문 2건'),
-  BM('https://kakainfo.com/k/survey.html?f=post', '학생 사후 설문', ''), BM('https://forms.gle/19uJis4X3ttaS6na8', '학생 사용성 설문', '')];
+  SURVEY('post', '사후 설문', ''), BM('https://forms.gle/19uJis4X3ttaS6na8', '학생 사용성 설문', '')];
 
 const lessons = [
   { id: 'ebs-tm-1', order: 4, name: '게임 리뷰로 배우는 텍스트 마이닝 ①: 리뷰에서 특성 찾기', i18n: { zh: '用游戏评论学文本挖掘①：从评论中找特点', ru: 'Текстовый майнинг на отзывах об играх ①: ищем особенности', en: 'Text Mining with Game Reviews ①: Finding Features' }, blocks: doc1 },
