@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kaká</title>
+<link rel="icon" href="/kaka/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/kaka/kaka.css?v=1128">
+<style>
+  .k-header { position: sticky; top: 0; z-index: 10; }
+  .back { font: 500 15px/20px var(--font-sans); color: var(--ink-2); text-decoration: none; white-space: nowrap; }
+  .wrap { width: 100%; max-width: 760px; margin: 0 auto; padding: var(--space-5) var(--space-5) 96px; box-sizing: border-box; }
+  .sub { margin: 4px 0 var(--space-4); color: var(--ink-2); font: 400 15px/24px var(--font-sans); }
+  .langs { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 var(--space-4); }
+  .me { padding: 10px 14px; background: var(--surface-2); border-radius: var(--radius-md); font: 500 14px/20px var(--font-sans); color: var(--ink-2); margin: 0 0 var(--space-5); }
+  .legend { position: sticky; top: 56px; z-index: 5; background: var(--bg, #fff); padding: 8px 0; border-bottom: 1px solid var(--line); font: 400 13px/18px var(--font-sans); color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  .q { padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .q__t { font: 500 16px/24px var(--font-sans); margin: 0 0 10px; }
+  .q__n { color: var(--ink-3); margin-right: 6px; }
+  .sc { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .sc button { height: 44px; border: 1px solid var(--line-strong); background: var(--surface); border-radius: var(--radius-md); font: 600 16px/1 var(--font-sans); color: var(--ink-2); cursor: pointer; }
+  .sc button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .long textarea { width: 100%; min-height: 84px; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--line); padding: 12px var(--space-5); display: flex; align-items: center; gap: 16px; justify-content: space-between; z-index: 8; }
+  .bar span { font: 500 14px/20px var(--font-sans); color: var(--ink-2); }
+  .err { color: var(--danger, #b3261e); font: 500 14px/20px var(--font-sans); margin: 8px 0 0; }
+  .done { text-align: center; padding: 64px 0; }
+  .done h2 { margin: 0 0 8px; }
+  h3 { margin: var(--space-6, 32px) 0 4px; }
+</style>
+</head>
+<body>
+<script type="module">
+import { LOGO_SVG } from '/kaka/logo.js?v=1128';
+import { session, getLang, setLang, esc, stuNo } from '/k/stu.js?v=1201';
+import { authReady } from '/session.js';
+import { SURVEYS, SCALE } from '/kaka/ebs-surveys.js?v=1';
+
+const T = {
+  ko: { back: '수업으로', pre: '사전 설문', post: '사후 설문', intro: '내 말로 편하게 답해 주세요. 서술형은 선생님이 한국어로 번역되어 받아요. 한 번만 낼 수 있어요.', me: '이 정보는 자동으로 들어가요', part1: 'AI에 대한 나의 생각', part2: 'AI로 문제 해결하기', done: n => `${n}문항 답함`, send: '보내기', sending: '보내는 중…', missing: '빠진 문항이 있어요', thanks: '보냈어요. 고마워요!', already: '이미 낸 설문이에요.', fail: '보내지 못했어요. 다시 눌러 주세요.', badLink: '설문 주소가 올바르지 않아요.', lang: '언어' },
+  zh: { back: '返回课堂', pre: '课前问卷', post: '课后问卷', intro: '请用自己的话轻松作答。简答题会翻译成韩语交给老师。只能提交一次。', me: '这些信息会自动填入', part1: '我对人工智能的看法', part2: '用人工智能解决问题', done: n => `已答 ${n} 题`, send: '提交', sending: '提交中…', missing: '还有没答的题', thanks: '已提交，谢谢！', already: '你已经提交过了。', fail: '提交失败，请再试一次。', badLink: '问卷链接不正确。', lang: '语言' },
+  ru: { back: 'К урокам', pre: 'Опрос до урока', post: 'Опрос после урока', intro: 'Отвечайте своими словами. Развёрнутые ответы переведут на корейский для учителя. Отправить можно только один раз.', me: 'Эти данные подставляются автоматически', part1: 'Что я думаю об ИИ', part2: 'Решение проблем с помощью ИИ', done: n => `Отвечено: ${n}`, send: 'Отправить', sending: 'Отправка…', missing: 'Есть неотвеченные вопросы', thanks: 'Отправлено. Спасибо!', already: 'Вы уже отправили этот опрос.', fail: 'Не удалось отправить. Попробуйте ещё раз.', badLink: 'Неверная ссылка на опрос.', lang: 'Язык' },
+  en: { back: 'Back to lessons', pre: 'Pre-survey', post: 'Post-survey', intro: 'Answer in your own words. Written answers are translated into Korean for your teacher. You can submit only once.', me: 'This information is filled in automatically', part1: 'What I think about AI', part2: 'Solving problems with AI', done: n => `${n} answered`, send: 'Submit', sending: 'Sending…', missing: 'Some questions are not answered', thanks: 'Sent. Thank you!', already: 'You have already submitted this survey.', fail: 'Could not send. Please try again.', badLink: 'This survey link is not valid.', lang: 'Language' },
+};
+const LANGS = [['ko', '한국어'], ['zh', '中文'], ['ru', 'Русский'], ['en', 'English']];
+const key = new URLSearchParams(location.search).get('f'), spec = SURVEYS[key];
+let lang = getLang(T);
+const rows = [], longs = [];
+const $ = s => document.querySelector(s);
+
+async function call(action, extra = {}) {
+  await authReady();
+  const { auth } = await import('/firebase-config.js');
+  const res = await fetch('/api/survey', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, form: key, lang, idToken: await auth.currentUser.getIdToken(), studentDocId: session.id, ...extra }) });
+  return res.json().catch(() => ({ error: 'HTTP ' + res.status }));
+}
+const answered = () => rows.filter(Boolean).length;
+function paint() {
+  const t = T[lang]; document.documentElement.lang = lang; document.title = `${t[key]} · kaká`;
+  const tx = o => (lang !== 'ko' && o[lang]) || o.ko;
+  document.body.innerHTML = `<header class="k-header"><a class="k-logo" href="/k/" aria-label="kaká">${LOGO_SVG}</a><a class="back" href="/k/">← ${esc(t.back)}</a>
+    <div class="k-header__end"><a class="k-avatar" href="/k/me.html" style="width:auto;min-width:32px;padding:0 10px;border-radius:999px;text-decoration:none">${esc(stuNo(session))}</a></div></header>
+  <main class="wrap"><h1 class="t-title">${esc(t[key])}</h1><p class="sub">${esc(t.intro)}</p>
+    <div class="langs">${LANGS.map(([k, n]) => `<button type="button" class="k-btn${k === lang ? ' k-btn--primary' : ''}" data-l="${k}">${n}</button>`).join('')}</div>
+    <p class="me">${esc(t.me)} · ${esc(session.schoolName || '')} ${esc(session.grade)}-${esc(session.class)} ${esc(session.number)}</p>
+    <h3>${esc(t.part1)}</h3>
+    <div class="legend">${SCALE[lang].map(s => `<span>${esc(s)}</span>`).join('')}</div>
+    ${spec.rows.map((r, i) => `<div class="q"><p class="q__t"><span class="q__n">${i + 1}.</span>${esc(tx(r))}</p><div class="sc" role="radiogroup">${[1, 2, 3, 4, 5].map(v => `<button type="button" data-i="${i}" data-v="${v}" aria-pressed="${rows[i] === v}" aria-label="${esc(SCALE[lang][v - 1])}">${v}</button>`).join('')}</div></div>`).join('')}
+    <h3>${esc(t.part2)}</h3>
+    ${spec.longs.map((l, i) => `<div class="q long"><p class="q__t"><span class="q__n">${i + 1})</span>${esc(tx(l))}</p><textarea class="k-textarea" data-g="${i}" maxlength="2000">${esc(longs[i] || '')}</textarea></div>`).join('')}
+    <p class="err" id="err" hidden></p></main>
+  <div class="bar"><span id="cnt">${esc(t.done(answered()))} / ${spec.rows.length}</span><button class="k-btn k-btn--primary" id="send">${esc(t.send)}</button></div>`;
+}
+function bind() {
+  document.body.addEventListener('click', async e => {
+    const t = T[lang];
+    const l = e.target.closest('[data-l]'); if (l) { lang = l.dataset.l; setLang(lang); const y = scrollY; paint(); scrollTo(0, y); return; }
+    const s = e.target.closest('.sc button'); if (s) { rows[+s.dataset.i] = +s.dataset.v; s.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === s))); $('#cnt').textContent = `${t.done(answered())} / ${spec.rows.length}`; return; }
+    if (!e.target.closest('#send')) return;
+    const err = $('#err'), btn = $('#send'); err.hidden = true;
+    if (answered() < spec.rows.length || longs.filter(x => x?.trim()).length < spec.longs.length || spec.longs.some((_, i) => !longs[i]?.trim())) { err.textContent = t.missing; err.hidden = false; return; }
+    btn.disabled = true; btn.textContent = t.sending;
+    const d = await call('send', { rows: rows.slice(0, spec.rows.length), longs });
+    if (d.sent) { document.body.innerHTML = `<main class="wrap done"><h2>${esc(d.already ? t.already : t.thanks)}</h2><a class="k-btn k-btn--primary" href="/k/">${esc(t.back)}</a></main>`; return; }
+    btn.disabled = false; btn.textContent = t.send; err.textContent = d.error || t.fail; err.hidden = false;
+  });
+  document.body.addEventListener('input', e => { const g = e.target.closest('textarea[data-g]'); if (g) longs[+g.dataset.g] = g.value; });
+}
+if (!spec) { document.body.innerHTML = `<main class="wrap"><p>${esc(T[lang].badLink)}</p></main>`; }
+else {
+  const st = await call('state');
+  if (st.sent) document.body.innerHTML = `<main class="wrap done"><h2>${esc(T[lang].already)}</h2><a class="k-btn k-btn--primary" href="/k/">${esc(T[lang].back)}</a></main>`;
+  else { paint(); bind(); }
+}
+</script>
+</body>
+</html>
