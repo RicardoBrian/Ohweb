@@ -1,6 +1,6 @@
 // 차시 문서 편집기(Editor.js)에 얹는 우리 블록: 슬라이드 나눔, 안내 상자, 그림, 도구, 타이머, 발표자 메모.
 // 저장 형식은 Editor.js 블록 {id, type, data}. 그리는 쪽은 render.js.
-import { TOOLS, driveImg, embedHtml, blockHtml, CODE_LANGS, COLORS } from 'https://kakainfo.com/kaka/render.js?v=1207';
+import { TOOLS, driveImg, embedHtml, blockHtml, CODE_LANGS, COLORS } from 'https://kakainfo.com/kaka/render.js?v=1209';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1134';
 import { ASSESSABLE } from 'https://kakainfo.com/kaka/progress.js?v=1129';
 const RAIL_TOOLS = ['python', 'scratch', 'colab', 'appinventor', 'write', 'ailab', 'report', 'survey']; // 학생 오른쪽 '제출할 것'에 뜨는 도구(ohinfo k/index.html 과 같게)
@@ -318,7 +318,7 @@ export class Tool {
   static get toolbox() { return { title: '도구', icon: icon('tool') }; }
   static get isReadOnlySupported() { return true; }
   static get enableLineBreaks() { return true; }
-  constructor({ data, block, config }) { this.block = block; this.course = config?.course || null; this.data = { optional: !!data.optional, tool: data.tool || 'scratch', title: data.title || '', desc: data.desc || '', starter: data.starter || '', starterId: data.starterId || '', starterName: data.starterName || '', boards: data.boards || {}, labs: data.labs || {}, form: data.form?.id ? { id: data.form.id, title: data.form.title || '' } : null, assess: data.assess ? { areaId: data.assess.areaId || '', scoreId: data.assess.scoreId || '', due: { ...(data.assess.due || {}) } } : null, questions: (data.questions || []).map(q => ({ ...q, options: [...(q.options || [])] })) }; }
+  constructor({ data, block, config }) { this.block = block; this.course = config?.course || null; this.data = { optional: !!data.optional, survey: data.survey || '', tool: data.tool || 'scratch', title: data.title || '', desc: data.desc || '', starter: data.starter || '', starterId: data.starterId || '', starterName: data.starterName || '', boards: data.boards || {}, labs: data.labs || {}, form: data.form?.id ? { id: data.form.id, title: data.form.title || '' } : null, assess: data.assess ? { areaId: data.assess.areaId || '', scoreId: data.assess.scoreId || '', due: { ...(data.assess.due || {}) } } : null, questions: (data.questions || []).map(q => ({ ...q, options: [...(q.options || [])] })) }; }
   render() {
     const w = el('div', 'kb-tool k-tool');
     const head = el('div', 'k-tool__head');
@@ -502,7 +502,15 @@ export class Tool {
         : sel.value === 'colab' ? '학생은 [열기] → 새 노트북 열기로 자기 구글 계정에 노트북을 만들고, 공유 링크를 붙여 넣어 제출합니다. 선생님 노트북은 필요 없습니다.'
         : '이 도구 연결은 다음 단계에서 붙입니다.';
     };
+    // 설문(EBS 사전·사후): 어느 설문인지. 이 값이 없으면 학생 화면에 [열기]가 안 생긴다(2026-12-09 편집기 저장 때 지워지던 문제)
+    const sv = el('select', 'k-input'); sv.setAttribute('aria-label', '설문'); sv.style.maxWidth = '220px';
+    sv.innerHTML = [['pre', '사전 설문'], ['post', '사후 설문']].map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
+    sv.value = this.data.survey || 'pre';
+    sv.addEventListener('change', () => { this.data.survey = sv.value; this.block?.dispatchChange(); });
+    const syncSv = () => { sv.style.display = sel.value === 'survey' ? '' : 'none'; if (sel.value === 'survey' && !this.data.survey) this.data.survey = sv.value;
+      if (sel.value === 'survey') hint.innerHTML = '학생은 [열기] → 수업 오른쪽 칸에서 자기 언어로 답합니다. 구글 폼으로는 [도구] → EBS 사전·사후 설문에서 넘깁니다.'; };
     sel.addEventListener('change', sync); sync();
+    sel.addEventListener('change', syncSv); syncSv();
     // 꼭 안 내도 되는 칸(예: 채점 안 하는 계획서) → 학생 오른쪽 '제출할 것'에 '선택'으로(2026-12-01 사용자)
     const opt = el('label', 'row'); opt.style.cssText = 'gap:6px;align-items:center;margin:0';
     const ocb = el('input'); ocb.type = 'checkbox'; ocb.checked = !!this.data.optional; ocb.style.accentColor = 'var(--accent)';
@@ -510,7 +518,7 @@ export class Tool {
     opt.append(ocb, el('span', '', '꼭 안 내도 됨(학생 화면에 "선택"으로 표시)'));
     const syncOpt = () => { opt.style.display = RAIL_TOOLS.includes(sel.value) && !this.data.assess ? 'flex' : 'none'; };
     sel.addEventListener('change', syncOpt); as.addEventListener('change', () => setTimeout(syncOpt)); syncOpt();
-    w.append(head, this.desc, starter, sb, file, bd, fm, qz, as, opt, hint);
+    w.append(head, this.desc, starter, sb, file, bd, fm, qz, sv, as, opt, hint);
     Object.assign(this, { sel, title, starter });
     return watch(this, w);
   }
@@ -520,7 +528,7 @@ export class Tool {
       ...(PICK[this.sel.value] ? { [PICK[this.sel.value].field]: { ...(this.data[PICK[this.sel.value].field] || {}) } } : {}),
       ...(sc && this.data.starterId ? { starterId: this.data.starterId, starterName: this.data.starterName } : {}),
       ...(sc && Object.keys(this.data.labs || {}).length ? { labs: { ...this.data.labs } } : {}),
-      ...(this.sel.value === 'survey' && this.data.survey ? { survey: this.data.survey } : {}),
+      ...(this.sel.value === 'survey' ? { survey: this.data.survey || 'pre' } : {}),
       ...(this.sel.value === 'report' && this.data.form ? { form: { ...this.data.form } } : {}),
       ...(RAIL_TOOLS.includes(this.sel.value) && this.data.optional && !this.data.assess ? { optional: true } : {}),
       ...(ASSESSABLE.includes(this.sel.value) && this.data.assess ? { assess: { areaId: this.data.assess.areaId, scoreId: this.data.assess.scoreId, due: { ...this.data.assess.due } } } : {}),
