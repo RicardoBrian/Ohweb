@@ -144,7 +144,7 @@ export function openDeck({ slides, title = '', eyebrow = '', address = '', lang 
   const deck = document.createElement('div');
   deck.className = 'kdeck' + (theme ? ` kdeck--${theme}` : '');
   deck.innerHTML = `<div class="kdeck__stage"><div class="kdeck__canvas"></div></div><div class="kdeck__blank" hidden></div>
-    <div class="kdeck__lock" hidden>선생님 화면을 따라가는 중</div>
+    <div class="kdeck__lock" hidden>${{ zh: '正在跟随老师的画面', ru: 'Следуем за экраном учителя', en: 'Following the teacher\'s screen' }[lang] || '선생님 화면을 따라가는 중'}</div>
     <div class="kdeck__ui" role="toolbar" aria-label="발표"><button type="button" data-a="prev" aria-label="이전 장" title="이전 장">${I.prev}</button><span class="kdeck__count" aria-live="polite"></span><button type="button" data-a="next" aria-label="다음 장" title="다음 장">${I.next}</button>
       ${extra ? `<span class="kdeck__sep"></span>${extra}` : ''}<span class="kdeck__sep"></span><button type="button" data-a="blank" aria-label="화면 가리기 (B)" title="화면 가리기 (B)">${I.blank}</button><button type="button" data-a="full" aria-label="전체 화면 (F)" title="전체 화면 (F)">${I.full}</button>${closable ? `<button type="button" data-a="close" aria-label="발표 끝내기 (Esc)" title="발표 끝내기 (Esc)">${I.close}</button>` : ''}</div>
     <div class="kdeck__bar"><span></span></div>`;
