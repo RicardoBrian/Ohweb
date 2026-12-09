@@ -41,9 +41,10 @@ export function ruKeyboard() {
       el.value = el.value.slice(0, s) + v + el.value.slice(n); el.selectionStart = el.selectionEnd = s + v.length; });
     if (shift) { shift = false; paint(); }
   });
-  paint(); document.body.append(box);
+  // body 밖(html 바로 아래)에 둔다 — 화면들이 body.innerHTML 을 통째로 다시 그려서 body 안에 두면 지워졌다(2026-12-09)
+  paint(); document.documentElement.append(box);
   const fits = el => el?.matches?.('textarea, input:not([type]), input[type=text], input[type=search]') && !el.readOnly && !el.disabled
     && !el.closest('.cm-editor, [data-no-kb], #kk-ru') && (el.closest('[lang]')?.getAttribute('lang') || '').slice(0, 2) === 'ru';
-  document.addEventListener('focusin', e => { if (fits(e.target)) { target = e.target; box.classList.add('is-on'); document.body.classList.add('kk-ru-open'); setTimeout(() => target?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 50); } });
+  document.addEventListener('focusin', e => { if (fits(e.target)) { if (!box.isConnected) document.documentElement.append(box); target = e.target; box.classList.add('is-on'); document.body.classList.add('kk-ru-open'); setTimeout(() => target?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 50); } });
   document.addEventListener('focusout', e => { if (e.target === target) setTimeout(() => { if (document.activeElement === document.body || !fits(document.activeElement)) close(); }, 150); });
 }
