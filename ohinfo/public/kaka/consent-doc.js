@@ -87,40 +87,37 @@ export const TXT = {
 // 서명일: 한국 시간 "2026. 12. 10."
 export const signDate = iso => { if (!iso) return ''; const d = new Date(Date.parse(iso) + 9 * 3600000); return `${d.getUTCFullYear()}. ${d.getUTCMonth() + 1}. ${d.getUTCDate()}.`; };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-// 인쇄용 서류(A4 한 장). 원본 양식 모양 그대로 + 이름·서명·날짜를 칸에 얹는다.
+// 원본 동의서(PDF, A4 595.32×841.92pt) 위에 얹을 자리. 좌표는 PDF 에서 읽은 값(pt, 위에서부터).
+// 성명·관계·서명일은 글자, 서명은 손글씨 그림. 미리보기(docHtml)와 선생님 PDF(ohweb k/consent-admin.html)가 같이 쓴다.
+export const PAGE = { w: 595.32, h: 841.92 };
+export const FORM_PNG = new URL('../ebs/consent-form.png', import.meta.url).href;
+const FS = 10.5; // 글자 크기(pt)
+const dateParts = iso => { const s = signDate(iso); return s ? s.split('.').slice(0, 3).map(x => x.trim()) : null; };
+// 한 사람 줄(top = 그 줄 글자 위끝): 이름·서명·날짜(점 '.' 세 개 앞에 년·월·일)
+const rowItems = (top, name, sig, at) => {
+  const out = [];
+  if (name) out.push({ kind: 'text', text: name, x: 178, top, size: FS });
+  if (sig) out.push({ kind: 'img', src: sig, x: 290, top: top - 7, w: 86, h: 26 });
+  const d = dateParts(at);
+  if (d) [[d[0], 451.4], [d[1], 473.6], [d[2], 495.8]].forEach(([t, right]) => out.push({ kind: 'text', text: t, right, top, size: FS }));
+  return out;
+};
+// r: { sName, sSig, sAt, gName, gRel, gSig, gAt } → 얹을 것 목록
+export function formItems(r = {}) {
+  const out = [...rowItems(574.2, r.sName, r.sSig, r.sAt), ...rowItems(603.6, r.gName, r.gSig, r.gAt)];
+  if (r.gRel) out.push({ kind: 'text', text: r.gRel, x: 250, top: 619.2, size: FS });
+  return out;
+}
 export const DOC_CSS = `
-.cdoc { width: 210mm; min-height: 297mm; box-sizing: border-box; padding: 18mm 18mm 14mm; background: #fff; color: #000; font: 10.3pt/1.62 "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; position: relative; }
-.cdoc h1 { text-align: center; font: 400 20pt/1.2 "Batang", "AppleMyungjo", serif; letter-spacing: .35em; margin: 4mm 0 9mm; }
-.cdoc .pj { font-weight: 700; margin: 0 0 4mm; } .cdoc .cl { font-weight: 700; margin: 0 0 3mm; }
-.cdoc p.b { margin: 0; text-align: justify; }
-.cdoc ol { margin: 6mm 0 9mm; padding-left: 6mm; } .cdoc li { margin: 0 0 1.2mm; text-align: justify; }
-.cdoc table { width: 100%; border: 1px solid #000; border-collapse: collapse; margin: 0 0 3mm; }
-.cdoc td { padding: 1.5mm 2mm; vertical-align: middle; height: 7mm; white-space: nowrap; }
-.cdoc td.who { width: 22mm; } .cdoc td.lb { width: 11mm; } .cdoc td.nm { width: 30mm; } .cdoc td.sg { width: 40mm; position: relative; } .cdoc td.dt { width: 26mm; }
-.cdoc td.sg img { position: absolute; left: 0; top: 50%; transform: translateY(-50%); height: 13mm; max-width: 40mm; object-fit: contain; }
-.cdoc .law td { color: #e00000; font-weight: 700; font-size: 9pt; white-space: normal; padding-top: 0; }
-.cdoc .gray td { background: #d9d9d9; }
-.cdoc .sp td { height: 4mm; padding: 0; }
-.cdoc .to { text-align: right; font: 400 13pt/1.4 "Batang", "AppleMyungjo", serif; margin: 2mm 4mm 0 0; }
-@media print { .cdoc { page-break-after: always; break-after: page; } .cdoc:last-child { page-break-after: auto; break-after: auto; } }`;
-
-const row = (who, sub, name, sig, at) => `<tr><td class="who">${who}</td><td class="lb">성명:</td><td class="nm">${esc(name)}</td><td class="lb">서명:</td><td class="sg">${sig ? `<img src="${esc(sig)}" alt="서명">` : ''}</td><td class="lb" style="width:15mm">서명일:</td><td class="dt">${at ? esc(signDate(at)) : '&nbsp; .&nbsp; .&nbsp; .'}</td></tr>${sub}`;
-
-// r: { sName, sSig, sAt, gName, gRel, gSig, gAt }
+.cform { position: relative; width: 100%; max-width: 210mm; aspect-ratio: 595.32 / 841.92; background: #fff; container-type: inline-size; color: #000; }
+.cform > img.bg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cform > span { position: absolute; white-space: nowrap; line-height: 1; font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+.cform > img.sig { position: absolute; object-fit: contain; object-position: left center; }
+@media print { .cform { page-break-after: always; break-after: page; } }`;
+const pct = (v, of) => `${(v / of * 100).toFixed(3)}%`;
 export function docHtml(r = {}) {
-  const t = TXT.ko;
-  return `<div class="cdoc"><h1>${t.title}</h1>
-  <p class="pj">${t.projectL} :&nbsp; ${t.project}</p><p class="cl">${t.contentL} :</p>
-  ${t.paras.map(p => `<p class="b">${p}</p>`).join('')}
-  <ol>${t.items.map(x => `<li>${x}</li>`).join('')}</ol>
-  <table>
-    ${row('연구대상자', '<tr class="sp"><td colspan="7"></td></tr>', r.sName, r.sSig, r.sAt)}
-    ${row('법정대리인', `<tr><td class="who">(필요시)</td><td colspan="6">연구대상자와의 관계: ${esc(r.gRel || '')}</td></tr><tr class="law"><td colspan="7">${t.law}</td></tr>`, r.gName, r.gSig, r.gAt)}
-    <tr class="gray"><td class="who">입회인</td><td class="lb">성명:</td><td class="nm"></td><td class="lb">서명:</td><td class="sg"></td><td class="lb">서명일:</td><td class="dt">&nbsp; .&nbsp; .&nbsp; .</td></tr>
-    <tr class="gray"><td class="who">(필요시)</td><td colspan="6"></td></tr>
-    <tr class="sp"><td colspan="7"></td></tr>
-    <tr><td class="who">연구책임자</td><td class="lb">성명:</td><td class="nm">${RESEARCHER}</td><td class="lb">서명:</td><td class="sg"></td><td class="lb">서명일:</td><td class="dt">&nbsp; .&nbsp; .&nbsp; .</td></tr>
-  </table>
-  <p class="to">${t.to}</p></div>`;
+  const { w: W, h: H } = PAGE;
+  return `<div class="cform"><img class="bg" src="${FORM_PNG}" alt="동의서">${formItems(r).map(it => it.kind === 'img'
+    ? `<img class="sig" src="${esc(it.src)}" alt="" style="left:${pct(it.x, W)};top:${pct(it.top, H)};width:${pct(it.w, W)};height:${pct(it.h, H)}">`
+    : `<span style="${it.right ? `right:${pct(W - it.right, W)}` : `left:${pct(it.x, W)}`};top:${pct(it.top + 1.5, H)};font-size:${(it.size / W * 100).toFixed(3)}cqw">${esc(it.text)}</span>`).join('')}</div>`;
 }
