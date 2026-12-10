@@ -69,7 +69,7 @@ body.k-presenting { overflow: hidden; }
 .kdeck--ebs .kslide__bar { position: absolute; left: 38px; right: 38px; top: 38px; height: 83px; background: #fff; border-radius: 26px 26px 0 0; display: flex; align-items: center; gap: 12px; padding: 0 30px; z-index: 1; }
 .kdeck--ebs .kslide__bar i { width: 19px; height: 19px; border-radius: 50%; background: #858585; flex: none; }
 .kdeck--ebs .kslide__bar .pill { margin-left: 22px; padding: 9px 26px; border-radius: 18px; background: #4285F4; color: #fff; font: 700 30px/1.1 var(--font-sans); white-space: nowrap; flex: none; }
-.kdeck--ebs .kslide__bar h2 { margin: 0 0 0 18px; font: 700 42px/1.15 var(--font-sans); color: #202124; letter-spacing: -.01em; word-break: keep-all; min-width: 0; }
+.kdeck--ebs .kslide__bar h2 { margin: 0 0 0 18px; font: 700 42px/1.15 var(--font-sans); color: #202124; letter-spacing: -.01em; word-break: keep-all; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kdeck--ebs .kslide__in { z-index: 1; color: #202124; font-size: 34px; line-height: 1.4; font-weight: 500; }
 .kdeck--ebs .kslide__in > * { margin: 0 0 14px; }
 .kdeck--ebs .kslide__in p { margin: 0 0 12px; }
@@ -163,6 +163,9 @@ export function openDeck({ slides, title = '', eyebrow = '', address = '', lang 
   const fitAddr = s => { const u = s.querySelector('.kt-url'); if (!u) return; u.style.fontSize = '100px'; const w = u.scrollWidth; if (w) u.style.fontSize = `${Math.min(220, Math.floor(100 * (W - PAD * 2) / w))}px`; };
   function fit(s) {
     if (s.classList.contains('kslide--title')) return fitAddr(s);
+    // 위 막대 제목: 한 줄에 안 들어가면(러시아어 등 긴 번역) 글자를 줄인다 — 막대 밖으로 넘치지 않게
+    const bh = s.querySelector('.kslide__bar h2');
+    if (bh) { bh.style.fontSize = ''; let z = parseFloat(getComputedStyle(bh).fontSize) || 42; while (bh.scrollWidth > bh.clientWidth + 1 && z > 20) { z -= 2; bh.style.fontSize = `${z}px`; } }
     const inner = s.querySelector('.kslide__in');
     Object.assign(inner.style, { transform: '', width: '', right: '', top: '' });
     s.classList.remove('is-scroll');
