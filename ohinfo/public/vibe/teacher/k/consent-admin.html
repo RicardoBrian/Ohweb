@@ -17,7 +17,6 @@
   .st { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: 13px; background: var(--surface-2); }
   .st--ok { background: #dff3e4; } .st--half { background: var(--accent-soft); } .st--no { background: #fde3e0; }
   .sum { margin: 0 0 var(--space-4); color: var(--ink-2); }
-  #render { position: fixed; left: -10000px; top: 0; }
 </style>
 </head>
 <body>
@@ -27,11 +26,10 @@
 // 서명은 학생 화면 kakainfo.com/k/consent(수업 도구 '동의서')에서 받는다. 기록 consents/{학생ID} — 서버 ohinfo/functions/api/consent.js
 import { $, esc, header, requireAdmin, toast, db, collection, getDocs, query, where, nv } from './k.js?v=1203';
 import { auth } from '../firebase-config.js';
-import { DOC_CSS, docHtml, signDate } from 'https://kakainfo.com/kaka/consent-doc.js?v=1210';
+import { signDate, formItems, PAGE } from 'https://kakainfo.com/kaka/consent-doc.js?v=1210b';
 await requireAdmin();
 const API = 'https://kakainfo.com/api/consent', SCHOOL = '관산중학교', GRADE = '1';
 let cls = localStorage.getItem('consent-cls') || '1', roster = [], recs = {};
-document.head.insertAdjacentHTML('beforeend', `<style>${DOC_CSS}</style>`);
 
 async function call(action, extra = {}) {
   const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, idToken: await auth.currentUser.getIdToken(), ...extra }) });
@@ -45,7 +43,7 @@ document.body.innerHTML = header('tools') + `<main class="k-page"><div class="k-
   <div class="bar"><select class="k-select" id="cls"></select>
     <button class="k-btn k-btn--primary" id="pdfDone">이 반 서명 완료 PDF</button><button class="k-btn" id="pdfSel">고른 학생 PDF</button><button class="k-btn" id="pdfAll">전체 반 완료 PDF</button><button class="k-btn" id="re">새로고침</button>
     <span class="k-hint" id="msg" aria-live="polite"></span></div>
-  <p class="sum" id="sum"></p><div id="box"></div><div id="render"></div></main>`;
+  <p class="sum" id="sum"></p><div id="box"></div></main>`;
 
 async function load() {
   $('#box').innerHTML = '<p class="k-hint">불러오는 중…</p>';
@@ -70,25 +68,35 @@ function paint() {
 }
 
 function loadScript(src) { return new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = src; sc.onload = res; sc.onerror = () => rej(new Error('라이브러리를 받지 못했습니다')); document.head.appendChild(sc); }); }
-// 원본 양식에 서명을 얹은 서류를 한 장씩 그림으로 떠서 A4 PDF 로(한 학생 = 한 쪽)
+// 원본 동의서 PDF(consent-form.pdf, 글자·선 그대로) 한 쪽을 학생마다 복사해 이름·날짜·관계(글자 그림)와 손글씨 서명을 얹는다. 한 학생 = 한 쪽.
+// 글자는 한글 글꼴을 PDF 에 넣지 않으려고 캔버스로 그려 고해상도 그림으로 얹는다. 자리는 consent-doc.js formItems 와 같다.
+const textPng = (text, pt) => { const k = 6, c = document.createElement('canvas'), x = c.getContext('2d'), font = `${pt * k}px "Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif`;
+  x.font = font; const w = Math.ceil(x.measureText(text).width) + 2, h = Math.ceil(pt * k * 1.25); c.width = w; c.height = h; x.font = font; x.textBaseline = 'top'; x.fillStyle = '#000'; x.fillText(text, 1, pt * k * .08);
+  return { url: c.toDataURL('image/png'), w: w / k, h: h / k }; };
 async function makePdf(students, name) {
   if (!students.length) { toast('PDF로 만들 학생이 없습니다.'); return; }
   const msg = $('#msg');
   try {
-    if (!window.html2canvas) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
-    if (!window.jspdf) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
-    const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), box = $('#render');
+    if (!window.PDFLib) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js');
+    const { PDFDocument } = window.PDFLib, H = PAGE.h;
+    const tpl = await PDFDocument.load(await (await fetch('consent-form.pdf')).arrayBuffer()), pdf = await PDFDocument.create();
     for (const [i, s] of students.entries()) {
       msg.textContent = `PDF 만드는 중… ${i + 1}/${students.length}`;
-      box.innerHTML = docHtml(recOf(s)); await Promise.all([...box.querySelectorAll('img')].map(im => im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; })));
-      try { await document.fonts?.ready; } catch {}
-      const cv = await window.html2canvas(box.firstElementChild, { scale: 1.7, backgroundColor: '#ffffff' });
-      if (i) pdf.addPage();
-      pdf.addImage(cv.toDataURL('image/jpeg', 0.82), 'JPEG', 0, 0, 210, 297);
+      const [pg] = await pdf.copyPages(tpl, [0]); pdf.addPage(pg);
+      for (const it of formItems(recOf(s))) {
+        if (it.kind === 'img') {
+          const im = await pdf.embedPng(it.src), r = Math.min(it.w / im.width, it.h / im.height), w = im.width * r, h = im.height * r;
+          pg.drawImage(im, { x: it.x, y: H - it.top - (it.h + h) / 2, width: w, height: h });
+        } else {
+          const t = textPng(it.text, it.size), im = await pdf.embedPng(t.url), x = it.right ? it.right - t.w : it.x;
+          pg.drawImage(im, { x, y: H - it.top - 1.5 - t.h, width: t.w, height: t.h });
+        }
+      }
     }
-    pdf.save(name); msg.textContent = `${students.length}장 PDF를 내려받았습니다.`;
+    const url = URL.createObjectURL(new Blob([await pdf.save()], { type: 'application/pdf' })), a = document.createElement('a');
+    a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+    msg.textContent = `${students.length}장 PDF를 내려받았습니다.`;
   } catch (e) { console.error(e); msg.textContent = 'PDF를 만들지 못했습니다: ' + e.message; }
-  finally { $('#render').innerHTML = ''; }
 }
 document.body.addEventListener('change', e => {
   if (e.target.id === 'cls') { cls = e.target.value; localStorage.setItem('consent-cls', cls); paint(); }
