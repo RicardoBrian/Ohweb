@@ -90,7 +90,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 // 원본 동의서(PDF, A4 595.32×841.92pt) 위에 얹을 자리. 좌표는 PDF 에서 읽은 값(pt, 위에서부터).
 // 성명·관계·서명일은 글자, 서명은 손글씨 그림. 미리보기(docHtml)와 선생님 PDF(ohweb k/consent-admin.html)가 같이 쓴다.
 export const PAGE = { w: 595.32, h: 841.92 };
-export const FORM_PNG = new URL('../ebs/consent-form.png', import.meta.url).href;
+// 서버(Cloudflare Functions)도 이 파일을 읽으니 import.meta.url 같은 브라우저 전용 값은 쓰지 않는다(쓰면 배포가 실패한다)
+export const FORM_PNG = 'https://kakainfo.com/ebs/consent-form.png';
 const FS = 10.5; // 글자 크기(pt)
 const dateParts = iso => { const s = signDate(iso); return s ? s.split('.').slice(0, 3).map(x => x.trim()) : null; };
 // 한 사람 줄(top = 그 줄 글자 위끝): 이름·서명·날짜(점 '.' 세 개 앞에 년·월·일)
