@@ -61,6 +61,7 @@ import { LANGS, fsEncode, fsDecode, textsOf, withTexts, needsTr, srcKey, localiz
 import { Slide, Callout, Image, Embed, Toggle, Columns, Code, MathBlock, Bookmark, ColorInline, MathInline, Tool, Timer, Note, EDITOR_CSS, slashMenu } from './blocks.js?v=1210u';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1134';
 import { auth } from '../firebase-config.js';
+import { runTransaction } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 await requireAdmin();
 document.head.insertAdjacentHTML('beforeend', `<style>${DOC_CSS}${EDITOR_CSS}</style>`);
@@ -85,6 +86,9 @@ if (noteId) {
   docId = lesson.docId || '';
   if (docId) { const d = await getDoc(doc(db, 'docs', docId)); if (d.exists()) cur = { tr: {}, ...fsDecode(d.data()) }; }
 }
+// 문서판(rev): 연 뒤에 다른 곳(다른 탭·문서 옮기기 스크립트·노션 가져오기)이 문서를 바꿨으면 rev 가 달라진다.
+// 그때는 저장하지 않는다 — 옛 탭이 새 문서를 덮어쓰던 일(2026-12-10 EBS 2차시) 막기.
+let rev = cur.rev || '', stale = false;
 let mode = 'edit', trLang = 'zh', viewLang = 'ko';
 // 블록 넣기 막대: [종류, 이름, 처음 내용]
 const PALETTE = [
@@ -133,19 +137,35 @@ function dirty() { isDirty = true; status('바뀐 내용 저장 전', true); }
 status(docId ? `저장됨` : '아직 저장한 내용이 없습니다');
 addEventListener('beforeunload', e => { if (isDirty) e.preventDefault(); });
 
+// 문서판을 확인하고 쓴다. 그 사이 바뀌었으면 { code:'stale' } 오류
+async function writeBlocks(blocks) {
+  const ref = doc(db, 'docs', docId), next = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  await runTransaction(db, async tx => {
+    const s = await tx.get(ref);
+    if ((s.data()?.rev || '') !== rev) throw Object.assign(new Error('stale'), { code: 'stale' });
+    tx.update(ref, { blocks: fsEncode(blocks), rev: next, updatedAt: serverTimestamp() });
+  });
+  rev = next;
+}
+function markStale() {
+  stale = true; clearTimeout(saveT);
+  status('다른 곳에서 이 문서가 바뀌어 저장을 멈췄습니다 — 새로고침하세요', true);
+  dialog({ title: '저장을 멈췄습니다', body: '이 화면을 연 뒤에 다른 곳에서 문서가 바뀌었습니다. 덮어쓰지 않도록 저장을 멈췄습니다. 새로고침해서 지금 문서로 다시 여세요.', ok: '새로고침' }).then(ok => { if (ok) { isDirty = false; location.reload(); } });
+}
 async function save() {
+  if (stale) return;
   if (saving) { await saving; if (!isDirty) return; }
   saving = (async () => {
     isDirty = false; status('저장 중');
     const { blocks } = await editor.save();
     try {
-      if (note) await updateDoc(doc(db, 'docs', docId), { blocks: fsEncode(blocks), updatedAt: serverTimestamp() });
+      if (note) await writeBlocks(blocks);
       else {
         if (!docId) {
           const r = await addDoc(collection(db, 'docs'), { kind: 'lesson', courseId: course.id, lessonId, blocks: fsEncode(blocks), tr: {}, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
           docId = r.id; lesson.docId = r.id;
           await updateDoc(doc(db, 'course_lessons', lessonId), { docId: r.id, updatedAt: serverTimestamp() });
-        } else await updateDoc(doc(db, 'docs', docId), { blocks: fsEncode(blocks), updatedAt: serverTimestamp() });
+        } else await writeBlocks(blocks);
         const tools = trackedIds(blocks);
         if (JSON.stringify(tools) !== JSON.stringify(lesson.tools || [])) { await updateDoc(doc(db, 'course_lessons', lessonId), { tools }); lesson.tools = tools; }
         // 수행평가 칸(§8.40): 학생 첫 화면 '해야 할 수행평가'용 목록 + 채점(score_assessments.sources)에 이 칸 붙이기
@@ -157,7 +177,7 @@ async function save() {
       }
       cur.blocks = blocks; paintTrBtn(); paintLive();
       status('저장됨 ' + new Date().toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' }));
-    } catch (err) { isDirty = true; status('저장하지 못했습니다: ' + (err.code || err.message), true); }
+    } catch (err) { isDirty = true; if (err.code === 'stale') markStale(); else status('저장하지 못했습니다: ' + (err.code || err.message), true); }
   })();
   await saving; saving = null;
 }

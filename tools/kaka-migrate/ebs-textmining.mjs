@@ -140,7 +140,7 @@ for (const l of lessons) {
     console.log(`  도구 칸 id 유지 ${kept}개`);
   }
   if (exists) upd.push({ path: `course_lessons/${l.id}`, data: { i18n: l.i18n, updatedAt: now } });
-  if (exists) upd.push({ path: `docs/${l.id}`, data: { blocks: fsEncode(l.blocks), tr: fsEncode(trOf(l.blocks)), theme: 'ebs', updatedAt: now } });
+  if (exists) upd.push({ path: `docs/${l.id}`, data: { blocks: fsEncode(l.blocks), tr: fsEncode(trOf(l.blocks)), theme: 'ebs', rev: 'mig' + Date.now().toString(36), updatedAt: now } });
   else {
     writes.push({ update: { name: `${DOCS_ROOT}/docs/${l.id}`, fields: Object.fromEntries(Object.entries({ kind: 'lesson', courseId: COURSE, lessonId: l.id, blocks: fsEncode(l.blocks), theme: 'ebs', tr: fsEncode(trOf(l.blocks)), createdAt: now, updatedAt: now }).map(([k, v]) => [k, toValue(v)])) }, currentDocument: { exists: false } });
     writes.push({ update: { name: `${DOCS_ROOT}/course_lessons/${l.id}`, fields: Object.fromEntries(Object.entries({ courseId: COURSE, unitId: UNIT, order: l.order, name: l.name, i18n: l.i18n, docId: l.id, openTo: [], standards: ['9정04-04'], createdAt: now, updatedAt: now }).map(([k, v]) => [k, toValue(v)])) }, currentDocument: { exists: false } });

@@ -22,8 +22,8 @@
 <link rel="modulepreload" href="/kaka/icons.js?v=1137">
 <link rel="modulepreload" href="/k/board.js?v=1128">
 <link rel="modulepreload" href="/kaka/render.js?v=1210">
-<link rel="modulepreload" href="/kaka/deck.js?v=1209">
-<link rel="modulepreload" href="/kaka/live.js?v=1135">
+<link rel="modulepreload" href="/kaka/deck.js?v=1210">
+<link rel="modulepreload" href="/kaka/live.js?v=1210">
 <link rel="modulepreload" href="/k/back.js">
 <link rel="modulepreload" href="/exam-lock.js">
 <link rel="modulepreload" href="/escape.js">
@@ -183,8 +183,8 @@ import { LOGO_SVG } from '/kaka/logo.js?v=1128';
 import { icon } from '/kaka/icons.js?v=1137';
 import { mountBoard, BOARD_CSS } from '/k/board.js?v=1128';
 import { LANGS, fsDecode, localized, renderBlocks, slideOf, splitSlides, clean, DOC_CSS } from '/kaka/render.js?v=1210';
-import { openDeck, DECK_CSS } from '/kaka/deck.js?v=1209';
-import { studentLive, LIVE_CSS } from '/kaka/live.js?v=1135';
+import { openDeck, DECK_CSS } from '/kaka/deck.js?v=1210';
+import { studentLive, LIVE_CSS } from '/kaka/live.js?v=1210';
 import { markReturn, clearReturn } from '/k/back.js';
 // 도구 [열기]로 넘어가면 그 화면에 큰 [돌아가기]를 띄운다(§8.36). 여기로 돌아오면 지운다.
 clearReturn();
@@ -538,11 +538,24 @@ async function loadDoc(id) {
   }
   return docCache[id];
 }
-let liveOn = false;
+let liveOn = false, liveApi = null;
+// 발표(따라가기) 화면 오른쪽 위 언어 고르기 — 바꾸면 같은 장에서 그 언어로 다시 그린다
+const GLOBE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>';
+const deckLang = () => `<label class="kdeck-lang">${GLOBE}<select data-deck-lang aria-label="${esc(t().lang)}">${LANGS.map(([k, n]) => `<option value="${k}"${k === lang ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`;
+const DECK_LANG_CSS = `.kdeck-lang { display: flex; align-items: center; gap: 6px; padding: 0 4px 0 10px; height: 36px; border-radius: 999px; background: rgba(20,22,21,.78); color: #fff; font: 500 14px/1 var(--font-sans); }
+.kdeck-lang select { appearance: none; -webkit-appearance: none; border: 0; background: none; color: inherit; font: inherit; height: 100%; padding: 0 10px 0 0; cursor: pointer; }
+.kdeck-lang select option { color: #111; }
+.kdeck-lang:focus-within { outline: 2px solid #fff; outline-offset: 2px; }`;
+document.addEventListener('change', async e => {
+  const s = e.target.closest?.('[data-deck-lang]'); if (!s || s.value === lang) return;
+  lang = s.value; setLang(lang);
+  await showLesson(currentId()).catch(() => {}); // 뒤 화면(차시 글)도 그 언어로 — 발표 화면은 이 뒤에 다시 연다(뒤 화면 그리기가 body 를 새로 쓰기 때문)
+  liveApi?.reload();
+});
 function startLive() {
   if (liveOn || !today?.courses?.length) return; liveOn = true;
-  document.head.insertAdjacentHTML('beforeend', `<style>${DECK_CSS}${LIVE_CSS}</style>`);
-  import('/firebase-config.js').then(({ db }) => studentLive({
+  document.head.insertAdjacentHTML('beforeend', `<style>${DECK_CSS}${LIVE_CSS}${DECK_LANG_CSS}</style>`);
+  import('/firebase-config.js').then(({ db }) => liveApi = studentLive({
     db, courseIds: today.courses.map(c => c.id),
     open: async (id, slide) => {
       pipClose(); await splitClose();
@@ -551,7 +564,7 @@ function startLive() {
       // 고정 중에도 학생이 쓰게: 확인 문제(코드 포함) 풀기·도구 [열기](그 도구 화면으로 — 돌아오면 다시 선생님 장을 따라감)
       const slides = splitSlides(localized(d.doc, lang)).map(s => slideOf(s, { mode: 'slide', act: true, lang }, d.doc.theme));
       const make = () => openDeck({ slides, lang, start: curLive?.D?.index?.() ?? slide, locked: true, closable: false, theme: d.doc.theme || '', title: nm(d.lesson), eyebrow: nm(d.course), address: 'kakainfo.com' });
-      const D = openDeck({ slides, lang, start: slide, locked: true, closable: false, theme: d.doc.theme || '', title: nm(d.lesson), eyebrow: nm(d.course), address: 'kakainfo.com',
+      const D = openDeck({ slides, lang, start: slide, locked: true, closable: false, theme: d.doc.theme || '', title: nm(d.lesson), eyebrow: nm(d.course), address: 'kakainfo.com', corner: deckLang(),
         extra: PIP_OK ? `<button type="button" data-a="pip" aria-label="${esc(t().pipBtn)}" title="${esc(t().pipBtn)}">${PIP_ICON}</button>` : '', onAction: a => { if (a === 'pip') pipToggle(); } });
       D.el.dataset.lesson = encodeURIComponent(id);
       fillTools(D.el, id, true); paintQuiz(id, D.el);

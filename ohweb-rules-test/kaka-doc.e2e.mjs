@@ -296,6 +296,16 @@ try {
     ok('"/" 메뉴: 빈 줄에 "/" 가 안 남고, 고른 제목이 그 줄을 바꿈, 글 안의 "/" 는 글자', !JSON.stringify(after).includes('"text":"/"') && after.length === n0 + 1 && after.at(-1).type === 'header' && after.at(-1).data.text === 'a/b' && /search/.test(mid.focus),
       JSON.stringify({ mid, last: after.slice(-2) }));
   }
+  // 문서판(rev): 연 뒤에 다른 곳(옮기기 스크립트·다른 탭)이 문서를 바꾸면 옛 화면은 덮어쓰지 않고 멈춘다(2026-12-10)
+  {
+    const id = (await read('course_lessons/L2')).docId;
+    await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'docs/' + id), { rev: 'other' }, { merge: true }); });
+    const before = JSON.stringify((await read('docs/' + id)).blocks);
+    await page.locator('#editor .ce-paragraph').first().click(); await page.keyboard.type('X');
+    const st = await page.waitForFunction(() => /저장을 멈췄/.test(document.querySelector('#save')?.textContent || ''), null, { timeout: 10000 }).then(() => true, () => false);
+    ok('다른 곳에서 문서가 바뀌면 덮어쓰지 않고 저장을 멈춘다', st && JSON.stringify((await read('docs/' + id)).blocks) === before && await page.locator('.k-dialog').count() === 1, await page.textContent('#save'));
+    await page.click('.k-dialog [data-x]');
+  }
   if (SHOT) for (const [n, sel] of [['color', '#live p:has(.kc-red)'], ['math', '#live .kd-math'], ['code', '#live .kd-code'], ['bm', '#live a.kd-bm']]) await page.locator(sel).first().screenshot({ path: SHOT + '/rich-' + n + '.png' });
   if (SHOT) await page.screenshot({ path: SHOT + '/doc-notion.png', clip: { x: 0, y: 0, width: 1280, height: 560 } });
   ok('화면 오류 없음', errors.length === 0, errors.join(' / '));

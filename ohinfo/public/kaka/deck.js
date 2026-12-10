@@ -60,6 +60,8 @@ body.k-presenting { overflow: hidden; }
 .kdeck__lock { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 6px 14px; border-radius: 999px; background: rgba(20,22,21,.8); color: #fff; font: 500 14px/20px var(--font-sans); z-index: 4; pointer-events: none; }
 .kdeck.is-locked .kdeck__ui [data-a]:not([data-a="full"]), .kdeck.is-locked .kdeck__count, .kdeck.is-locked .kdeck__sep { display: none; }
 .kdeck.is-locked .kdeck__stage { cursor: default; }
+/* 늘 보이는 오른쪽 위 칸(학생 따라가기: 언어 고르기) */
+.kdeck__corner { position: absolute; top: 10px; right: 12px; z-index: 5; }
 
 /* 테마 ebs — 발표 PPT 모양(1280×720 = PPT 20×11.25in, 1in = 64px). 파랑 4285F4·초록 34A853·빨강 EA4335·노랑 FBBC04·회색 카드 F3F3F3 */
 .kdeck--ebs .kslide { background: #4285F4; }
@@ -138,7 +140,7 @@ const I = {
  * extra: 아래 막대에 더 붙일 단추 HTML(언어·따라가기·필기 등) — 누르면 onAction(data-a 값, 단추).
  * 바깥 알림: onSlide(i, total), onClose(), onBlank(on).
  */
-export function openDeck({ slides, title = '', eyebrow = '', address = '', lang = 'ko', start = 0, locked = false, closable = true, extra = '', theme = '', onTimer, onSlide, onClose, onBlank, onAction }) {
+export function openDeck({ slides, title = '', eyebrow = '', address = '', lang = 'ko', start = 0, locked = false, closable = true, extra = '', corner = '', theme = '', onTimer, onSlide, onClose, onBlank, onAction }) {
   const pad = PADS[theme] || { t: PAD, b: PAD, x: PAD };
   let index = 0, hideT = null, isLocked = !!locked;
   const deck = document.createElement('div');
@@ -147,9 +149,9 @@ export function openDeck({ slides, title = '', eyebrow = '', address = '', lang 
     <div class="kdeck__lock" hidden>${{ zh: '正在跟随老师的画面', ru: 'Следуем за экраном учителя', en: 'Following the teacher\'s screen' }[lang] || '선생님 화면을 따라가는 중'}</div>
     <div class="kdeck__ui" role="toolbar" aria-label="발표"><button type="button" data-a="prev" aria-label="이전 장" title="이전 장">${I.prev}</button><span class="kdeck__count" aria-live="polite"></span><button type="button" data-a="next" aria-label="다음 장" title="다음 장">${I.next}</button>
       ${extra ? `<span class="kdeck__sep"></span>${extra}` : ''}<span class="kdeck__sep"></span><button type="button" data-a="blank" aria-label="화면 가리기 (B)" title="화면 가리기 (B)">${I.blank}</button><button type="button" data-a="full" aria-label="전체 화면 (F)" title="전체 화면 (F)">${I.full}</button>${closable ? `<button type="button" data-a="close" aria-label="발표 끝내기 (Esc)" title="발표 끝내기 (Esc)">${I.close}</button>` : ''}</div>
-    <div class="kdeck__bar"><span></span></div>`;
+    <div class="kdeck__bar"><span></span></div>${corner ? `<div class="kdeck__corner">${corner}</div>` : ''}`;
   const canvas = deck.querySelector('.kdeck__canvas');
-  const cover = `<section class="kslide kslide--title">${eyebrow ? `<p class="kt-eyebrow">${esc(eyebrow)}</p>` : ''}<h1>${esc(title)}</h1>${address ? `<div class="kt-addr"><div class="kt-label">이 주소로 들어오세요</div><div class="kt-url">${esc(address)}</div></div>` : ''}</section>`;
+  const cover = `<section class="kslide kslide--title">${eyebrow ? `<p class="kt-eyebrow">${esc(eyebrow)}</p>` : ''}<h1>${esc(title)}</h1>${address ? `<div class="kt-addr"><div class="kt-label">${{ zh: '请从这个地址进入', ru: 'Заходите по этому адресу', en: 'Go to this address' }[lang] || '이 주소로 들어오세요'}</div><div class="kt-url">${esc(address)}</div></div>` : ''}</section>`;
   const barOf = b => b ? `<div class="kslide__bar"><i></i><i></i><i></i>${b.pill ? `<span class="pill">${b.pill}</span>` : ''}<h2>${b.title || ''}</h2></div>` : '';
   canvas.innerHTML = cover + slides.map(h => { const o = typeof h === 'object' && h ? h : { html: h }; return `<section class="kslide">${barOf(o.bar)}<div class="kslide__in kd" lang="${esc(lang)}"${o.bar ? ' style="--bar:1"' : ''}>${o.html || ''}</div></section>`; }).join('');
   const els = [...canvas.children];
