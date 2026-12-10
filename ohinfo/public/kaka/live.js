@@ -322,5 +322,7 @@ export function studentLive({ db, courseIds, open, close }) {
   setInterval(() => { if (cur) apply(cur.courseId, last[cur.courseId]); }, 30 * 1000); // 소식이 끊기면 5분 뒤 저절로 풀림
   let relay = null;
   addEventListener('resize', () => { clearTimeout(relay); relay = setTimeout(drawInk, 80); });
-  return { redraw: drawInk, current: () => cur };
+  // 같은 고정을 지금 화면 설정(언어 등)으로 다시 연다
+  const reload = () => { if (!cur) return; const id = cur.courseId; cur.D?.close(); cur.D = null; apply(id, last[id]); };
+  return { redraw: drawInk, current: () => cur, reload };
 }

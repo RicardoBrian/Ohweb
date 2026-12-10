@@ -39,6 +39,9 @@ const STEP = (n, title, steps, img, core, cap) => [S(), ...BAR(`STEP ${n}`, titl
 const doc1 = [
   ...BAR('사전 설문', '수업 시작 전, 5분'), SURVEY('pre', '사전 설문', '답하고 나면 다음 장으로 넘어가요.'),
   NOTE('사전 설문 5분 → 끝나면 다음 장. 교실 서버가 약하니 도구 접속은 10명씩 순서로.'),
+  S(), ...BAR('시작 전', '연구 참여 동의서'),
+  TOOL('consent', '연구 참여 동의서', '학생과 보호자가 같이 서명해요. 보호자가 옆에 없으면 링크를 보내요.'),
+  NOTE('동의서 3분: 학생 서명 → 보호자 서명(같은 화면 또는 링크). 참여 안 해도 수업은 같음. 현황·PDF는 [도구] → EBS 연구 참여 동의서.'),
   S(), ...BAR('수업 소개', '오늘, 무엇을 왜 배울까요?'),
   COLS([C('<b>무엇을 하나요</b> 게임 리뷰 200개를 컴퓨터로 분석해서, 사람들이 좋아하는 게임의 특징을 찾아요. 이렇게 글을 분석하는 것이 <b>텍스트 마이닝</b>이에요.', 'tip'), L(['<b>1차시</b> · 리뷰에서 특징 찾기', '<b>2차시</b> · 찾은 특징으로 게임 고르기'])], [C('<b>왜 하나요</b> 리뷰 200개를 사람이 다 읽으려면 한참 걸려요. 컴퓨터는 금방 읽고 <b>많이 나온 말</b>을 보여 줘요. 별점만 보지 말고, <b>근거</b>를 가지고 골라 봐요.', 'warn'), P('쇼핑몰 후기, 영화 평, 앱 리뷰도 이렇게 분석해요.')]),
   S(), ...BAR('문제 인식', '재미있는 게임을 고르는 방법은?'),
@@ -137,7 +140,7 @@ for (const l of lessons) {
     console.log(`  도구 칸 id 유지 ${kept}개`);
   }
   if (exists) upd.push({ path: `course_lessons/${l.id}`, data: { i18n: l.i18n, updatedAt: now } });
-  if (exists) upd.push({ path: `docs/${l.id}`, data: { blocks: fsEncode(l.blocks), tr: fsEncode(trOf(l.blocks)), theme: 'ebs', updatedAt: now } });
+  if (exists) upd.push({ path: `docs/${l.id}`, data: { blocks: fsEncode(l.blocks), tr: fsEncode(trOf(l.blocks)), theme: 'ebs', rev: 'mig' + Date.now().toString(36), updatedAt: now } });
   else {
     writes.push({ update: { name: `${DOCS_ROOT}/docs/${l.id}`, fields: Object.fromEntries(Object.entries({ kind: 'lesson', courseId: COURSE, lessonId: l.id, blocks: fsEncode(l.blocks), theme: 'ebs', tr: fsEncode(trOf(l.blocks)), createdAt: now, updatedAt: now }).map(([k, v]) => [k, toValue(v)])) }, currentDocument: { exists: false } });
     writes.push({ update: { name: `${DOCS_ROOT}/course_lessons/${l.id}`, fields: Object.fromEntries(Object.entries({ courseId: COURSE, unitId: UNIT, order: l.order, name: l.name, i18n: l.i18n, docId: l.id, openTo: [], standards: ['9정04-04'], createdAt: now, updatedAt: now }).map(([k, v]) => [k, toValue(v)])) }, currentDocument: { exists: false } });

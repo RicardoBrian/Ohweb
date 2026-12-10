@@ -146,6 +146,16 @@ try {
   await tp.keyboard.press('l');
   await sp.waitForSelector('.kdeck.is-locked', { timeout: 15000 });
   ok('다시 고정하면 지금 장(2)으로 바로', (await sp.textContent('.kdeck__count')) === '2 / 3');
+  // 고정 중에도 학생이 언어를 바꿀 수 있다(오른쪽 위, 늘 보임) — 같은 장에서 그 언어로 다시 그림
+  ok('고정 화면 오른쪽 위에 언어 고르기가 보임', await sp.isVisible('.kdeck__corner select[data-deck-lang]'));
+  await sp.selectOption('.kdeck__corner select[data-deck-lang]', 'en');
+  ok('언어를 바꾸면 같은 장(2)에서 영어로 다시(잠금 문구·저장된 언어)', !!await until(async () => (await sp.textContent('.kdeck__lock').catch(() => '')).includes('Following') && (await sp.textContent('.kdeck__count').catch(() => '')) === '2 / 3' && await sp.evaluate(() => localStorage.getItem('ohinfo_lang') === 'en' && document.querySelectorAll('.kdeck').length === 1)));
+  ok('뒤 화면(차시 글)도 영어', await sp.evaluate(() => document.documentElement.lang === 'en'));
+  await tp.keyboard.press('ArrowRight');
+  ok('바꾼 뒤에도 선생님을 따라감(3)', !!await until(async () => (await sp.textContent('.kdeck__count')) === '3 / 3'));
+  await tp.keyboard.press('ArrowLeft');
+  await sp.selectOption('.kdeck__corner select[data-deck-lang]', 'ko');
+  ok('다시 한국어', !!await until(async () => (await sp.textContent('.kdeck__lock').catch(() => '')).includes('선생님 화면') && (await sp.textContent('.kdeck__count').catch(() => '')) === '2 / 3'));
   // 고정 중 학생이 문제를 풀고 도구를 연다 · 선생님 발표에 반 응답(§8.23)
   ok('선생님: 문제 없는 장엔 반 응답 단추 숨김', !(await tp.isVisible('[data-a="ans"]')));
   await tp.keyboard.press('ArrowRight');

@@ -3,7 +3,7 @@
 export const SURVEYS = {
  "pre": {
   "form": "https://docs.google.com/forms/d/e/1FAIpQLSdgmp2LRxx18VZeXsK-AaLC5MNcUmoDFF4SN2eKCPo1SEx4Hg/formResponse",
-  "pageHistory": "0,2,3,4",
+  "pageHistory": "0,1,3,4,5",
   "info": {
    "school": 1580193453,
    "level": 1939622424,
@@ -258,7 +258,7 @@ export const SURVEYS = {
  },
  "post": {
   "form": "https://docs.google.com/forms/d/e/1FAIpQLScoX2uAecIv1fsIyP41y2Zgiakl6S_x3hxBGb_zAjJXz2jzVw/formResponse",
-  "pageHistory": "0,2,3,4",
+  "pageHistory": "0,1,3,4,5",
   "info": {
    "school": 392418825,
    "level": 1660448731,
