@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { onRequest } from '../../ohinfo/functions/api/survey.js';
 import { SURVEYS } from '../../ohinfo/public/kaka/ebs-surveys.js';
 const store = new Map(), forms = [];
-const unF = f => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, 'stringValue' in v ? v.stringValue : 'integerValue' in v ? Number(v.integerValue) : 'doubleValue' in v ? v.doubleValue : 'arrayValue' in v ? (v.arrayValue.values || []).map(x => unF({ x }).x) : 'mapValue' in v ? unF(v.mapValue.fields || {}) : null]));
+const unV = v => 'booleanValue' in v ? v.booleanValue : 'mapValue' in v ? unF(v.mapValue.fields || {}) : 'stringValue' in v ? v.stringValue : 'integerValue' in v ? Number(v.integerValue) : 'arrayValue' in v ? (v.arrayValue.values || []).map(unV) : null;
+const unF = f => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, 'booleanValue' in v || 'mapValue' in v ? unV(v) : 'stringValue' in v ? v.stringValue : 'integerValue' in v ? Number(v.integerValue) : 'doubleValue' in v ? v.doubleValue : 'arrayValue' in v ? (v.arrayValue.values || []).map(x => unF({ x }).x) : 'mapValue' in v ? unF(v.mapValue.fields || {}) : null]));
 store.set('students/s1', { name: '가나', schoolName: '관산중학교', grade: '1', class: '3', number: 5 });
 globalThis.fetch = async (url, o = {}) => {
   url = String(url); const body = o.body && typeof o.body === 'string' && o.headers?.['Content-Type']?.includes('json') ? JSON.parse(o.body) : null;
@@ -15,7 +16,7 @@ globalThis.fetch = async (url, o = {}) => {
   if (o.method === 'PATCH') { store.set(path, unF(JSON.parse(o.body).fields)); return R({}); }
   return store.has(path) ? R({ fields: toF(store.get(path)) }) : R({}, 404);
 };
-const toV = v => typeof v === 'string' ? { stringValue: v } : typeof v === 'number' ? { integerValue: String(v) } : Array.isArray(v) ? { arrayValue: { values: v.map(toV) } } : { nullValue: null };
+const toV = v => typeof v === 'boolean' ? { booleanValue: v } : v && typeof v === 'object' && !Array.isArray(v) ? { mapValue: { fields: toF(v) } } : typeof v === 'string' ? { stringValue: v } : typeof v === 'number' ? { integerValue: String(v) } : Array.isArray(v) ? { arrayValue: { values: v.map(toV) } } : { nullValue: null };
 const toF = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, toV(v)]));
 const env = { FIRESTORE_EMULATOR_HOST: 'x', FIREBASE_AUTH_EMULATOR_HOST: 'y', FIREBASE_PROJECT_ID: 'p' };
 const call = async b => (await onRequest({ request: new Request('https://kakainfo.com/api/survey', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }), env })).json();
@@ -33,4 +34,25 @@ assert.equal(r.results.s1.ok, true); assert.equal(forms.length, 1);
 assert.equal(store.get('survey_relays/s1_pre').status, 'sent');
 await call({ action: 'relay', form: 'pre', idToken: 'admin', ids: ['s1'] });
 assert.equal(forms.length, 1, '두 번 넘기지 않는다');
-console.log('survey api ok');
+// 사용성 설문(갈래): 길마다 쪽·칸이 폼과 같은지
+import('../../ohinfo/public/kaka/ebs-usability.js').then(async ({ usePath }) => {
+  const P = u => usePath(u).pages.join(',');
+  assert.equal(P({ any: false }), '0,1,2,3,4,16');
+  assert.equal(P({ any: true, block: true, text: true, nocode: true }), '0,1,2,3,4,5,6,7,9,10,11,14');
+  assert.equal(P({ any: true, block: true, text: false, nocode: false }), '0,1,2,3,4,5,6,7,10,14');
+  assert.equal(P({ any: true, block: false, text: true, nocode: false }), '0,1,2,3,4,5,8,9,10,14');
+  assert.equal(P({ any: true, block: false, text: false, nocode: true }), '0,1,2,3,4,5,8,12,13,15');
+  assert.equal(P({ any: true, block: false, text: false, nocode: false }), '0,1,2,3,4,5,8,12,15');
+  assert.ok(usePath({ any: true, block: true }).open, '다 안 고르면 열린 채');
+  const sus = Array(10).fill(3), U = { idToken: 's', studentDocId: 's1', form: 'use' };
+  assert.ok((await call({ action: 'send', lang: 'ko', ...U, sus, u: { any: true, block: true, text: false, nocode: false }, longs: { 1: 'a', 2: 'b', 4: 'c', 5: 'd' } })).error, '블록 비교 빠지면 안 됨');
+  assert.equal((await call({ action: 'send', lang: 'ko', ...U, sus, u: { any: true, block: true, text: false, nocode: false }, cmp: { block: [5, 4, 3, 2, 1] }, longs: { 1: 'a', 2: 'b', 4: 'c', 5: 'd' } })).sent, true);
+  const n = forms.length; const r2 = await call({ action: 'relay', form: 'use', idToken: 'admin', ids: ['s1'] });
+  assert.equal(r2.results.s1.ok, true); const f = forms[n];
+  assert.equal(f.get('pageHistory'), '0,1,2,3,4,5,6,7,10,14');
+  assert.equal(f.get('entry.5698604'), '① 있음'); assert.equal(f.get('entry.1554653570'), '① 있음'); assert.equal(f.get('entry.1690279863'), '② 없음'); assert.equal(f.get('entry.1381090416'), '② 없음');
+  assert.equal(f.get('entry.2002103225'), '5 매우 그렇다'); assert.equal(f.get('entry.415966635'), '3 보통이다');
+  assert.equal(f.get('entry.913524836'), 'a'); assert.equal(f.get('entry.1492160'), 'd'); assert.equal(f.get('entry.1091318515'), '정보'); assert.equal(f.get('entry.786410344'), '1학년');
+  assert.equal(f.get('entry.12455328'), null, '안 간 길 칸은 비움');
+  console.log('survey api ok (use 포함)');
+});

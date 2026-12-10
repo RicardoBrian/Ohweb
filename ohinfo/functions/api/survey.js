@@ -9,7 +9,35 @@
  */
 import { withCors, json, isSafeId, openDb, verifyStudent } from '../../lib/student-api.js';
 import { buildBody, submitToGoogle, translateToKo } from '../../lib/formrelay.js';
-import { SURVEYS, SCALE } from '../../public/kaka/ebs-surveys.js';
+import { SURVEYS as SV, SCALE } from '../../public/kaka/ebs-surveys.js';
+import { USE, usePath } from '../../public/kaka/ebs-usability.js';
+const SURVEYS = { ...SV, use: USE }; // use = 사용성 설문(갈래 있음, 아래 useRec·useBody)
+
+// 사용성 설문: 학생이 보낸 답을 폼 길(usePath)대로 정리한다. 빠진 게 있으면 null.
+function useRec(b) {
+  const u = b.u || {}, bool = v => (v === true || v === false ? v : null);
+  const path = usePath({ any: bool(u.any), block: bool(u.block), text: bool(u.text), nocode: bool(u.nocode) });
+  if (path.open) return null;
+  const sus = Array.isArray(b.sus) ? b.sus.map(Number) : [];
+  if (sus.length !== 10 || sus.some(v => !(v >= 1 && v <= 5))) return null;
+  const cmp = {};
+  for (const [k] of path.cmps) { const a = (b.cmp?.[k] || []).map(Number); if (a.length !== 5 || a.some(v => !(v >= 1 && v <= 5))) return null; cmp[k] = a; }
+  const longs = path.B.map(([n]) => String(b.longs?.[n] || '').trim().slice(0, 2000));
+  if (longs.some(t => !t)) return null;
+  const used = { any: path.choices[0][1] === USE.yes };
+  for (const k of ['block', 'text', 'nocode']) if (k in u && path.asks.includes(k)) used[k] = !!u[k];
+  return { u: used, sus, cmp, longs, rows: [...sus, ...Object.values(cmp).flat()] };
+}
+// 사용성 설문을 구글 폼 칸으로(쪽 기록 pageHistory 까지 폼이 실제로 가는 길대로)
+function useBody(rec, longsKo) {
+  const path = usePath(rec.u), p = buildBody({ info: USE.info, subject: USE.subject, rows: [], longs: [] }, rec, {}, SCALE.ko);
+  USE.sus.forEach((q, i) => p.set(`entry.${q.entry}`, SCALE.ko[rec.sus[i] - 1]));
+  for (const [e, v] of path.choices) p.set(`entry.${e}`, v);
+  for (const [k, entries] of path.cmps) entries.forEach((e, i) => p.set(`entry.${e}`, SCALE.ko[rec.cmp[k][i] - 1]));
+  path.B.forEach(([, e], i) => p.set(`entry.${e}`, longsKo[i] || ''));
+  p.set('pageHistory', path.pages.join(','));
+  return p;
+}
 
 const WEB_API_KEY = 'AIzaSyB1SuaWwJgUY6SrCnmN8dmhG2cnVnGcl2s', ADMIN_EMAIL = 'qjatjr7575@gmail.com'; // translate-ai.js 와 같다
 async function verifyAdmin(idToken) {
@@ -28,7 +56,7 @@ async function relayOne(db, env, spec, path, rec) {
       longsKo = await translateToKo(env.ANTHROPIC_API_KEY, rec.longs, rec.lang);
       if (longsKo.some((t, i) => !t && rec.longs[i])) throw new Error('번역이 비어 있습니다.');
     }
-    const r = await submitToGoogle(spec, buildBody(spec, rec, { rows: rec.rows, longs: longsKo }, SCALE.ko));
+    const r = await submitToGoogle(spec, rec.form === 'use' ? useBody(rec, longsKo) : buildBody(spec, rec, { rows: rec.rows, longs: longsKo }, SCALE.ko));
     if (!r.ok) throw new Error(`구글 폼이 받지 않았습니다(${r.status} ${r.hint})`);
     await db.set(path, { ...rec, longsKo, status: 'sent', sentAt: new Date().toISOString(), error: '' });
     return { ok: true };
@@ -82,10 +110,12 @@ async function handle(request, env) {
   if (old) return json({ sent: true, already: true, at: old.at }); // 한 번 냈으면 끝(고치기는 선생님이)
 
   const spec = SURVEYS[form];
-  const rows = Array.isArray(b.rows) ? b.rows.map(Number) : [], longs = Array.isArray(b.longs) ? b.longs.map(x => String(x || '').trim().slice(0, 2000)) : [];
-  if (rows.length !== spec.rows.length || rows.some(v => !(v >= 1 && v <= 5)) || longs.length !== spec.longs.length || longs.some(t => !t)) return json({ error: '빠진 문항이 있습니다.' });
+  const ur = form === 'use' ? useRec(b) : null;
+  if (form === 'use' && !ur) return json({ error: '빠진 문항이 있습니다.' });
+  const rows = ur ? ur.rows : Array.isArray(b.rows) ? b.rows.map(Number) : [], longs = ur ? ur.longs : Array.isArray(b.longs) ? b.longs.map(x => String(x || '').trim().slice(0, 2000)) : [];
+  if (!ur && (rows.length !== spec.rows.length || rows.some(v => !(v >= 1 && v <= 5)) || longs.length !== spec.longs.length || longs.some(t => !t))) return json({ error: '빠진 문항이 있습니다.' });
   const from = ['zh', 'ru', 'en'].includes(lang) ? lang : 'ko';
-  const at = new Date().toISOString(), rec = { form, studentId: studentDocId, name: student.name || '', schoolName: student.schoolName || '', grade: String(student.grade ?? ''), class: String(student.class ?? ''), number: Number(student.number) || 0, lang: from, rows, longs, at };
+  const at = new Date().toISOString(), rec = { form, studentId: studentDocId, name: student.name || '', schoolName: student.schoolName || '', grade: String(student.grade ?? ''), class: String(student.class ?? ''), number: Number(student.number) || 0, lang: from, rows, longs, at, ...(ur ? { u: ur.u, sus: ur.sus, cmp: ur.cmp } : {}) };
   try {
     await db.set(path, { ...rec, status: 'saved' });
     return json({ sent: true });
