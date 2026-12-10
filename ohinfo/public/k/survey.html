@@ -34,7 +34,21 @@
 import { LOGO_SVG } from '/kaka/logo.js?v=1128';
 import { session, getLang, setLang, esc, stuNo } from '/k/stu.js?v=1201';
 import { authReady } from '/session.js';
-import { SURVEYS, SCALE } from '/kaka/ebs-surveys.js?v=1';
+import { SURVEYS as SV, SCALE } from '/kaka/ebs-surveys.js?v=1';
+import { USE, usePath } from '/kaka/ebs-usability.js?v=1210';
+const SURVEYS = { ...SV, use: USE };
+// 사용성 설문(f=use): 앞 답(써 본 도구)에 따라 다음 문항이 열린다. 길은 ebs-usability.js usePath — 서버도 같은 길로 구글 폼에 넣는다.
+const UT = {
+  ko: { title: '학생 사용성 설문', sus: '프로그램 사용 소감', susHint: '이 프로그램(AI교육 실습도구)에 대한 생각과 가장 가까운 것을 골라요.', tools: '전에 써 본 도구', yes: '있음', no: '없음',
+    cmp: { block: '블록 코딩 도구(엔트리, 스크래치 등)와 비교', text: '텍스트 코딩 도구(파이썬·코랩 등)와 비교', nocode: '노코딩 도구(오렌지3, 브라이틱스 등)와 비교' }, cmpHint: "문항의 '전에 써 본 도구'는 이 도구를 말해요.", b: '수업 활용 소감' },
+  zh: { title: '学生使用感受问卷', sus: '程序使用感受', susHint: '选择最接近你对这个程序（AI教育实践工具）看法的选项。', tools: '以前用过的工具', yes: '有', no: '没有',
+    cmp: { block: '与积木式编程工具（Entry、Scratch 等）相比', text: '与文本编程工具（Python、Colab 等）相比', nocode: '与无代码工具（Orange3、Brightics 等）相比' }, cmpHint: '题目中的“以前用过的工具”指的就是这个工具。', b: '课堂使用感受' },
+  ru: { title: 'Опрос об удобстве программы', sus: 'Впечатления от программы', susHint: 'Выбери вариант, который ближе всего к твоему мнению об этой программе (инструмент для занятий по ИИ).', tools: 'Инструменты, которыми ты пользовался(ась)', yes: 'Да', no: 'Нет',
+    cmp: { block: 'Сравнение с блочным программированием (Entry, Scratch и др.)', text: 'Сравнение с текстовым программированием (Python, Colab и др.)', nocode: 'Сравнение с инструментами без кода (Orange3, Brightics и др.)' }, cmpHint: '«Прежний инструмент» в вопросах — это этот инструмент.', b: 'Впечатления от уроков' },
+  en: { title: 'Student Usability Survey', sus: 'Using the program', susHint: 'Choose what is closest to your opinion of this program (the AI practice tool).', tools: 'Tools you used before', yes: 'Yes', no: 'No',
+    cmp: { block: 'Compared with block-coding tools (Entry, Scratch, etc.)', text: 'Compared with text-coding tools (Python, Colab, etc.)', nocode: 'Compared with no-code tools (Orange3, Brightics, etc.)' }, cmpHint: "'The tool I used before' in the questions means this tool.", b: 'Thoughts on the class' },
+};
+const ua = { sus: [], u: {}, cmp: { block: [], text: [], nocode: [] }, B: {} };
 
 const T = {
   ko: { back: '수업으로', pre: '사전 설문', post: '사후 설문', intro: '내 말로 편하게 답해 주세요. 서술형은 선생님이 한국어로 번역되어 받아요. 한 번만 낼 수 있어요.', me: '이 정보는 자동으로 들어가요', part1: 'AI에 대한 나의 생각', part2: 'AI로 문제 해결하기', done: n => `${n}문항 답함`, send: '보내기', sending: '보내는 중…', missing: '빠진 문항이 있어요', thanks: '보냈어요. 고마워요!', already: '이미 낸 설문이에요.', fail: '보내지 못했어요. 다시 눌러 주세요.', badLink: '설문 주소가 올바르지 않아요.', lang: '언어' },
@@ -58,6 +72,7 @@ async function call(action, extra = {}) {
 }
 const answered = () => rows.filter(Boolean).length;
 function paint() {
+  if (key === 'use') return paintUse();
   const t = T[lang]; document.documentElement.lang = lang; document.title = `${t[key]} · kaká`;
   const tx = o => (lang !== 'ko' && o[lang]) || o.ko;
   document.body.innerHTML = `${embedded ? '' : `<header class="k-header"><a class="k-logo" href="/k/" aria-label="kaká">${LOGO_SVG}</a><a class="back" href="/k/">← ${esc(t.back)}</a>
@@ -73,7 +88,47 @@ function paint() {
     <p class="err" id="err" hidden></p></main>
   <div class="bar"><span id="cnt">${esc(t.done(answered()))} / ${spec.rows.length}</span><button class="k-btn k-btn--primary" id="send">${esc(t.send)}</button></div>`;
 }
+const scaleRow = (k, i, cur) => `<div class="sc" role="radiogroup">${[1, 2, 3, 4, 5].map(v => `<button type="button" data-k="${k}" data-i="${i}" data-v="${v}" aria-pressed="${cur === v}" aria-label="${esc(SCALE[lang][v - 1])}">${v}</button>`).join('')}</div>`;
+function paintUse() {
+  const t = T[lang], ut = UT[lang]; document.documentElement.lang = lang; document.title = `${ut.title} · kaká`;
+  const tx = o => (lang !== 'ko' && o[lang]) || o.ko, path = usePath(ua.u);
+  const legend = `<div class="legend">${SCALE[lang].map(x => `<span>${esc(x)}</span>`).join('')}</div>`;
+  document.body.innerHTML = `${embedded ? '' : `<header class="k-header"><a class="k-logo" href="/k/" aria-label="kaká">${LOGO_SVG}</a><a class="back" href="/k/">← ${esc(t.back)}</a></header>`}
+  <main class="wrap"><h1 class="t-title">${esc(ut.title)}</h1><p class="sub">${esc(t.intro)}</p>
+    <div class="langs">${LANGS.map(([k, n]) => `<button type="button" class="k-btn${k === lang ? ' k-btn--primary' : ''}" data-l="${k}">${n}</button>`).join('')}</div>
+    <p class="me">${esc(t.me)} · ${esc(session.schoolName || '')} ${esc(session.grade)}-${esc(session.class)} ${esc(session.number)}</p>
+    <h3>${esc(ut.sus)}</h3><p class="sub">${esc(ut.susHint)}</p>${legend}
+    ${USE.sus.map((q, i) => `<div class="q"><p class="q__t"><span class="q__n">${i + 1}.</span>${esc(tx(q))}</p>${scaleRow('sus', i, ua.sus[i])}</div>`).join('')}
+    <h3>${esc(ut.tools)}</h3>
+    ${path.asks.map(k => `<div class="q"><p class="q__t">${esc(tx(USE.ask[k]))}</p><div class="sc" style="grid-template-columns:1fr 1fr">${[[1, ut.yes], [0, ut.no]].map(([v, l]) => `<button type="button" data-ask="${k}" data-v="${v}" aria-pressed="${ua.u[k] === !!v}">${esc(l)}</button>`).join('')}</div></div>`).join('')}
+    ${path.cmps.map(([k]) => `<h3>${esc(ut.cmp[k])}</h3><p class="sub">${esc(ut.cmpHint)}</p>${legend}${USE.cmpRows.map((q, i) => `<div class="q"><p class="q__t"><span class="q__n">A${i + 1}.</span>${esc(tx(q))}</p>${scaleRow(k, i, ua.cmp[k][i])}</div>`).join('')}`).join('')}
+    ${path.open ? '' : `<h3>${esc(ut.b)}</h3>${path.B.map(([n]) => `<div class="q long"><p class="q__t"><span class="q__n">B${n}.</span>${esc(tx(USE.B[n]))}</p><textarea class="k-textarea" data-b="${n}" maxlength="2000">${esc(ua.B[n] || '')}</textarea></div>`).join('')}`}
+    <p class="err" id="err" hidden></p></main>
+  <div class="bar"><span></span><button class="k-btn k-btn--primary" id="send">${esc(t.send)}</button></div>`;
+}
+function useMissing() {
+  const p = usePath(ua.u);
+  return p.open || USE.sus.some((_, i) => !ua.sus[i]) || p.cmps.some(([k]) => [0, 1, 2, 3, 4].some(i => !ua.cmp[k][i])) || p.B.some(([n]) => !ua.B[n]?.trim());
+}
+function bindUse() {
+  document.body.addEventListener('input', e => { const g = e.target.closest('textarea[data-b]'); if (g) ua.B[g.dataset.b] = g.value; });
+  document.body.addEventListener('click', async e => {
+    const t = T[lang], y = scrollY;
+    const l = e.target.closest('[data-l]'); if (l) { lang = l.dataset.l; setLang(lang); paint(); scrollTo(0, y); return; }
+    const s = e.target.closest('[data-k]'); if (s) { const arr = s.dataset.k === 'sus' ? ua.sus : ua.cmp[s.dataset.k]; arr[+s.dataset.i] = +s.dataset.v; s.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === s))); return; }
+    const a = e.target.closest('[data-ask]'); if (a) { ua.u[a.dataset.ask] = a.dataset.v === '1'; paint(); scrollTo(0, y); return; }
+    if (!e.target.closest('#send')) return;
+    const err = $('#err'), btn = $('#send'); err.hidden = true;
+    if (useMissing()) { err.textContent = t.missing; err.hidden = false; return; }
+    btn.disabled = true; btn.textContent = t.sending;
+    const p = usePath(ua.u), u = Object.fromEntries(p.asks.map(k => [k, ua.u[k]]));
+    const d = await call('send', { sus: ua.sus, u, cmp: Object.fromEntries(p.cmps.map(([k]) => [k, ua.cmp[k]])), longs: Object.fromEntries(p.B.map(([n]) => [n, ua.B[n]])) });
+    if (d.sent) { document.body.innerHTML = `<main class="wrap done"><h2>${esc(d.already ? t.already : t.thanks)}</h2>${embedded ? '' : `<a class="k-btn k-btn--primary" href="/k/">${esc(t.back)}</a>`}</main>`; return; }
+    btn.disabled = false; btn.textContent = t.send; err.textContent = d.error || t.fail; err.hidden = false;
+  });
+}
 function bind() {
+  if (key === 'use') return bindUse();
   document.body.addEventListener('click', async e => {
     const t = T[lang];
     const l = e.target.closest('[data-l]'); if (l) { lang = l.dataset.l; setLang(lang); const y = scrollY; paint(); scrollTo(0, y); return; }
