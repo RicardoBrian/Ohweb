@@ -12,6 +12,8 @@ const flat = bs => bs.flatMap(b => [b, ...flat((b.data?.cols || []).flat()), ...
 const trOf = blocks => Object.fromEntries(['zh', 'ru', 'en'].map(lang => [lang, Object.fromEntries(flat(blocks).filter(needsTr).map(b => [b.id, { src: srcKey(b), data: withTexts(b, textsOf(b).map(t => TRMAP[t]?.[lang] ?? (String(t).trim() ? (console.log('번역 없음:', t), t) : t))) }]))]));
 
 const APPLY = process.argv.includes('--apply');
+// --only ebs-tm-2: 그 차시만 반영(블록 번호가 새로 생기므로, 학생 답이 있는 차시는 다시 넣지 않는다)
+const ONLY = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : '';
 const COURSE = 'BWlWY7L3740zvSTOFYHB', UNIT = 'u-aimodel';
 const ORANGE = 'https://org.ebssw.kr/?app';
 let n = 0; const id = () => 'e' + Date.now().toString(36) + (n++).toString(36);
@@ -79,12 +81,18 @@ const doc1 = [
 const doc2 = [
   ...BAR('오늘의 미션', '어제 찾은 것을 쓸모 있게!'),
   C('<b>미션</b> 어제 찾은 특성으로 친구가 신작 게임을 사기 전에 쓰는 <b>체크리스트</b>를 만들어요.', 'tip'),
-  L(['도구 다시 열고 <b>불용어</b>로 재분석 (10분)', '질문 만들기 → 3개 고르기 (16분)', '체크리스트 완성·발표 (10분)', '사후 설문 (9분)'], 'ordered'),
-  S(), ...BAR('문제 발견', '어제 결과 다시 보기'),
+  L(['완성본 불러오고 <b>불용어</b>로 재분석 (10분)', '질문 만들기 → 3개 고르기 (16분)', '체크리스트 완성·발표 (10분)', '사후 설문 (9분)'], 'ordered'),
+  S(), ...BAR('문제 발견', '왜 불용어를 걷어낼까?'),
   NOTE('1차시 대표 워드 클라우드 캡처(학급)를 이 장에 그림 블록으로 넣을 것.'),
-  COLS([P('어제 큰 단어는 <b>"너무", "진짜"</b> 같은 말이었어요.'), C('걷어내면 무엇이 보일까?', 'warn')], [IMG('s16_2')]),
-  S(), ...BAR('문제 발견', '재분석 — 불용어 걷어내기'),
-  COLS([L(['도구에서 STEP 1~7을 다시 연결 (파일부터)', '텍스트 전처리에서 <b>불용어사전.txt</b> 불러오기', '워드클라우드 → 어제와 달라진 점은?'], 'ordered'), BM(FILE('불용어사전.txt'), '불용어사전.txt 내려받기', '', true), BM(ORANGE, '도구 열기', '')], [IMG('s19_1', '완성된 분석 흐름 (STEP 1~8)')]),
+  COLS([P('어제 단어구름에서 크게 보인 건 <b>"너무", "진짜"</b> 같은 말이었어요.'), C('<b>불용어</b> 어느 리뷰에나 나오는 말이라 게임의 특징을 알려 주지 않는 단어예요. 걷어내면 진짜 특징이 크게 보여요.', 'tip'), C('걷어내면 어떤 단어가 보일까?', 'warn')], [IMG('s16_2', '어제 단어구름')]),
+  S(), ...BAR('준비하기', '파일 3개 받고 도구 열기'),
+  COLS([BM(FILE('게임리뷰분석.ows'), '① 완성본 게임리뷰분석.ows', '어제 만든 STEP 1~8 흐름이 다 들어 있어요.', true), BM(FILE('게임리뷰.csv'), '② 게임리뷰.csv', '완성본에는 데이터가 없어서 다시 골라요.', true)],
+    [BM(FILE('불용어사전.txt'), '③ 불용어사전.txt', '걷어낼 단어 목록이에요.', true), BM(ORANGE, '④ AI교육 실습도구 열기', '새 창이 열려요. 이 화면은 작은 창으로 따라와요.')]),
+  C('세 파일은 모두 <b>다운로드</b> 폴더에 저장돼요. 순서: <b>완성본 → csv → 불용어</b>', 'tip'),
+  S(), ...BAR('재분석 ①', '완성본 불러오고 데이터 넣기'),
+  COLS([L(['왼쪽 <b>파일</b> → <b>워크플로우 불러오기</b> → 게임리뷰분석.ows', '<b>파일</b> 위젯 더블클릭 → 폴더 단추 → <b>게임리뷰.csv</b> (어제와 같아요)', '어제 흐름이 그대로 다시 돌아가요'], 'ordered'), CORE('완성본에는 csv가 안 들어 있어요. 꼭 다시 골라요.')], [IMG('t2_open', '파일 → 워크플로우 불러오기'), IMG('t_file')]),
+  S(), ...BAR('재분석 ②', '불용어 걷어내기'),
+  COLS([L(['<b>텍스트 전처리</b> 위젯 더블클릭', '필터링에서 <b>불용어</b> 체크 (사진 1)', '폴더 단추(사진 2) → <b>불용어사전.txt</b>', '<b>워드 클라우드</b> 2개를 다시 열어 어제와 비교'], 'ordered'), CORE('불용어를 걷어내면 단어구름이 바로 바뀌어요.')], [IMG('t2_stop', '필터링 → 불용어 → 폴더 단추')]),
   S(), ...BAR('문제 발견', '불용어를 걷어낸 뒤 달라진 것'),
   TOOL('write', '불용어를 걷어낸 뒤 달라진 것', '새로 크게 보이는 단어 2개와 이유.'), TIMER(10, '재분석'),
   S(), ...BAR('아이디어 발견', '게임 고르기 전 확인할 질문'),
@@ -113,6 +121,7 @@ if (dump > 0) { (await import('node:fs')).writeFileSync(process.argv[dump + 1], 
 // 이미 만들어진 두 차시 문서는 blocks·theme 만 갈아 끼운다(없으면 새로 만든다)
 const upd = [], writes = [];
 for (const l of lessons) {
+  if (ONLY && l.id !== ONLY) continue;
   console.log(l.id, l.name, l.blocks.length + '블록');
   const exists = APPLY && await getDoc(`docs/${l.id}`).catch(() => null);
   if (exists) upd.push({ path: `course_lessons/${l.id}`, data: { i18n: l.i18n, updatedAt: now } });
