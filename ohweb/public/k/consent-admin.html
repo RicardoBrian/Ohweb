@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EBS 연구 참여 동의서 · kaká</title>
+<link rel="icon" href="https://kakainfo.com/kaka/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://kakainfo.com/kaka/kaka.css?v=1128">
+<link rel="stylesheet" href="k.css?v=1128">
+<style>
+  .bar { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: 0 0 var(--space-5); }
+  table.t { border-collapse: collapse; width: 100%; max-width: 980px; font: 400 15px/22px var(--font-sans); }
+  .t th, .t td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  .t th { color: var(--ink-3); font-weight: 500; }
+  .t img { height: 34px; vertical-align: middle; }
+  .st { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: 13px; background: var(--surface-2); }
+  .st--ok { background: #dff3e4; } .st--half { background: var(--accent-soft); } .st--no { background: #fde3e0; }
+  .sum { margin: 0 0 var(--space-4); color: var(--ink-2); }
+  #render { position: fixed; left: -10000px; top: 0; }
+</style>
+</head>
+<body>
+<div class="sk-head" aria-hidden="true"><span class="sk" style="width:92px;height:22px"></span></div>
+<script type="module">
+// EBS 시범수업 연구 참여 동의서: 반 명단마다 학생·보호자 서명 상태를 보고, 서명이 입혀진 원본 양식 동의서를 PDF 로 받는다.
+// 서명은 학생 화면 kakainfo.com/k/consent(수업 도구 '동의서')에서 받는다. 기록 consents/{학생ID} — 서버 ohinfo/functions/api/consent.js
+import { $, esc, header, requireAdmin, toast, db, collection, getDocs, query, where, nv } from './k.js?v=1203';
+import { auth } from '../firebase-config.js';
+import { DOC_CSS, docHtml, signDate } from 'https://kakainfo.com/kaka/consent-doc.js?v=1210';
+await requireAdmin();
+const API = 'https://kakainfo.com/api/consent', SCHOOL = '관산중학교', GRADE = '1';
+let cls = localStorage.getItem('consent-cls') || '1', roster = [], recs = {};
+document.head.insertAdjacentHTML('beforeend', `<style>${DOC_CSS}</style>`);
+
+async function call(action, extra = {}) {
+  const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, idToken: await auth.currentUser.getIdToken(), ...extra }) });
+  return r.json().catch(() => ({ error: 'HTTP ' + r.status }));
+}
+const state = r => !r ? ['안 함', ''] : r.declined ? ['참여 안 함', 'no'] : r.sSig && r.gSig ? ['완료', 'ok'] : r.sSig || r.gSig ? [r.sSig ? '보호자 서명 남음' : '학생 서명 남음', 'half'] : ['안 함', ''];
+const done = r => r && !r.declined && r.sSig && r.gSig;
+const recOf = s => ({ sName: s.name, ...(recs[s.id] || {}) });
+
+document.body.innerHTML = header('tools') + `<main class="k-page"><div class="k-page__head"><span class="k-page__eyebrow"><a href="tools.html">도구</a></span><h1 class="t-display">EBS 연구 참여 동의서</h1></div>
+  <div class="bar"><select class="k-select" id="cls"></select>
+    <button class="k-btn k-btn--primary" id="pdfDone">이 반 서명 완료 PDF</button><button class="k-btn" id="pdfSel">고른 학생 PDF</button><button class="k-btn" id="pdfAll">전체 반 완료 PDF</button><button class="k-btn" id="re">새로고침</button>
+    <span class="k-hint" id="msg" aria-live="polite"></span></div>
+  <p class="sum" id="sum"></p><div id="box"></div><div id="render"></div></main>`;
+
+async function load() {
+  $('#box').innerHTML = '<p class="k-hint">불러오는 중…</p>';
+  const [snap, d] = await Promise.all([getDocs(query(collection(db, 'students'), where('schoolName', '==', SCHOOL))), call('list')]);
+  if (d.error) { $('#box').innerHTML = `<p class="err">${esc(d.error)}</p>`; return; }
+  roster = snap.docs.map(x => ({ id: x.id, ...x.data() })).filter(s => nv(s.grade) === GRADE && !s.isTester).sort((a, b) => (+nv(a.class) - +nv(b.class)) || (a.number - b.number));
+  recs = Object.fromEntries(d.items.map(r => [r.id, r]));
+  const classes = [...new Set(roster.map(s => nv(s.class)))].sort((a, b) => a - b);
+  if (!classes.includes(cls)) cls = classes[0] || '1';
+  $('#cls').innerHTML = classes.map(c => `<option value="${c}"${c === cls ? ' selected' : ''}>${GRADE}학년 ${c}반</option>`).join('');
+  paint();
+}
+function paint() {
+  const list = roster.filter(s => nv(s.class) === cls);
+  const n = k => list.filter(s => state(recs[s.id])[1] === k).length;
+  $('#sum').textContent = `${list.length}명 · 완료 ${n('ok')} · 한쪽만 ${n('half')} · 참여 안 함 ${n('no')} · 안 함 ${list.length - n('ok') - n('half') - n('no')}`;
+  $('#box').innerHTML = `<table class="t"><thead><tr><th><input type="checkbox" id="ck-all" aria-label="모두 고르기"></th><th>번호</th><th>이름</th><th>상태</th><th>학생 서명</th><th>보호자 서명</th><th>보호자</th></tr></thead><tbody>${list.map(s => {
+    const r = recs[s.id], [lb, c] = state(r);
+    return `<tr><td><input type="checkbox" data-id="${esc(s.id)}"${done(r) ? '' : ''}></td><td>${esc(s.number)}</td><td>${esc(s.name)}</td><td><span class="st ${c ? 'st--' + c : ''}">${lb}</span></td>
+      <td>${r?.sSig ? `<img src="${esc(r.sSig)}" alt=""> <span class="k-hint">${esc(signDate(r.sAt))}</span>` : ''}</td><td>${r?.gSig ? `<img src="${esc(r.gSig)}" alt=""> <span class="k-hint">${esc(signDate(r.gAt))}</span>` : ''}</td><td>${r?.gName ? `${esc(r.gName)} (${esc(r.gRel)})` : ''}</td></tr>`;
+  }).join('')}</tbody></table>`;
+}
+
+function loadScript(src) { return new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = src; sc.onload = res; sc.onerror = () => rej(new Error('라이브러리를 받지 못했습니다')); document.head.appendChild(sc); }); }
+// 원본 양식에 서명을 얹은 서류를 한 장씩 그림으로 떠서 A4 PDF 로(한 학생 = 한 쪽)
+async function makePdf(students, name) {
+  if (!students.length) { toast('PDF로 만들 학생이 없습니다.'); return; }
+  const msg = $('#msg');
+  try {
+    if (!window.html2canvas) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+    if (!window.jspdf) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+    const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), box = $('#render');
+    for (const [i, s] of students.entries()) {
+      msg.textContent = `PDF 만드는 중… ${i + 1}/${students.length}`;
+      box.innerHTML = docHtml(recOf(s)); await Promise.all([...box.querySelectorAll('img')].map(im => im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; })));
+      try { await document.fonts?.ready; } catch {}
+      const cv = await window.html2canvas(box.firstElementChild, { scale: 1.7, backgroundColor: '#ffffff' });
+      if (i) pdf.addPage();
+      pdf.addImage(cv.toDataURL('image/jpeg', 0.82), 'JPEG', 0, 0, 210, 297);
+    }
+    pdf.save(name); msg.textContent = `${students.length}장 PDF를 내려받았습니다.`;
+  } catch (e) { console.error(e); msg.textContent = 'PDF를 만들지 못했습니다: ' + e.message; }
+  finally { $('#render').innerHTML = ''; }
+}
+document.body.addEventListener('change', e => {
+  if (e.target.id === 'cls') { cls = e.target.value; localStorage.setItem('consent-cls', cls); paint(); }
+  if (e.target.id === 'ck-all') document.querySelectorAll('[data-id]').forEach(c => { c.checked = e.target.checked; });
+});
+document.body.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const day = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
+  if (b.id === 're') load();
+  if (b.id === 'pdfDone') makePdf(roster.filter(s => nv(s.class) === cls && done(recs[s.id])), `연구참여동의서_${GRADE}-${cls}_${day}.pdf`);
+  if (b.id === 'pdfAll') makePdf(roster.filter(s => done(recs[s.id])), `연구참여동의서_${GRADE}학년_${day}.pdf`);
+  if (b.id === 'pdfSel') { const ids = new Set([...document.querySelectorAll('[data-id]:checked')].map(c => c.dataset.id)); makePdf(roster.filter(s => ids.has(s.id)), `연구참여동의서_${GRADE}-${cls}_고른학생_${day}.pdf`); }
+});
+load();
+</script>
+</body>
+</html>
