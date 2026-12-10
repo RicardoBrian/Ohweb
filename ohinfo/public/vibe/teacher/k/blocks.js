@@ -504,7 +504,7 @@ export class Tool {
     };
     // 설문(EBS 사전·사후): 어느 설문인지. 이 값이 없으면 학생 화면에 [열기]가 안 생긴다(2026-12-09 편집기 저장 때 지워지던 문제)
     const sv = el('select', 'k-input'); sv.setAttribute('aria-label', '설문'); sv.style.maxWidth = '220px';
-    sv.innerHTML = [['pre', '사전 설문'], ['post', '사후 설문']].map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
+    sv.innerHTML = [['pre', '사전 설문'], ['post', '사후 설문'], ['use', '사용성 설문']].map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
     sv.value = this.data.survey || 'pre';
     sv.addEventListener('change', () => { this.data.survey = sv.value; this.block?.dispatchChange(); });
     const syncSv = () => { sv.style.display = sel.value === 'survey' ? '' : 'none'; if (sel.value === 'survey' && !this.data.survey) this.data.survey = sv.value;

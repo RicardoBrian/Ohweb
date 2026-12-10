@@ -31,7 +31,7 @@ let form = 'pre', items = [], busy = false;
 const ST = { saved: '대기', sent: '넘김', failed: '실패' };
 
 document.body.innerHTML = header('tools') + `<main class="k-page"><div class="k-page__head"><span class="k-page__eyebrow"><a href="tools.html">도구</a></span><h1 class="t-display">EBS 사전·사후 설문</h1></div>
-  <div class="bar"><select class="k-select" id="f"><option value="pre">사전 설문</option><option value="post">사후 설문</option></select>
+  <div class="bar"><select class="k-select" id="f"><option value="pre">사전 설문</option><option value="post">사후 설문</option><option value="use">사용성 설문</option></select>
     <button class="k-btn k-btn--primary" id="one">선택한 학생 넘기기</button><button class="k-btn" id="all">남은 것 모두 넘기기</button><button class="k-btn" id="re">새로고침</button>
     <span class="k-hint" id="msg" aria-live="polite"></span></div>
   <div id="box"></div></main>`;
