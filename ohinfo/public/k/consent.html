@@ -29,7 +29,6 @@
   .linkbox { margin-top: 12px; padding: 12px; background: var(--surface-2); border-radius: var(--radius-md); font: 400 14px/20px var(--font-sans); word-break: break-all; }
   details.orig { margin: var(--space-5) 0; } details.orig summary { cursor: pointer; font: 500 15px/22px var(--font-sans); color: var(--ink-2); }
   .docbox { overflow: hidden; border: 1px solid var(--line); margin-top: 10px; }
-  .docbox > .cdoc { transform-origin: 0 0; }
   .decline { background: none; border: 0; color: var(--ink-3); text-decoration: underline; font: 400 14px/20px var(--font-sans); cursor: pointer; padding: 0; }
   .done { text-align: center; padding: 32px 0 8px; } .done h2 { margin: 0 0 8px; }
 </style>
@@ -37,7 +36,7 @@
 <body>
 <script type="module">
 import { LOGO_SVG } from '/kaka/logo.js?v=1128';
-import { TXT, RELS, DOC_CSS, docHtml, signDate } from '/kaka/consent-doc.js?v=1210';
+import { TXT, RELS, DOC_CSS, docHtml, signDate } from '/kaka/consent-doc.js?v=1210b';
 
 const T = {
   ko: { title: '연구 참여 동의서', back: '수업으로', intro: '아래 글을 읽고, 참여하기로 하면 학생과 보호자가 각각 서명해요. 참여하지 않아도 수업이나 성적에는 아무 영향이 없어요.',
@@ -148,14 +147,10 @@ function paint() {
   </main>`;
   pads.s = document.getElementById('pad-s') ? pad(document.getElementById('pad-s')) : null;
   pads.g = document.getElementById('pad-g') ? pad(document.getElementById('pad-g')) : null;
-  fitDoc();
 }
 const pads = {};
-function fitDoc() { const box = document.getElementById('docbox'), d = box?.firstElementChild; if (!box || !d || !box.clientWidth) return; const s = box.clientWidth / d.offsetWidth; d.style.transform = `scale(${s})`; box.style.height = d.offsetHeight * s + 'px'; }
-addEventListener('resize', fitDoc);
 
 function bind() {
-  document.body.addEventListener('toggle', fitDoc, true);
   document.body.addEventListener('input', e => { if (e.target.id === 'gname') gName = e.target.value; const a = e.target.closest('[data-agree]'); if (a) agreed[a.dataset.agree] = a.checked; });
   document.body.addEventListener('change', e => { const a = e.target.closest('[data-agree]'); if (a) agreed[a.dataset.agree] = a.checked; });
   document.body.addEventListener('click', async e => {
