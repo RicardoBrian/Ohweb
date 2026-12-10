@@ -64,7 +64,7 @@ async function importLesson(course, l, step) {
   const blocks = withIds(toolize([...d.blocks, ...(l.notion.tools || []).map(t => ({ type: 'tool', data: { desc: '', ...t } }))]).blocks);
   step('세 언어로 번역하는 중');
   const { tr, failed } = await translateBlocks(blocks);
-  await setDoc(doc(db, 'docs', l.id), { kind: 'lesson', courseId: course.id, lessonId: l.id, blocks: fsEncode(blocks), tr, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+  await setDoc(doc(db, 'docs', l.id), { kind: 'lesson', courseId: course.id, lessonId: l.id, blocks: fsEncode(blocks), tr, rev: 'nb' + Date.now().toString(36), createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
   const patch = { docId: l.id, tools: trackedIds(blocks), updatedAt: serverTimestamp() };
   if (!l.i18n?.en) patch.i18n = await translateName(l.name);
   await updateDoc(doc(db, 'course_lessons', l.id), patch);
