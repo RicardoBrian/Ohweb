@@ -27,6 +27,7 @@ r = await call({ action: 'sign', who: 'guardian', name: '가엄마', rel: '모',
 r = await call({ action: 'link', ...S }); assert.match(r.gToken, /^[0-9a-f]{36}$/);
 const tok = r.gToken;
 r = await call({ action: 'g-state', token: tok }); assert.equal(r.who.sName, '가나'); assert.equal(r.gToken, undefined, '보호자에게 토큰 안 돌려줌');
+assert.ok((await call({ action: 'g-sign', token: tok, name: 'Юлия', rel: '모', sig })).error, '보호자 이름은 한글만');
 r = await call({ action: 'g-sign', token: tok, name: '가아빠', rel: '부', sig }); assert.ok(r.ok); assert.equal(store.get('consents/s1').gName, '가아빠');
 assert.ok((await call({ action: 'g-state', token: 'f'.repeat(36) })).error, '없는 링크');
 assert.ok((await call({ action: 'list', idToken: 's' })).error, '학생은 목록 불가');

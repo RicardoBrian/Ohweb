@@ -2,6 +2,7 @@
  * Cloudflare Pages Function — /api/survey  (EBS 시범수업 사전·사후 설문 → 구글 폼으로 넘기기)
  *
  * 학생이 kaká(k/survey.html)에서 자기 언어로 쓴 답은 먼저 kaká 에만 저장한다(status 'saved'). 구글 폼으로는 선생님이 버튼을 눌러야 넘어간다.
+ * 학생이 내면 바로 넘긴다(깍두기 빼고). 실패·옛 기록은 선생님이 다시 넘긴다.
  * 넘길 때: 서술형만 한국어로 번역(Claude Haiku, Secret ANTHROPIC_API_KEY) → 선생님 구글 폼 공개 응답 주소로 대신 응답(lib/formrelay.js).
  * 문항·entry 번호는 public/kaka/ebs-surveys.js. 기록: survey_relays/{학생ID_폼} — 원문·번역·상태(saved|sent|failed). 한 번 넘긴(sent) 것은 다시 안 넘긴다.
  * 학생(본인 확인):  state — 이미 냈는지 / send — { form, lang, rows:[1~5 ×30], longs:[글 ×4] } 저장만
@@ -92,7 +93,7 @@ async function handleTeacher(b, env) {
   return json({ error: '알 수 없는 요청입니다.' }, 400);
 }
 
-async function handle(request, env) {
+async function handle(request, env, waitUntil) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204 });
   if (request.method !== 'POST') return json({ error: 'Method Not Allowed' }, 405);
   let b; try { b = await request.json(); } catch { return json({ error: 'invalid JSON body' }, 400); }
@@ -118,13 +119,15 @@ async function handle(request, env) {
   const at = new Date().toISOString(), rec = { form, studentId: studentDocId, name: student.name || '', schoolName: student.schoolName || '', grade: String(student.grade ?? ''), class: String(student.class ?? ''), number: Number(student.number) || 0, lang: from, rows, longs, at, ...(ur ? { u: ur.u, sus: ur.sus, cmp: ur.cmp } : {}) };
   try {
     await db.set(path, { ...rec, status: 'saved' });
+    // 낸 즉시 구글 폼으로(2026-12-11 선생님 지시). 깍두기(isTester)는 넘기지 않는다. 실패하면 failed 로 남고 선생님 화면에서 다시 넘긴다.
+    if (!student.isTester) { const job = relayOne(db, env, spec, path, { ...rec, status: 'saved' }); if (waitUntil) waitUntil(job); else await job; }
     return json({ sent: true });
   } catch (e) {
     console.error('survey save:', form, e);
     return json({ error: '저장하지 못했습니다. 다시 눌러 주세요.' });
   }
 }
-export async function onRequest({ request, env }) {
-  try { return withCors(await handle(request, env), request); }
+export async function onRequest({ request, env, waitUntil }) {
+  try { return withCors(await handle(request, env, waitUntil), request); }
   catch (e) { console.error('survey uncaught:', e); return withCors(json({ error: '설문 서버 오류가 발생했습니다.' }, 200), request); }
 }

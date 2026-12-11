@@ -40,33 +40,33 @@ import { TXT, RELS, DOC_CSS, docHtml, signDate } from '/kaka/consent-doc.js?v=12
 
 const T = {
   ko: { title: '연구 참여 동의서', back: '수업으로', intro: '아래 글을 읽고, 참여하기로 하면 학생과 보호자가 각각 서명해요. 참여하지 않아도 수업이나 성적에는 아무 영향이 없어요.',
-    me: '학생', stu: '① 학생 서명', stuHint: '내 이름으로 서명해요.', gd: '② 보호자 서명', gdHint: '보호자(부모님 등)가 직접 서명해 주세요. 옆에 안 계시면 아래 링크를 보내 드려요.',
+    me: '학생', stu: '① 학생 서명', stuHint: '내 이름을 한글로 써서 서명해요.', gd: '② 보호자 서명', gdHint: '보호자(부모님 등)가 직접 서명해 주세요. 옆에 안 계시면 아래 링크를 보내 드려요.',
     agree: '위 내용을 읽고 연구 참여에 동의합니다.', clear: '지우기', save: '서명 저장', saving: '저장 중…', resign: '다시 서명', signed: '서명함',
-    gName: '보호자 이름', rel: '학생과의 관계', rels: ['부', '모', '조부모', '기타'],
+    gName: '보호자 이름(한글로)', koHint: '이름은 한글로 적어 주세요. 외국 이름은 소리 나는 대로 한글로 써요. (예: 율리아)', needKo: '보호자 이름을 한글로 적어 주세요.', rel: '학생과의 관계', rels: ['부', '모', '조부모', '기타'],
     link: '보호자에게 서명 링크 보내기', copy: '복사', copied: '복사했어요', share: '보내기', linkHint: '이 주소를 보호자 휴대폰으로 보내면 거기서 서명할 수 있어요.',
     orig: '원본 서류(한국어) 보기', decline: '참여하지 않을래요', declineQ: '연구에 참여하지 않을까요? 수업은 그대로 해요.', declined: '참여하지 않기로 했어요. 마음이 바뀌면 다시 서명하면 돼요.',
     allDone: '학생과 보호자 서명이 모두 끝났어요. 고마워요!', needPad: '서명 칸에 서명해 주세요.', needAgree: '동의에 체크해 주세요.', needG: '보호자 이름과 관계를 골라 주세요.', fail: '저장하지 못했어요. 다시 눌러 주세요.',
     gTitle: '연구 참여 동의서 — 보호자 서명', gFor: '학생', gThanks: '서명해 주셔서 감사합니다.', badLink: '링크가 올바르지 않거나 만료됐어요.' },
   zh: { title: '研究参与同意书', back: '返回课堂', intro: '请阅读下面的内容。如果同意参加，学生和监护人分别签名。不参加也不会影响上课和成绩。',
-    me: '学生', stu: '① 学生签名', stuHint: '用自己的名字签名。', gd: '② 监护人签名', gdHint: '请监护人（父母等）亲自签名。如果不在身边，可以把下面的链接发给他们。',
+    me: '学生', stu: '① 学生签名', stuHint: '请用韩文（한글）写自己的名字签名。', gd: '② 监护人签名', gdHint: '请监护人（父母等）亲自签名。如果不在身边，可以把下面的链接发给他们。',
     agree: '我已阅读以上内容，同意参加本研究。', clear: '清除', save: '保存签名', saving: '保存中…', resign: '重新签名', signed: '已签名',
-    gName: '监护人姓名', rel: '与学生的关系', rels: ['父亲', '母亲', '祖父母', '其他'],
+    gName: '监护人姓名（用韩文）', koHint: '姓名请用韩文（한글）书写，按发音写即可。（例：왕리）', needKo: '请用韩文（한글）填写监护人姓名。', rel: '与学生的关系', rels: ['父亲', '母亲', '祖父母', '其他'],
     link: '给监护人发送签名链接', copy: '复制', copied: '已复制', share: '发送', linkHint: '把这个地址发到监护人的手机上，就可以在手机上签名。',
     orig: '查看原件（韩语）', decline: '我不参加', declineQ: '确定不参加研究吗？课还是照常上。', declined: '已选择不参加。如果改变主意，重新签名就可以。',
     allDone: '学生和监护人都已签名。谢谢！', needPad: '请在签名框里签名。', needAgree: '请勾选同意。', needG: '请填写监护人姓名并选择关系。', fail: '保存失败，请再按一次。',
     gTitle: '研究参与同意书 — 监护人签名', gFor: '学生', gThanks: '感谢您的签名。', badLink: '链接不正确或已失效。' },
   ru: { title: 'Согласие на участие в исследовании', back: 'К урокам', intro: 'Прочитайте текст ниже. Если согласны участвовать, подписываются ученик и родитель. Если не участвовать, это никак не повлияет на уроки и оценки.',
-    me: 'Ученик', stu: '① Подпись ученика', stuHint: 'Подпишитесь своим именем.', gd: '② Подпись родителя', gdHint: 'Родитель (законный представитель) подписывает сам. Если его нет рядом, отправьте ему ссылку ниже.',
+    me: 'Ученик', stu: '① Подпись ученика', stuHint: 'Подпишитесь, написав своё имя по-корейски (хангылем).', gd: '② Подпись родителя', gdHint: 'Родитель (законный представитель) подписывает сам. Если его нет рядом, отправьте ему ссылку ниже.',
     agree: 'Я прочитал(а) текст и согласен(на) участвовать в исследовании.', clear: 'Стереть', save: 'Сохранить подпись', saving: 'Сохраняем…', resign: 'Подписать заново', signed: 'Подписано',
-    gName: 'Имя родителя', rel: 'Кем приходится ученику', rels: ['Отец', 'Мать', 'Бабушка/дедушка', 'Другое'],
+    gName: 'Имя родителя (по-корейски)', koHint: 'Напишите имя корейскими буквами (хангыль), как оно звучит. Например: Юлия → 율리아', needKo: 'Напишите имя родителя корейскими буквами (хангыль).', rel: 'Кем приходится ученику', rels: ['Отец', 'Мать', 'Бабушка/дедушка', 'Другое'],
     link: 'Отправить родителю ссылку для подписи', copy: 'Копировать', copied: 'Скопировано', share: 'Отправить', linkHint: 'Отправьте этот адрес на телефон родителя — он сможет подписать там.',
     orig: 'Оригинал документа (на корейском)', decline: 'Я не буду участвовать', declineQ: 'Не участвовать в исследовании? Уроки останутся такими же.', declined: 'Вы решили не участвовать. Если передумаете, просто подпишите снова.',
     allDone: 'Ученик и родитель подписали. Спасибо!', needPad: 'Распишитесь в поле подписи.', needAgree: 'Отметьте согласие.', needG: 'Введите имя родителя и выберите, кем он приходится.', fail: 'Не удалось сохранить. Нажмите ещё раз.',
     gTitle: 'Согласие на участие — подпись родителя', gFor: 'Ученик', gThanks: 'Спасибо за подпись.', badLink: 'Ссылка неверная или устарела.' },
   en: { title: 'Research Consent Form', back: 'Back to lessons', intro: 'Read the text below. If you agree to take part, the student and a parent each sign. Not taking part has no effect on lessons or grades.',
-    me: 'Student', stu: '① Student signature', stuHint: 'Sign with your own name.', gd: '② Parent signature', gdHint: 'A parent or guardian signs here in person. If they are not with you, send them the link below.',
+    me: 'Student', stu: '① Student signature', stuHint: 'Sign by writing your name in Korean (Hangul).', gd: '② Parent signature', gdHint: 'A parent or guardian signs here in person. If they are not with you, send them the link below.',
     agree: 'I have read the above and agree to take part in this research.', clear: 'Clear', save: 'Save signature', saving: 'Saving…', resign: 'Sign again', signed: 'Signed',
-    gName: "Parent's name", rel: 'Relation to student', rels: ['Father', 'Mother', 'Grandparent', 'Other'],
+    gName: "Parent's name (in Korean)", koHint: 'Write the name in Korean letters (Hangul), as it sounds. e.g. Julia → 줄리아', needKo: "Write the parent's name in Korean letters (Hangul).", rel: 'Relation to student', rels: ['Father', 'Mother', 'Grandparent', 'Other'],
     link: 'Send the signing link to a parent', copy: 'Copy', copied: 'Copied', share: 'Send', linkHint: "Send this address to the parent's phone and they can sign there.",
     orig: 'View the original document (Korean)', decline: "I won't take part", declineQ: 'Not take part in the research? Lessons stay the same.', declined: 'You chose not to take part. If you change your mind, just sign again.',
     allDone: 'Both the student and parent have signed. Thank you!', needPad: 'Please sign in the box.', needAgree: 'Please tick the agreement.', needG: "Enter the parent's name and choose the relation.", fail: "Couldn't save. Please press again.",
@@ -124,7 +124,7 @@ const signCard = (k, title, hint, body) => `<section class="card" id="c-${k}"><h
 const padHtml = k => { const t = T[lang]; return `<label class="agree"><input type="checkbox" data-agree="${k}"${agreed[k] ? ' checked' : ''}> <span>${esc(t.agree)}</span></label>
   <canvas class="pad" id="pad-${k}" aria-label="${esc(t.save)}"></canvas>
   <div class="row" style="margin-top:10px"><button type="button" class="k-btn" data-clear="${k}">${esc(t.clear)}</button><button type="button" class="k-btn k-btn--primary" data-save="${k}">${esc(t.save)}</button></div><p class="err" id="err-${k}" hidden></p>`; };
-const gFields = () => { const t = T[lang]; return `<div class="row"><input class="k-input" id="gname" placeholder="${esc(t.gName)}" aria-label="${esc(t.gName)}" maxlength="30" value="${esc(gName)}" style="flex:1;min-width:160px"></div>
+const gFields = () => { const t = T[lang]; return `<div class="row"><input class="k-input" id="gname" lang="ko" data-no-kb placeholder="${esc(t.gName)}" aria-label="${esc(t.gName)}" maxlength="30" value="${esc(gName)}" style="flex:1;min-width:160px"></div><p style="margin:4px 0 0;font:400 13px/18px var(--font-sans);color:var(--ink-2)">${esc(t.koHint)}</p>
   <div class="row rel" role="radiogroup" aria-label="${esc(t.rel)}"><span style="font:500 14px/20px var(--font-sans);color:var(--ink-2)">${esc(t.rel)}</span>${RELS.map((k, i) => `<button type="button" class="k-btn" data-rel="${k}" aria-pressed="${rel === k}">${esc(t.rels[i])}</button>`).join('')}</div>`; };
 
 function paint() {
@@ -168,6 +168,7 @@ function bind() {
     const fail = m => { err.textContent = m; err.hidden = false; };
     if (!agreed[k]) return fail(t.needAgree);
     if (k === 'g' && (!gName.trim() || !rel)) return fail(t.needG);
+    if (k === 'g' && !/^[가-힣ㄱ-ㅎㅏ-ㅣ\s]+$/.test(gName.trim())) return fail(t.needKo);
     const sig = pads[k]?.png(); if (!sig) return fail(t.needPad);
     sv.disabled = true; sv.textContent = t.saving;
     const d = await call(GUARD ? 'g-sign' : 'sign', { who: k === 'g' ? 'guardian' : 'student', name: gName.trim(), rel, sig });
