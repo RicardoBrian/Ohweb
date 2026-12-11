@@ -19,11 +19,12 @@ export function buildBody(spec, student, { rows = [], longs = [] }, scaleKo) {
   return p;
 }
 
-// 성공이면 { ok:true }. 구글은 기록되면 200 과 "응답이 기록되었습니다" 화면을 준다.
+// 성공이면 { ok:true }. 구글은 기록되면 200 + 확인 화면(“다른 응답 제출” 링크 usp=form_confirm), 빠진 칸이 있으면 400 을 준다.
+// 확인 문구는 폼마다 바꿀 수 있어서(EBS 폼은 “응답해 주셔서 감사합니다.”) 문구 말고 form_confirm 표시를 본다(2026-12-11 홍명교 건).
 export async function submitToGoogle(spec, body, fetchFn = fetch) {
   const r = await fetchFn(spec.form, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString(), redirect: 'manual' });
   const text = r.status === 200 ? await r.text() : '';
-  const ok = r.status === 200 && /freebirdFormviewerViewResponseConfirm|응답이 기록|Your response has been recorded/.test(text);
+  const ok = r.status === 200 && /usp=form_confirm|freebirdFormviewerViewResponseConfirm|응답이 기록|Your response has been recorded/.test(text);
   return { ok, status: r.status, hint: ok ? '' : (text.match(/<title>(.*?)<\/title>/)?.[1] || '').slice(0, 80) };
 }
 
