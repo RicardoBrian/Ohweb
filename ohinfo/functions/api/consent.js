@@ -25,6 +25,7 @@ const view = (r, withToken) => r ? { sName: r.sName || '', sSig: r.sSig || '', s
 const signGuardian = (rec, b) => {
   const name = cleanName(b.name), rel = RELS.includes(b.rel) ? b.rel : '';
   if (!name || !rel || !okSig(b.sig)) return '보호자 이름·관계·서명을 모두 채워 주세요.';
+  if (!/^[가-힣ㄱ-ㅎㅏ-ㅣ\s]+$/.test(name)) return '보호자 이름은 한글로 적어 주세요.';
   Object.assign(rec, { gName: name, gRel: rel, gSig: b.sig, gAt: new Date().toISOString(), declined: false });
   return '';
 };
