@@ -108,6 +108,7 @@ body.k-presenting { overflow: hidden; }
 .kdeck--ebs .kslide__in .k-callout--green { background: #fff; border-left: 8px solid #34A853; border-radius: 12px; } .kdeck--ebs .kslide__in .k-callout--red { background: #fff; border-left: 8px solid #EA4335; border-radius: 12px; }
 .kdeck--ebs .kslide__in .k-callout--blue { background: #fff; border-left: 8px solid #4285F4; border-radius: 12px; }
 .kdeck--ebs .kslide__in .k-callout--yellow { background: #FFE082; color: #202124; }
+.kdeck--ebs .kslide__in .k-callout .kd-co-h { display: block; margin-bottom: 6px; font-weight: 700; } .kdeck--ebs .kslide__in .k-callout:has(.kd-co-h) > span { font-weight: 500; }
 .kdeck--ebs .kslide__in .k-table { font-size: .8em; background: #fff; border-radius: 14px; overflow: hidden; width: 100%; }
 .kdeck--ebs .kslide__in .k-table th { background: #4285F4; color: #fff; }
 .kdeck--ebs .kslide__in .k-tool { background: #fff; border: 0; border-radius: 18px; }
@@ -154,6 +155,8 @@ export function openDeck({ slides, title = '', eyebrow = '', address = '', lang 
   const cover = `<section class="kslide kslide--title">${eyebrow ? `<p class="kt-eyebrow">${esc(eyebrow)}</p>` : ''}<h1>${esc(title)}</h1>${address ? `<div class="kt-addr"><div class="kt-label">${{ zh: '请从这个地址进入', ru: 'Заходите по этому адресу', en: 'Go to this address' }[lang] || '이 주소로 들어오세요'}</div><div class="kt-url">${esc(address)}</div></div>` : ''}</section>`;
   const barOf = b => b ? `<div class="kslide__bar"><i></i><i></i><i></i>${b.pill ? `<span class="pill">${b.pill}</span>` : ''}<h2>${b.title || ''}</h2></div>` : '';
   canvas.innerHTML = cover + slides.map(h => { const o = typeof h === 'object' && h ? h : { html: h }; return `<section class="kslide">${barOf(o.bar)}<div class="kslide__in kd" lang="${esc(lang)}"${o.bar ? ' style="--bar:1"' : ''}>${o.html || ''}</div></section>`; }).join('');
+  // EBS 판: 색 상자 첫머리 굵은 글(<b>제목</b> 설명)은 제목 줄로 따로 — 제목과 설명이 한 덩어리로 붙어 보이지 않게(팁 상자는 알약 모양 그대로)
+  if (theme === 'ebs') canvas.querySelectorAll('.k-callout:not(.k-callout--tip) > span').forEach(sp => { let f = sp.firstChild; while (f && f.nodeType === 3 && !f.textContent.trim()) f = f.nextSibling; if (f?.nodeName === 'B' && f.nextSibling) f.classList.add('kd-co-h'); });
   const els = [...canvas.children];
   // 제목 모양 접기는 발표에서 펼쳐 둔다(노션 발표와 같음)
   canvas.querySelectorAll('details.kd-toggle--h').forEach(d => { d.open = true; });

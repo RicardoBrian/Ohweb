@@ -139,7 +139,7 @@ export class MathBlock {
 export class Bookmark {
   static get toolbox() { return { title: '링크 카드', icon: icon('link') }; }
   static get isReadOnlySupported() { return true; }
-  constructor({ data, block }) { this.block = block; this.data = { url: data.url || '', title: data.title || '', desc: data.desc || '', image: data.image || '' }; }
+  constructor({ data, block }) { this.block = block; this.data = { url: data.url || '', title: data.title || '', desc: data.desc || '', image: data.image || '', download: !!data.download }; }
   render() {
     const w = el('div', 'kb-bm');
     const url = el('input', 'k-input'); url.placeholder = '주소 https://…'; url.value = this.data.url;
@@ -149,7 +149,7 @@ export class Bookmark {
     Object.assign(this, { url, title });
     return watch(this, w);
   }
-  save() { return { url: this.url.value.trim(), title: escT(this.title.value.trim()), desc: this.desc.innerHTML, ...(this.data.image ? { image: this.data.image } : {}) }; }
+  save() { return { url: this.url.value.trim(), title: escT(this.title.value.trim()), desc: this.desc.innerHTML, ...(this.data.image ? { image: this.data.image } : {}), ...(this.data.download ? { download: true } : {}) }; } // 내려받기 표시(download)는 편집기에 칸이 없어도 지킨다
 }
 
 // ── 글 안 도구: 글자색, 수식 ──
