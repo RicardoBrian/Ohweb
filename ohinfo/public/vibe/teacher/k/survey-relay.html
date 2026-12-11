@@ -46,11 +46,12 @@ async function call(action, extra = {}) {
 const sentN = () => items.filter(x => x.status === 'sent').length;
 function paint() {
   const rows = [...items].sort((a, b) => (a.schoolName + a.grade).localeCompare(b.schoolName + b.grade) || a.class.localeCompare(b.class, 'ko', { numeric: true }) || a.number - b.number);
-  $('#box').innerHTML = rows.length ? `<table class="t"><thead><tr><th></th><th>학생</th><th>언어</th><th>상태</th><th>낸 답</th></tr></thead><tbody>${rows.map(x => `<tr>
+  $('#box').innerHTML = rows.length ? `<table class="t"><thead><tr><th><input type="checkbox" id="selAll" aria-label="넘기지 않은 학생 모두 고르기" title="넘기지 않은 학생 모두 고르기" ${rows.some(x => x.status !== 'sent') ? '' : 'disabled'}></th><th>학생</th><th>언어</th><th>상태</th><th>낸 답</th></tr></thead><tbody>${rows.map(x => `<tr>
     <td><input type="checkbox" data-id="${esc(x.id)}" ${x.status === 'sent' ? 'disabled' : ''}></td>
     <td>${esc(x.schoolName)} ${esc(x.grade)}-${esc(x.class)} ${esc(x.number)}번 ${esc(x.name)}</td><td>${esc(x.lang)}</td>
     <td><span class="st st--${esc(x.status)}">${ST[x.status] || esc(x.status)}</span>${x.error ? `<div class="err">${esc(x.error)}</div>` : ''}</td>
     <td><details><summary>보기</summary><p>${esc((x.rows || []).join(' '))}</p>${(x.longs || []).map((t, i) => `<p>${i + 1}) ${esc(t)}${x.longsKo?.[i] && x.lang !== 'ko' ? `\n→ ${esc(x.longsKo[i])}` : ''}</p>`).join('')}</details></td></tr>`).join('')}</tbody></table>` : '<p class="k-hint">아직 낸 학생이 없습니다.</p>';
+  $('#one').textContent = '선택한 학생 넘기기';
   $('#all').disabled = sentN() === 0 || busy;
   $('#all').title = sentN() === 0 ? '먼저 한 명을 넘겨서 구글 폼에 들어갔는지 확인하세요' : '';
   $('#msg').textContent = `낸 학생 ${items.length}명 · 넘김 ${sentN()}명` + (sentN() === 0 && items.length ? ' · 먼저 한 명만 골라 넘겨 구글 폼을 확인하세요' : '');
@@ -70,6 +71,13 @@ async function relay(ids) {
 }
 $('#f').addEventListener('change', e => { form = e.target.value; load(); });
 $('#re').addEventListener('click', load);
+const selN = () => { const all = [...document.querySelectorAll('input[data-id]:not(:disabled)')], n = all.filter(c => c.checked).length;
+  $('#one').textContent = n ? `선택한 학생 넘기기 (${n})` : '선택한 학생 넘기기';
+  const sa = $('#selAll'); if (sa) { sa.checked = !!all.length && n === all.length; sa.indeterminate = n > 0 && n < all.length; } };
+$('#box').addEventListener('change', e => {
+  if (e.target.id === 'selAll') document.querySelectorAll('input[data-id]:not(:disabled)').forEach(c => { c.checked = e.target.checked; });
+  selN();
+});
 $('#one').addEventListener('click', () => relay([...document.querySelectorAll('input[data-id]:checked')].map(c => c.dataset.id)));
 $('#all').addEventListener('click', () => { const ids = items.filter(x => x.status !== 'sent').map(x => x.id); if (ids.length && confirm(`남은 ${ids.length}명을 구글 폼으로 넘길까요? 넘기면 되돌릴 수 없습니다.`)) relay(ids); });
 await load();
