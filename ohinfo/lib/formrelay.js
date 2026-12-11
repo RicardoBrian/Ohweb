@@ -20,12 +20,13 @@ export function buildBody(spec, student, { rows = [], longs = [] }, scaleKo) {
 }
 
 // 성공이면 { ok:true }. 구글은 기록되면 200 + 확인 화면(“다른 응답 제출” 링크 usp=form_confirm), 빠진 칸이 있으면 400 을 준다.
-// 확인 문구는 폼마다 바꿀 수 있어서(EBS 폼은 “응답해 주셔서 감사합니다.”) 문구 말고 form_confirm 표시를 본다(2026-12-11 홍명교 건).
+// 확인 문구는 폼마다 바꿀 수 있고(EBS 폼은 “응답해 주셔서 감사합니다.”) “다른 응답 제출” 링크도 끌 수 있다(2026-12-11 홍명교·아유나 건).
 export async function submitToGoogle(spec, body, fetchFn = fetch) {
   const r = await fetchFn(spec.form, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString(), redirect: 'manual' });
   const text = r.status === 200 ? await r.text() : '';
-  const ok = r.status === 200 && /usp=form_confirm|freebirdFormviewerViewResponseConfirm|응답이 기록|Your response has been recorded/.test(text);
-  return { ok, status: r.status, hint: ok ? '' : (text.match(/<title>(.*?)<\/title>/)?.[1] || '').slice(0, 80) };
+  // 확인 화면 = 문항(role=listitem)이 없고, 확인 문구 칸(vHW8K)이나 “다른 응답 제출” 링크가 있다. 중간 쪽이면 200 이어도 문항이 있다.
+  const ok = r.status === 200 && !/role="listitem"/.test(text) && /class="vHW8K"|usp=form_confirm|freebirdFormviewerViewResponseConfirm|응답이 기록|Your response has been recorded/.test(text);
+  return { ok, status: r.status, hint: ok ? '' : ((text.match(/<title>(.*?)<\/title>/)?.[1] || '').slice(0, 60) + (r.status === 200 ? (/role="listitem"/.test(text) ? ' · 문항 화면' : ' · 문항 없음') : '')) };
 }
 
 const LANG = { zh: '중국어', ru: '러시아어', en: '영어' };

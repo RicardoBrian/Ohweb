@@ -50,8 +50,8 @@ async function verifyAdmin(idToken) {
 
 // 저장된 답 한 건을 구글 폼으로 넘긴다(서술형은 한국어로 번역). 결과를 기록에 남기고 { ok, error } 로 돌려준다.
 async function relayOne(db, env, spec, path, rec) {
+  let longsKo = rec.longs;
   try {
-    let longsKo = rec.longs;
     if (rec.lang !== 'ko') {
       if (!env.ANTHROPIC_API_KEY) throw new Error('번역 키가 없습니다.');
       longsKo = await translateToKo(env.ANTHROPIC_API_KEY, rec.longs, rec.lang);
@@ -64,7 +64,7 @@ async function relayOne(db, env, spec, path, rec) {
   } catch (e) {
     console.error('survey relay:', path, e);
     const error = String(e.message || e).slice(0, 300);
-    await db.set(path, { ...rec, status: 'failed', error }).catch(() => {});
+    await db.set(path, { ...rec, longsKo, status: 'failed', error }).catch(() => {}); // 번역은 실패해도 남긴다
     return { ok: false, error };
   }
 }
