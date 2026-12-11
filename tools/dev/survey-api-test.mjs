@@ -10,7 +10,7 @@ globalThis.fetch = async (url, o = {}) => {
   url = String(url); const body = o.body && typeof o.body === 'string' && o.headers?.['Content-Type']?.includes('json') ? JSON.parse(o.body) : null;
   const R = (obj, status = 200) => new Response(typeof obj === 'string' ? obj : JSON.stringify(obj), { status });
   if (url.includes('accounts:lookup')) return R({ users: [{ email: body.idToken === 'admin' ? 'qjatjr7575@gmail.com' : body.idToken === 't' ? 't1@ohinfo.local' : 's1@ohinfo.local', emailVerified: true }] });
-  if (url.includes('docs.google.com')) { forms.push(new URLSearchParams(o.body)); return R('<div class="freebirdFormviewerViewResponseConfirm">응답이 기록</div>'); }
+  if (url.includes('docs.google.com')) { forms.push(new URLSearchParams(o.body)); return R('<title>[학생] 사전 검사 | EBS</title><div>응답해 주셔서 감사합니다.</div><a href="https://docs.google.com/forms/d/e/x/viewform?usp=form_confirm">다른 응답 제출</a>'); } // EBS 폼처럼 확인 문구를 바꾼 화면
   if (url.includes(':runQuery')) { const f = body.structuredQuery.where.fieldFilter.value.stringValue; return R([...store].filter(([k, v]) => k.startsWith('survey_relays/') && v.form === f).map(([k, v]) => ({ document: { name: 'x/' + k, fields: toF(v) } }))); }
   const path = url.split('/documents/')[1];
   if (o.method === 'PATCH') { store.set(path, unF(JSON.parse(o.body).fields)); return R({}); }
