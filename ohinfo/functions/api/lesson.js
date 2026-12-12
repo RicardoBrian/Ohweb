@@ -19,7 +19,7 @@
  * 설계: PLATFORM-DESIGN.md §8.3, §8.8
  */
 import { runPython } from '../../lib/python-runner.js';
-import { withCors, json, isSafeId, normGC, openDb, verifyStudent } from '../../lib/student-api.js';
+import { withCors, json, isSafeId, normGC, openDb, dbFor, verifyStudent } from '../../lib/student-api.js';
 import { workState, lessonState, TRACKED, ASSESSABLE, SUBMIT_BTN } from '../../public/kaka/progress.js';
 import { inspect, missingAssets, putAsset, loadProject, getAssets, b64ToBytes, ASSET_RE, MAX_JSON, MAX_ASSET } from '../../lib/scratch-store.js';
 
@@ -524,7 +524,7 @@ async function handle(request, env) {
   if (!['today', 'doc', 'work-open', 'work-save', 'work-version', 'scratch-open', 'scratch-load', 'scratch-save', 'scratch-asset', 'colab-open', 'colab-submit', 'aia-open', 'aia-submit', 'aia-file', 'aicode-set', 'quiz-check', 'help', 'write-save', 'submit'].includes(action)) return json({ error: '알 수 없는 요청입니다.' }, 400);
   try { await verifyStudent(idToken, studentDocId, env); } catch (e) { return json({ error: e.message, relogin: true }, 403); }
   try {
-    const db = await openDb(env, 'lesson');
+    const db = await dbFor(env, 'lesson');
     if (!db) return json(SETUP_ERROR, 200);
     const student = await db.get(`students/${studentDocId}`);
     if (!student) return json({ error: '학생 정보를 찾을 수 없습니다.' }, 404);

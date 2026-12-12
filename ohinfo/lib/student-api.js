@@ -117,6 +117,10 @@ export async function openDb(env, tag) {
   return makeDb(sa.project_id, await accessToken(sa));
 }
 
+// 요청한 학생의 수업 데이터가 든 DB(PLATFORM-DESIGN §9.3). 지금은 담당 교사가 나 하나라 openDb 와 같다.
+// 교사 Firebase 를 따로 붙이는 날 teacher(학생 담당 교사 문서)로 갈라 주는 곳은 여기 하나다.
+export async function dbFor(env, tag, teacher = null) { void teacher; return openDb(env, tag); }
+
 // 학생 본인 확인: Auth 이메일은 소문자라 문서 ID를 역산할 수 없다 → 보낸 ID로 만든 이메일과 토큰 이메일을 대조.
 export async function verifyStudent(idToken, studentDocId, env) {
   const host = env?.FIREBASE_AUTH_EMULATOR_HOST;
