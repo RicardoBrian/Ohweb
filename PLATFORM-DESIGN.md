@@ -851,6 +851,8 @@ setuk/{과목ID}_{학생ID}   (선생님만)
 - 도구에 남은 것: 교실에 띄우기(타이머·자막·공지 메모·자리 배치 — 자리판은 시험에도 써서 과목 밖) · 학생 활동(게시판·AI 실험실·설문지 — §7.3 결정) · 설명글. 채점·관찰·기록장·세특은 이미 과목 안.
 - 테스트: `test:kaka`(탭 넷·기록 → 세특·기록장 같은 머리), `test:kaka-record`(옛 #students·안쪽 탭 주소), `test:kaka-assess`.
 
+- **시험의 과목 소속 `courseId` (2026-12-13)**: `exams` 문서에 선택 필드 `courseId`(없으면 미지정). 시험 관리(`admin.html?course=<id>#exam`)는 그 과목 시험만 본문에, 미지정 시험은 접힌 구역("과목 미지정 시험 N개")에 두고 거기서 [이 과목에 지정]. 과목 밖에서 열면 전부 + 과목 표시 + 과목 고르는 칸(해제 가능). `?course=`로 만든 새 시험은 자동 소속. 과목 [평가] 탭(`k/exam-status.js examGradeRows`)은 `courseId == 과목`인 시험(배정 없어도)에 더해, courseId 없는 시험은 예전처럼 배정의 학교·학년·반이 맞을 때 포함(호환); 다른 과목 courseId 시험은 배정이 맞아도 뺀다. 규칙은 `exams` 관리자 쓰기라 그대로. 운영 백필 `tools/exam-course/backfill.mjs`(배정이 과목 한 곳에만 맞는 시험만, 나머지는 미지정). 시험: `ohweb-rules-test/exam-course.e2e.mjs`.
+
 ### 8.52 채점 화면 제출 파일 — 앱 인벤터(.aia) 바로 실행 (2026-12-02)
 - 드라이브로 받은 `.aia` 는 [제출 파일] 칸에 [▶ 앱 실행해 보기]. 누른 학생 것만 kaká 실행기(`kakainfo.com/kaka/aia/run.html?embed=1`)를 창 안에 띄우고 postMessage 로 파일을 넘긴다 — k/work.html 과 같은 방식. 실행기 불러오느라 몇 초 걸려도 됨.
 - 공용 `score-viewer.js` 의 `fileKind` 에 `aia` 추가. 학생 성적 화면(ohinfo 쪽 사본)은 그대로.

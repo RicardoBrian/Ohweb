@@ -2,10 +2,10 @@
 import { db } from './firebase-config.js';
 import { collection, getDocs, doc, query, where, setDoc, getDoc, serverTimestamp, writeBatch, updateDoc, deleteField } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { syncExamToScore, examWarn } from './exam-score-sync.js?v=20261127a';
-import { ST } from './admin-state.js?v=20261212b';
-import { showLoading, toast } from './admin-core.js?v=20261212b';
-import { gtranslate } from './admin-legacy.js?v=20261212b';
-import { attachAnswers } from './admin-exam.js?v=20261212b';
+import { ST } from './admin-state.js?v=20261213a';
+import { showLoading, toast } from './admin-core.js?v=20261213a';
+import { gtranslate } from './admin-legacy.js?v=20261213a';
+import { attachAnswers } from './admin-exam.js?v=20261213a';
 
   // ── 학생 답 한국어 번역 ──
   // 영어·중국어·러시아어로 시험을 본 학생의 단답형·서술형 답을 채점 화면(문항별 채점,
