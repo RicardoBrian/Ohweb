@@ -78,11 +78,16 @@ async function actionToday(db, student, studentId = '') {
     for (const l of lessons) { const v = String(l.logAt?.[normGC(student.class)] || ''); if (v && v.slice(0, 10) <= kstToday && v > logAt) { logAt = v; logCurrent = l.id; } }
     out.push({ ...pickCourse(c), lessons: lessons.map(l => ({ ...pickLesson(l), progress: progress(l) })) });
     // 해야 할 수행평가: 열린 차시의 수행평가 칸(course_lessons.assess — 편집기가 저장할 때 적음) 중 아직 안 낸 것
-    for (const l of lessons) for (const a of (Array.isArray(l.assess) ? l.assess : [])) {
-      const w = works[`${l.id}_${a.blockId}`];
-      if (w?.submittedAt || !isSafeId(a.blockId || '')) continue;
-      const due = dueFor(a.due, student);
-      todo.push({ lessonId: l.id, no: l.no, lessonName: l.name, i18n: l.i18n || {}, course: c.name, blockId: a.blockId, title: a.title || '', tool: a.tool, due, late: isLate(due, new Date().toISOString()) });
+    for (const l of lessons) {
+      const open = (Array.isArray(l.assess) ? l.assess : []).filter(a => isSafeId(a.blockId || '') && !works[`${l.id}_${a.blockId}`]?.submittedAt);
+      if (!open.length) continue;
+      // 칸 제목 번역(차시 문서 tr.{언어}.{블록}.data.title) — 안 낸 수행평가가 있는 차시만 문서를 읽는다
+      const tr = open.some(a => a.title) && l.docId && isSafeId(l.docId) ? (await db.get(`docs/${l.docId}`))?.tr || {} : {};
+      for (const a of open) {
+        const due = dueFor(a.due, student);
+        const titleI18n = Object.fromEntries(['zh', 'ru', 'en'].map(g => [g, tr[g]?.[a.blockId]?.data?.title]).filter(([, v]) => v));
+        todo.push({ lessonId: l.id, no: l.no, lessonName: l.name, i18n: l.i18n || {}, course: c.name, blockId: a.blockId, title: a.title || '', titleI18n, tool: a.tool, due, late: isLate(due, new Date().toISOString()) });
+      }
     }
   }
   todo.sort((a, b) => (a.due ? 0 : 1) - (b.due ? 0 : 1) || String(a.due).localeCompare(String(b.due)));

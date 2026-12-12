@@ -379,3 +379,9 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 400 15px/24px 
 
 /* 넓은 화면 쓰기: 상자 없이 여백으로 나눈 단. 단 안의 목록은 원래 폭(640) 그대로 */
 .k-columns { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); column-gap: var(--space-7); row-gap: var(--space-2); align-items: start; }
+
+/* 폰: 머리글 로고·돌아가기는 손가락으로 누를 수 있게 터치 영역만 키운다(글자·그림 크기는 그대로) */
+@media (max-width: 600px), (pointer: coarse) {
+  .k-header > .k-logo, .k-header > .back { position: relative; }
+  .k-header > .k-logo::after, .k-header > .back::after { content: ''; position: absolute; inset: -12px -8px; }
+}
