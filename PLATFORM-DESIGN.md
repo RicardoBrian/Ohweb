@@ -468,6 +468,7 @@ setuk/{과목ID}_{학생ID}   (선생님만)
 - 차시 카드: 서버 `doc`이 AI 실험실 블록마다 `labs[블록] = {group, no, names, step, kind}`(이 학생이 든 `ai_pairs` → `ai_projects.step`)를 붙이고, 학생 화면이 "우리 모둠 · 김학생 · 박학생 · 3단계 학습" + 가는 진행 막대. 모둠이 없으면 "아직 모둠이 없습니다". [열기] → `ailab.html?as=수업&from=차시`.
 - 작업실(`ailab.html`)은 **모양만** 바꿨다(학기 중, 5,500줄 JS는 그대로): `body.kaka` + `ailab-kaka.css` 한 겹 — 옛 테마(theme.css·student-sky.css)의 색 이름을 kaká 토큰에 잇고(`--bg: inherit` 등으로 html의 kaká 값을 받음), 유리·그라데이션·그림자를 걷고, 단계는 상자 대신 번호 + 밑줄 탭, 버튼·입력·칩·토스트는 kaká. `body`에서 `kaka`를 떼면 옛 모양으로 돌아간다.
 - 머리글은 kaká 머리글(로고 → /k/). JS가 쓰는 id(navTitle·navName·langBtn·langDD·darkBtn·logoutBtn)는 그대로. `?from=차시`로 들어오면 "← 차시 이름". 어두운 모드 단추는 `html[data-theme]`과 맞춘다(안 누르면 시스템 따라감).
+- **게시판 `ohdlet.html` 나누기(2026-12-12, 4단계)**: 2,291줄 → html 282줄 + `ohdlet.css`(532) + 스크립트 `ohdlet.js`(입구)·`ohdlet-state.js`(여러 파일이 같이 바꾸는 값 `ST`)·`ohdlet-core.js`·`ohdlet-board.js`·`ohdlet-posts.js`. 동작·DOM id·`window` 노출(onclick 속성용)·데이터 그대로. 신형은 차시 도구 블록이 `ohdlet.html?board=…`(`kaka/render.js boardHref`)로 바로 보내므로 시험도 그 진입으로: `npm run test:ohdlet`(글 목록·글쓰기·댓글·영어·화면 오류, `kaka-all`에 들어 있음). 여러 파일이 값을 바꾸는 `let` 8개는 `ST` 한 곳으로 모았다. 아직: kaká 모양 입히기(문의 단추 등 파랑·§7.2).
 - **파일 나누기(2026-12-12, 4단계)**: `ailab.js`(1,639줄)·`ai-i18n.js`(1,050줄)를 1000줄 아래로. 동작·DOM id·데이터는 그대로, 테스트 `kaka-ailab` 34·`kaka-tools` 96 그대로 통과. `ailab.js`(입구) → `ai-lab-state.js`(상태·도움 함수) · `ai-lab-views.js`(① ~ ⑤·현황판 그리기) · `ai-lab-data.js`(사진·동기화·구독) · `ai-lab-actions.js`(단추·입력 동작). 글자는 `ai-i18n-{ko,en,zh,ru}.js` + `ai-i18n.js`(고르기). 견본(`vibe/student`)은 옛 사본에 묶여 있고, `build.py` 는 `ai-*.js` 를 통째로 복사하므로 새 모듈도 따라간다. 수업 제목(`ai_assignments.title`)의 번역 칸은 아직 없음.
 - 남은 것: 표·글 분류 화면 제목의 그림 글자(📊 등)는 JS가 그려서 그대로. 웹앱 미리 보기·배포한 앱(`aiapp.html`, `ai-themes.css`)은 학생이 고른 디자인이라 그대로.
 - 테스트(처음 생김): `npm run test:kaka-ailab` — 이미지 분류 모둠 5단계·현황판(대표·모둠원), 표·글 분류 첫 화면, 차시에서 들어올 때 돌아가기, 차시 카드 모둠 단계, 화면 오류 없음. `test:kaka-all`에 들어 있다.
@@ -941,4 +942,4 @@ Spark 무료 한도(프로젝트마다, 하루): Firestore 읽기 5만·쓰기 2
 | 4. 바꿀 것 | "모양만 kaká" 옛 화면 다섯을 kaká로 새로 짓기(각 1000줄 아래, §9 통로로): 시험 관리 `admin.html`(5,157줄) → 과목 [평가] 안 · 학생 시험 `exam.html` · 게시판 `ohdlet.html` · AI 실험실 `ailab.js` · 자리 배치 `seats.html` |
 | 5. 파일 드라이브로 | 세특 확정 뒤 §9.5 |
 | 6. 넣을 것 | 2027-1 과목 세팅 + 학교 평가계획서 HWPX(양식 원본 필요) · 교실 PC 실제 시험(§3.9) · 다른 교사 첫 연결 시험(빈 Firebase 하나로) · 후순위: 관찰 성취기준 손으로, 수업일지 PC 배치 |
-| 7. 마무리 | 1단계 점검 다시 → 오류 0 · `test:kaka-all` 통과 · 1000줄 넘는 파일 0 · 이 문서 번호 정리 · `OPS-CHECKLIST.md` 새로 |
+| 7. 마무리 | 1단계 점검 다시 → 오류 0 · `test:kaka-all` 통과 · 1000줄 넘는 파일 0 · 이 문서 번호 정리 · `OPS-CHECKLIST.md` 새로 | **맨 마지막 고려(사용자 2026-12-12)**: 접속자 메모리·네트워크 부담 줄이기 — 파일 나누기로 요청 수가 늘었으니(모듈 여러 개) 첫 화면에 꼭 필요한 것만 불러오기·나머지는 늦게 불러오기, 실시간 듣기(`onSnapshot`) 범위·해제, 큰 사진·base64 줄이기, 캐시 기간 확인, 무거운 라이브러리(tfjs·xlsx 등)는 쓸 때만.
