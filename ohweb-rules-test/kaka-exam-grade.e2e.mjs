@@ -1,0 +1,134 @@
+// 시험 문항별 채점(PLATFORM-DESIGN §8.54 조각 5): admin.html 의 채점·공개(기준선)와 과목 화면 안 채점 보드가 같은 저장 모양을 쓰는지.
+import { chromium } from 'playwright-core';
+import { readFileSync } from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
+import { doc, setDoc, getDoc } from 'firebase/firestore';
+
+const ADMIN_ROOT = process.env.ADMIN_ROOT || new URL('../ohweb/public', import.meta.url).pathname; // (나누기 전 비교용으로 다른 폴더를 줄 수 있다)
+const FB = new URL('./.fbcdn', import.meta.url).pathname;
+const ADMIN_EMAIL = 'qjatjr7575@gmail.com';
+const rules = readFileSync(new URL('../ohweb-firestore.rules', import.meta.url), 'utf8');
+const env = await initializeTestEnvironment({ projectId: 'ohweb-93062', firestore: { rules, host: '127.0.0.1', port: 8181 } });
+await env.clearFirestore();
+await fetch('http://127.0.0.1:9099/emulator/v1/projects/ohweb-93062/accounts', { method: 'DELETE' });
+const R = (ex, as, sid, num, name, qid, qIdx, type, value, extra = {}) => ({ asId: as, examId: ex, studentId: sid, questionId: qid, qIdx, type, value, maxScore: type === 'mc' ? 4 : 10, grade: '1', class: '1', num, name, ...extra });
+await env.withSecurityRulesDisabled(async c => {
+  const db = c.firestore(), S = (p, d) => setDoc(doc(db, p), d);
+  await S('courses/C1', { name: '정보', year: 2026, semester: 2, schoolName: 'S중', grade: '1', classes: ['1', '2'], units: [], status: 'active' });
+  for (const [ex, as, title] of [['EX1', 'AS1', '기말 시험'], ['EX2', 'AS2', '수행 시험']]) {
+    await S(`exams/${ex}`, { title, courseId: 'C1', createdAt: '2027-03-05' });
+    await S(`exam_questions/${ex}Q1`, { examId: ex, order: 1, type: 'mc', title: '1+1?', options: ['1', '2', '3'], points: 4 });
+    await S(`exam_questions/${ex}Q2`, { examId: ex, order: 2, type: 'essay', title: '변수란 무엇인가', points: 10 });
+    await S(`exam_answers/${ex}Q1`, { examId: ex, answer: '1' });
+    await S(`exam_assignments/${as}`, { examId: ex, schoolName: 'S중', grade: '1', class: '1', status: 'OFF', createdAt: '2027-03-05' });
+    for (const [sid, n, nm, ans] of [['S1', 1, '김하늘', '값을 담는 이름표'], ['S2', 2, '이도윤', '모르겠다']]) {
+      await S(`exam_progress/${as}_${sid}`, { asId: as, examId: ex, studentId: sid, status: 'submitted', needsManual: true, grade: '1', class: '1', num: n, name: nm });
+      await S(`exam_results/${as}_${sid}_Q1`, R(ex, as, sid, n, nm, ex + 'Q1', 0, 'mc', '1', { feedback: 'manual', check: 'correct', score: 0 }));
+      await S(`exam_results/${as}_${sid}_Q2`, R(ex, as, sid, n, nm, ex + 'Q2', 1, 'essay', ans, { feedback: 'manual', score: 0, ...(sid === 'S2' ? { aiScore: 3, aiReason: '핵심 없음', aiFlag: true } : { aiScore: 8, aiReason: '개념 설명 충분' }) }));
+    }
+  }
+  await S('students/S1', { name: '김하늘', schoolName: 'S중', grade: '1', class: '1', number: 1 });
+  await S('students/S2', { name: '이도윤', schoolName: 'S중', grade: '1', class: '1', number: 2 });
+});
+const signUp = async (email, password) => (await (await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password, returnSecureToken: true }) })).json()).localId;
+const adminUid = await signUp(ADMIN_EMAIL, 'adminpw1');
+await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/ohweb-93062/accounts:update', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer owner' }, body: JSON.stringify({ localId: adminUid, emailVerified: true }) });
+
+let fails = 0;
+const ok = (label, cond, extra = '') => { if (cond) console.log('✅ ' + label); else { fails++; console.log('❌ ' + label + (extra ? ' — ' + extra : '')); } };
+const conf = `import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, connectFirestoreEmulator } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getAuth, connectAuthEmulator, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+const app = initializeApp({ apiKey: 'fake', projectId: 'ohweb-93062', authDomain: 'localhost' });
+export const db = getFirestore(app); connectFirestoreEmulator(db, '127.0.0.1', 8181);
+export const auth = getAuth(app); connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+if (!auth.currentUser) await signInWithEmailAndPassword(auth, '${ADMIN_EMAIL}', 'adminpw1');`;
+const type = p => p.endsWith('.js') ? 'text/javascript' : p.endsWith('.css') ? 'text/css' : p.endsWith('.svg') ? 'image/svg+xml' : 'text/html; charset=utf-8';
+const sv = http.createServer((req, res) => {
+  let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  if (p.endsWith('/')) p += 'index.html';
+  if (p === '/firebase-config.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(conf); }
+  try { const body = readFileSync(path.join(ADMIN_ROOT, p)); res.writeHead(200, { 'content-type': type(p) }); res.end(body); } catch { res.writeHead(404); res.end(); }
+}).listen(8098);
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+await ctx.route('**/*', async route => {
+  const u = route.request().url();
+  const g = u.match(/^https:\/\/www\.gstatic\.com\/firebasejs\/10\.12\.2\/([A-Za-z0-9_-]+\.js)$/);
+  if (g) return route.fulfill({ status: 200, contentType: 'text/javascript', body: readFileSync(path.join(FB, g[1])) });
+  const k = u.match(/^https:\/\/kakainfo\.com\/kaka\/([a-z-]+\.(css|svg|js))(?:\?v=\w+)?$/);
+  if (k) return route.fulfill({ status: 200, contentType: type(k[1]), body: readFileSync(new URL('../ohinfo/public/kaka/' + k[1], import.meta.url).pathname) });
+  if (u.startsWith('http://localhost:') || u.startsWith('http://127.0.0.1')) return route.continue();
+  return route.abort();
+});
+const errors = [];
+const readDoc = async path => { let d; await env.withSecurityRulesDisabled(async c => { d = (await getDoc(doc(c.firestore(), path))).data(); }); return d; };
+const p = await ctx.newPage();
+p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/ERR_FAILED|Failed to load resource|net::/.test(m.text())) errors.push(m.text()); });
+p.on('dialog', d => d.accept());
+const B = 'http://localhost:8098';
+const prog = async id => readDoc('exam_progress/' + id);
+try {
+  // ── 과목 화면 안 문항별 채점 ──
+  await p.goto(B + '/k/course.html?id=C1#exam');
+  await p.waitForSelector('.em-x[data-exam="EX1"] [data-em-grade]', { timeout: 20000 });
+  await p.evaluate(() => { window.__same = 1; });
+  await p.click('.em-x[data-exam="EX1"] [data-em-grade]');
+  await p.waitForSelector('.eg-card', { timeout: 10000 });
+  ok('[채점]은 페이지 이동 없이 과목 화면 안(#grade=EX1)', await p.evaluate(() => window.__same === 1 && location.hash === '#grade=EX1' && document.querySelector('#body h2').textContent.includes('기말 시험 — 채점')));
+  ok('처음엔 채점할 게 남은 문항(Q2 서술형)·학생 둘·채점 전', (await p.$$('.eg-card')).length === 2 && (await p.textContent('.er-chip[aria-pressed="true"]')).includes('Q2') && (await p.textContent('.eg-card')).includes('채점 전'));
+  if (process.env.SHOT_DIR) await p.screenshot({ path: process.env.SHOT_DIR + '/exam-grade.png', clip: { x: 0, y: 150, width: 1100, height: 720 } });
+  ok('AI 제안이 보임(8점 / 3점 확인 필요)', await p.evaluate(() => { const t = [...document.querySelectorAll('.eg-card')].map(c => c.textContent); return t[0].includes('AI 제안 8점') && t[1].includes('AI 제안 3점') && t[1].includes('확인 필요'); }));
+  ok('[AI 제안 모두 적용]은 확인 필요를 뺀 1명', (await p.textContent('[data-eg-aiall]')).includes('1명'));
+  await p.click('[data-eg-aiall]');
+  await p.waitForFunction(() => document.querySelector('#eg_EX1_S1_Q2, #eg_AS1_S1_Q2')?.textContent.includes('채점함'), null, { timeout: 10000 });
+  const a1 = await readDoc('exam_results/AS1_S1_Q2'), a2 = await readDoc('exam_results/AS1_S2_Q2');
+  ok('모두 적용: S1 8점·aiApplied·사유=AI 사유, S2(확인 필요)는 그대로', a1.score === 8 && a1.aiApplied === true && a1.feedback === '개념 설명 충분' && !!a1.teacherGradedAt && !a2.teacherGradedAt);
+  await p.click('#eg_AS1_S2_Q2 [data-eg-score="AS1_S2_Q2"][data-v="5"]');
+  await p.waitForFunction(() => document.querySelector('#eg_AS1_S2_Q2')?.textContent.includes('채점함'), null, { timeout: 10000 });
+  const b2 = await readDoc('exam_results/AS1_S2_Q2');
+  ok('점수 단추: S2 5점·aiApplied false·채점함', b2.score === 5 && b2.aiApplied === false && !!b2.teacherGradedAt);
+  ok('공개 가능 2명·[공개하기] 켜짐', (await p.textContent('.eg-pub')).includes('공개 가능 2') && !(await p.isDisabled('[data-eg-pub]')));
+  await p.click('[data-eg-pub="1학년 1반"]');
+  await p.waitForFunction(() => document.querySelector('.eg-pub')?.textContent.includes('공개 2'), null, { timeout: 15000 });
+  const g1 = await readDoc('exam_progress/AS1_S1'), g2 = await readDoc('exam_progress/AS1_S2');
+  ok('공개: 총점(객관식 맞음 4 + 문항) S1 12·S2 9, needsManual 해제', g1.needsManual === false && g1.totalScore === 12 && g2.needsManual === false && g2.totalScore === 9 && g1.totalPoints === 14);
+  let sa; await env.withSecurityRulesDisabled(async c => { const q = await c.firestore().collection('score_assessments').where('source.examId', '==', 'EX1').get(); sa = q.docs[0]?.data(); });
+  ok('공개하면 시험 점수 확인 평가가 만들어짐', !!sa);
+  await p.fill('#eg_AS1_S1_Q2 .eg-score', '6'); await p.press('#eg_AS1_S1_Q2 .eg-score', 'Tab');
+  await new Promise(r => setTimeout(r, 1500));
+  ok('공개 뒤 점수를 고치면 총점도 맞춤(10)', (await readDoc('exam_progress/AS1_S1')).totalScore === 10);
+  await p.fill('#eg_AS1_S1_Q2 .eg-reason', '좋아요'); await p.press('#eg_AS1_S1_Q2 .eg-reason', 'Tab');
+  await new Promise(r => setTimeout(r, 800));
+  ok('사유만 고치면 사유만 저장', (await readDoc('exam_results/AS1_S1_Q2')).feedback === '좋아요');
+  await p.check('[data-eg-todo]');
+  ok('[채점 전만 보기]: 다 했으면 보일 답 없음', (await p.textContent('#body')).includes('보일 답이 없어요'));
+  await p.click('[data-eg-back]');
+  await p.waitForSelector('.em-x', { timeout: 10000 });
+  ok('← 시험 목록으로 돌아옴', await p.evaluate(() => location.hash === '#exam' && window.__same === 1));
+  await p.goto(B + '/k/course.html?id=C1#grade=EX2&as=AS2'); await p.reload();
+  ok('#grade=시험&as=배정 주소로 바로 열기(그 배정만)', await p.waitForSelector('.eg-card', { timeout: 15000 }).then(() => true).catch(() => false));
+  // ── 기준선: admin.html 문항별 채점 (점수 저장·공개) ──
+  await p.goto(B + '/admin.html?course=C1#grade=EX2');
+  await p.waitForFunction(() => document.getElementById('qGradeBoard')?.textContent.includes('값을 담는 이름표'), null, { timeout: 25000 });
+  await p.evaluate(() => window.qgScore('AS2_S1_Q2', 8));
+  await new Promise(r => setTimeout(r, 800));
+  const r1 = await readDoc('exam_results/AS2_S1_Q2');
+  ok('[admin] 점수 저장: score·teacherGradedAt·aiApplied false', r1.score === 8 && !!r1.teacherGradedAt && r1.aiApplied === false);
+  await p.evaluate(() => window.qgPublish('1학년 1반'));
+  await new Promise(r => setTimeout(r, 1500));
+  const pg1 = await prog('AS2_S1'), pg2 = await prog('AS2_S2');
+  ok('[admin] 공개: 채점 끝난 학생만 총점(객관식 맞음 4 + 8 = 12)·needsManual 해제', pg1.needsManual === false && pg1.totalScore === 12 && pg1.totalPoints === 14 && pg2.needsManual === true);
+  const mc1 = await readDoc('exam_results/AS2_S1_Q1');
+  ok('[admin] 객관식은 맞음/틀림으로 점수 채움', mc1.score === 4);
+  let sa2; await env.withSecurityRulesDisabled(async c => { const q = await c.firestore().collection('score_assessments').where('source.examId', '==', 'EX2').get(); sa2 = q.docs[0]?.data(); });
+  ok('[admin] 공개하면 시험 점수 확인 평가가 만들어짐', !!sa2);
+  await p.evaluate(() => window.qgScore('AS2_S1_Q2', 6));
+  await new Promise(r => setTimeout(r, 1200));
+  ok('[admin] 공개 뒤 점수를 고치면 총점도 맞춤', (await prog('AS2_S1')).totalScore === 10);
+  ok('화면 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));
+} catch (e) { fails++; console.log('❌ 예외: ' + e.message.split('\n')[0], JSON.stringify(errors).slice(0, 600)); }
+await browser.close(); sv.close(); await env.cleanup();
+console.log(fails ? `\n실패 ${fails}건` : '\n전부 통과'); process.exit(fails ? 1 : 0);

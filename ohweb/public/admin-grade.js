@@ -6,6 +6,7 @@ import { ST } from './admin-state.js?v=20261213a';
 import { showLoading, toast } from './admin-core.js?v=20261213a';
 import { gtranslate } from './admin-legacy.js?v=20261213a';
 import { attachAnswers } from './admin-exam.js?v=20261213a';
+import { qgAuto, qgNeeds, progOf, isDone, classKey, byClassNum, withStudentId, saveScoreDoc, publishTargets, publishStudents } from './k/exam-grade-core.js?v=1219';
 
   // ── 학생 답 한국어 번역 ──
   // 영어·중국어·러시아어로 시험을 본 학생의 단답형·서술형 답을 채점 화면(문항별 채점,
@@ -39,12 +40,10 @@ import { attachAnswers } from './admin-exam.js?v=20261213a';
   // 객관식은 서버가 남긴 맞음/틀림(check)으로 공개할 때 점수를 채운다.
   const qg = { sel: '', examId: '', exam: {}, worker: null, questions: [], results: [], progs: [], qId: '', onlyTodo: false };
   const QG_TYPE = { mc: '객관식', sa: '단답형', essay: '서술형', code: '코딩' };
-  const qgAuto = fb => typeof fb === 'string' && (fb === 'correct' || fb.startsWith('wrong:') || fb.startsWith('cases:'));
-  // 선생님이 점수를 매겨야 하는 결과인가(객관식은 공개할 때 자동으로 채운다)
-  const qgNeeds = r => r.type !== 'mc' && r.feedback === 'manual';
-  const qgProgOf = r => qg.progs.find(p => p.asId === r.asId && p._studentId === r.studentId);
-  const qgDone = r => !!r.teacherGradedAt || !qgNeeds(r) || qgProgOf(r)?.needsManual === false;
-  const qgClassKey = p => `${p.grade || '-'}학년 ${p.class || '-'}반`;
+  // 판정·저장·공개 계산은 k/exam-grade-core.js (과목 화면 채점과 같이 씀)
+  const qgProgOf = r => progOf(qg.progs, r);
+  const qgDone = r => isDone(r, qg.progs);
+  const qgClassKey = classKey;
 
   export async function loadQGrade(sel) {
     const el = document.getElementById('qGradeBoard');
@@ -65,8 +64,7 @@ import { attachAnswers } from './admin-exam.js?v=20261213a';
       qg.sel = sel; qg.examId = examId;
       qg.exam = eSnap.exists() ? eSnap.data() : {};
       qg.worker = wSnap?.exists() ? wSnap.data() : null;
-      qg.progs = pSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(p => p.status === 'submitted')
-        .map(p => ({ ...p, _studentId: p.studentId || p.id.split('_').slice(1).join('_') }));
+      qg.progs = pSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(p => p.status === 'submitted').map(withStudentId);
       qg.results = rSnap.docs.map(d => ({ docId: d.id, ...d.data() }));
       qg.questions = await attachAnswers(qSnap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.order || 0) - (b.order || 0)));
       if (qg.qId !== AI_REVIEW && !qg.questions.some(q => q.id === qg.qId)) {
@@ -175,22 +173,7 @@ import { attachAnswers } from './admin-exam.js?v=20261213a';
   async function qgSave(docId, data) {
     const r = qg.results.find(x => x.docId === docId);
     if (!r) return false;
-    try {
-      await updateDoc(doc(db, 'exam_results', docId), { ...data, teacherGradedAt: serverTimestamp() });
-      Object.assign(r, data, { teacherGradedAt: new Date() });
-      // 이미 공개한 학생이면 총점과 시험 점수 확인도 맞춘다
-      const p = qgProgOf(r);
-      if (p?.needsManual === false) {
-        const rs = qg.results.filter(x => x.asId === p.asId && x.studentId === p._studentId);
-        const total = rs.reduce((n, x) => n + (Number(x.score) || 0), 0);
-        await updateDoc(doc(db, 'exam_progress', p.id), { totalScore: total });
-        p.totalScore = total;
-        syncExamToScore(db, { examId: qg.examId, studentIds: [p._studentId] })
-          .then(sr => { if (sr.skipped.length) toast('점수 확인에서 직접 고친 학생이라 거기 점수는 그대로 둡니다', 'info'); })
-          .catch(e => toast('점수 확인 반영 오류: ' + e.message, 'error'));
-      }
-      return true;
-    } catch (e) { toast('저장 오류: ' + e.message, 'error'); return false; }
+    return saveScoreDoc(db, { r, data, progs: qg.progs, results: qg.results, examId: qg.examId, notify: toast });
   }
   window.qgScore = async (docId, v) => {
     const r = qg.results.find(x => x.docId === docId);
@@ -222,35 +205,14 @@ import { attachAnswers } from './admin-exam.js?v=20261213a';
   };
   // 반 하나 공개: 채점이 다 끝난 학생만 총점 계산 → needsManual 해제
   window.qgPublish = async (classKey) => {
-    const targets = qg.progs.filter(p => qgClassKey(p) === classKey && p.needsManual !== false)
-      .filter(p => qg.results.filter(r => r.asId === p.asId && r.studentId === p._studentId).every(qgDone));
+    const targets = publishTargets(qg.progs, qg.results, classKey);
     if (!targets.length) return;
     const warns = targets.filter(p => examWarn(p));
     if (!confirm(`${classKey} 학생 ${targets.length}명의 점수를 공개할까요?\n시험 점수 확인에 문항별 점수·사유가 올라가고 그 반이 공개됩니다.`
       + (warns.length ? `\n\n※ 이탈 2회 이상·제출 시간 초과 ${warns.length}명: ${warns.map(p => `${p.num || ''}번 ${p.name || ''}`).join(', ')}\n점수는 그대로 올리고 점수 확인의 비고에 표시합니다. 기본점수 처리는 점수 확인에서 하세요.` : ''))) return;
     showLoading(true);
     try {
-      let batch = writeBatch(db), n = 0;
-      const flush = async () => { if (n) { await batch.commit(); batch = writeBatch(db); n = 0; } };
-      for (const p of targets) {
-        const rs = qg.results.filter(r => r.asId === p.asId && r.studentId === p._studentId);
-        let total = 0, totalPoints = 0;
-        for (const r of rs) {
-          let score = Number(r.score) || 0;
-          // 객관식은 선생님이 손대지 않았으면 맞음/틀림으로 점수를 채운다
-          if (r.type === 'mc' && r.feedback === 'manual' && !r.teacherGradedAt) {
-            score = r.check === 'correct' ? (Number(r.maxScore) || 0) : 0;
-            batch.update(doc(db, 'exam_results', r.docId), { score }); n++;
-            r.score = score;
-          }
-          total += score; totalPoints += Number(r.maxScore) || 0;
-        }
-        batch.update(doc(db, 'exam_progress', p.id), { totalScore: total, totalPoints, needsManual: false, gradedAt: serverTimestamp() }); n++;
-        p.needsManual = false; p.totalScore = total; p.totalPoints = totalPoints;
-        if (n > 400) await flush();
-      }
-      await flush();
-      const sr = await syncExamToScore(db, { examId: qg.examId, studentIds: targets.map(p => p._studentId), publish: true });
+      const sr = await publishStudents(db, { targets, results: qg.results, examId: qg.examId });
       toast(`${classKey} ${targets.length}명 공개 — 시험 점수 확인 "${sr.title}"${sr.created ? '(새로 만듦)' : ''}${sr.skipped.length ? ` · 점수 확인에서 직접 고친 ${sr.skipped.length}명은 그대로 둠` : ''}`, 'success');
     } catch (e) { toast('공개 오류: ' + e.message, 'error'); }
     showLoading(false);

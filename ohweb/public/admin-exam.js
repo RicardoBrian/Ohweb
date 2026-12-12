@@ -6,6 +6,7 @@ import { ST } from './admin-state.js?v=20261213a';
 import { confirmDialog, showLoading, toast, translateTexts } from './admin-core.js?v=20261213a';
 import { isGarbled } from './admin-people.js?v=20261213a';
 import { asOpen } from './admin-legacy.js?v=20261213a';
+import { attachAnswersFrom } from './k/exam-grade-core.js?v=1219';
 import { fillAsPeriods, loadAssignList, loadAssignSelect, renderAssignList } from './admin-assign.js?v=20261213a';
 import { escHtml, jsArg } from './admin-grade.js?v=20261213a';
 
@@ -317,12 +318,7 @@ import { escHtml, jsArg } from './admin-grade.js?v=20261213a';
     try { await deleteDoc(doc(db, 'exam_answers', id)); } catch (e) { /* 정답 문서가 없을 수도 있다 */ }
   }
 
-  export async function attachAnswers(questions) {
-    const keys = await Promise.all(questions.map(async q => {
-      try { return await getDoc(doc(db, 'exam_answers', q.id)); } catch (e) { return null; }
-    }));
-    return questions.map((q, i) => (keys[i] && keys[i].exists()) ? { ...q, ...keys[i].data() } : q);
-  }
+  export const attachAnswers = questions => attachAnswersFrom(db, questions);
 
   const renderTestCases = (tcs) => {
     _testCases = tcs || [];
