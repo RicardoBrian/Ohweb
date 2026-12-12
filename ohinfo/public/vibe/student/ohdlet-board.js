@@ -3,9 +3,9 @@ import { db } from './firebase-config.js';
 import { collection, query, where, orderBy, getDocs, updateDoc, doc, serverTimestamp, increment } from '/vibe/shared/fake-firebase/firebase-firestore.js';
 import { escHtml, fmtMsg, safePhotoUrl, safeImgUrl, SAFE_ID } from './escape.js';
 import { setPageTitle } from './page-title.js';
-import { ST } from './ohdlet-state.js?v=202612120002';
-import { IS_MASTER, SESSION, _classAudienceOk, _nv, classBoardKey, classBoardKeyBase, closeKeyboard, closePopup, fetchPhotoMap, langSfx, loadClassPosts, openModal, pwCancel, pwConfirm, showPopup, toggleLoading, uiText } from './ohdlet-core.js?v=202612120002';
-import { cancelEdit, handleEditClick, handlePinClick, loadAdminList, openDelete, saveAdminClass } from './ohdlet-posts.js?v=202612120002';
+import { ST } from './ohdlet-state.js?v=202612120004';
+import { IS_MASTER, SESSION, _classAudienceOk, _nv, classBoardKey, classBoardKeyBase, closeKeyboard, closePopup, fetchPhotoMap, langSfx, loadClassPosts, openModal, pwCancel, pwConfirm, showPopup, toggleLoading, uiText } from './ohdlet-core.js?v=202612120004';
+import { cancelEdit, handleEditClick, handlePinClick, loadAdminList, openDelete, saveAdminClass } from './ohdlet-posts.js?v=202612120004';
 
 // ── 언어 ──
 window.toggleLangDD = () => { document.getElementById('langGlobeDD').classList.toggle('hidden'); };

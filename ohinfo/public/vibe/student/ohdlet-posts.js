@@ -2,9 +2,9 @@
 import { db } from './firebase-config.js';
 import { collection, query, where, orderBy, getDocs, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, increment } from '/vibe/shared/fake-firebase/firebase-firestore.js';
 import { escHtml, safePhotoUrl, SAFE_ID } from './escape.js';
-import { ST } from './ohdlet-state.js?v=202612120002';
-import { IS_MASTER, SESSION, _classAudienceOk, _mpStudent, bindKeyboardTargets, buildKeyboard, fetchPhotoMap, langSfx, toggleLoading, translatePostAll, uiText } from './ohdlet-core.js?v=202612120002';
-import { getHidden, loadMasterClassGrid, manualRefresh, render, setHidden, setLanguage, sortedPosts, updateClassList } from './ohdlet-board.js?v=202612120002';
+import { ST } from './ohdlet-state.js?v=202612120004';
+import { IS_MASTER, SESSION, _classAudienceOk, _mpStudent, bindKeyboardTargets, buildKeyboard, fetchPhotoMap, langSfx, toggleLoading, translatePostAll, uiText } from './ohdlet-core.js?v=202612120004';
+import { getHidden, loadMasterClassGrid, manualRefresh, render, setHidden, setLanguage, sortedPosts, updateClassList } from './ohdlet-board.js?v=202612120004';
 
 // ── 댓글 ──
 const _commentsCache = {}; // postId → 댓글 배열(펼친 적 있으면 캐시, 새로고침 없이 다시 펼칠 때 재사용)
