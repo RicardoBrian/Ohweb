@@ -385,3 +385,12 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 400 15px/24px 
   .k-header > .k-logo, .k-header > .back { position: relative; }
   .k-header > .k-logo::after, .k-header > .back::after { content: ''; position: absolute; inset: -12px -8px; }
 }
+
+/* ── 폰에서 누르기 작은 링크·단추 키우기(2026-12-12 점검: 높이·너비 28px 미만 121곳) ──
+   모양은 그대로 두고 눌리는 칸만 28~32px 이상으로. 글자는 가운데에 둔다. */
+@media (max-width: 500px) {
+  .k-logo, .k-header .back, .nav-brand { display: inline-flex; align-items: center; min-height: 32px; }
+  .k-header .k-ibtn { min-width: 32px; min-height: 32px; }
+  .k-page__eyebrow a, .ch-sub a { display: inline-flex; align-items: center; justify-content: center; min-height: 28px; min-width: 28px; }
+  .crs a, ul.notes a.t, .as-item h3 a, .as-cls a { display: inline-block; min-height: 28px; min-width: 28px; padding-block: 3px; box-sizing: border-box; }
+}
