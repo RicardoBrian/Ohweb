@@ -1,0 +1,20 @@
+// kaka/teacher-link.js 단위 시험(네트워크·파이어베이스 없이): 교사 없음은 한 번만 묻고, 있으면 로그인해 db.js 에 등록한다.
+import assert from 'node:assert/strict';
+import { initDb, teacherDb, rosterDb } from '../ohinfo/public/kaka/db.js';
+import { linkTeacher } from '../ohinfo/public/kaka/teacher-link.js';
+const ROSTER = { r: 1 }; initDb({ db: ROSTER, auth: { a: 1 } });
+let calls = 0;
+const none = async () => { calls++; return { ok: true, json: async () => ({ teacher: null }) }; };
+assert.equal(await linkTeacher({ studentDocId: 's1', idToken: 't', fetchImpl: none }), null);
+assert.equal(await linkTeacher({ studentDocId: 's1', idToken: 't', fetchImpl: none }), null);
+assert.equal(calls, 1, '교사 없음은 같은 세션에서 다시 묻지 않는다');
+const signed = [];
+const has = async () => ({ ok: true, json: async () => ({ teacher: { email: 'T@x.kr', name: 'T', firebase: { projectId: 'p' }, token: 'tok' } }) });
+const load = async () => ({ initializeApp: (cfg, name) => ({ cfg, name }), getAuth: app => ({ app }), signInWithCustomToken: async (a, t) => { signed.push(t); }, getFirestore: app => ({ db: app.name }) });
+assert.equal(await linkTeacher({ studentDocId: 's2', idToken: 't', fetchImpl: has, load }), 'T@x.kr');
+assert.deepEqual(signed, ['tok']);
+assert.deepEqual(teacherDb('t@x.kr'), { db: 'teacher-T@x.kr' }, '교사 DB 가 등록됨(대소문자 무관)');
+assert.equal(teacherDb('other@x.kr'), ROSTER, '등록 안 된 교사는 내 DB');
+assert.equal(rosterDb(), ROSTER);
+await assert.rejects(linkTeacher({ studentDocId: 's3', idToken: 't', fetchImpl: async () => ({ ok: false, json: async () => ({ error: '실패' }) }) }), /실패/);
+console.log('전부 통과 (teacher-link 6)');
