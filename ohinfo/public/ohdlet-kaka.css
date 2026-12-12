@@ -1,0 +1,24 @@
+/* 게시판(ohdlet.html)을 kaká 색으로 — ailab-kaka.css 의 색 연결을 그대로 쓰고, 문의 단추만 kaká 색으로 맞춘다.
+   모양·JS·id 는 그대로(학기 중). body 에 .kaka 를 붙이면 켜진다. 규칙: PLATFORM-DESIGN §7.2 */
+body.kaka.ui-sky, body.kaka.ui-sky.dark {
+  --bg: inherit; --surface: inherit; --surface-2: inherit; --accent: inherit; --accent-hover: inherit; --danger: inherit;
+  --radius-sm: inherit; --radius-lg: inherit;
+  --bg-elevated: var(--surface);
+  --glass: var(--surface); --glass-strong: var(--surface); --glass-nav: var(--surface); --nav-glass: var(--surface);
+  --blur: none; --nav-blur: none;
+  --text: var(--ink); --text-2: var(--ink-2); --text-3: var(--ink-3); --sub: var(--ink-2);
+  --accent-press: var(--accent-hover); --accent-light: var(--accent-soft); --accent-text: var(--on-accent); --accent-grad: var(--accent);
+  --danger-light: var(--danger-soft); --success: var(--accent); --success-light: var(--accent-soft);
+  --border: var(--line); --border-card: var(--line); --hairline: var(--line);
+  --highlight: none; --shadow-sm: none; --shadow: none; --shadow-md: var(--shadow-pop); --shadow-lg: var(--shadow-pop);
+  --radius: var(--radius-lg); --radius-pill: 999px;
+  --fill: var(--surface-2); --fill-strong: var(--line);
+  --sky-chip: var(--surface); --sky-chip-line: var(--line-strong); --sky-cta: var(--accent); --sky-cta-text: var(--on-accent);
+  --font: var(--font-sans); --nav-h: var(--header-h);
+  background: var(--bg); color: var(--ink); font-family: var(--font-sans); line-height: 1.55;
+}
+body.kaka ::selection { background: var(--accent-soft); }
+
+/* 문의(1:1 질문) 단추: 파랑 대신 kaká 글자색, 배지는 kaká 빨강 */
+body.kaka .qna-fab { background: var(--ink); color: var(--surface); box-shadow: var(--shadow-pop); }
+body.kaka .qna-fab .badge { background: var(--danger); border-color: var(--surface); }
