@@ -235,7 +235,7 @@ try {
   await page.waitForSelector('text=지난 과목 1개');
   ok('관리 [과목]의 지난 과목에 보인다', (await page.textContent('#crs-old')).includes('1학년 정보'));
 
-  // ── 노션에서 모두 가져오기(tools/kaka-migrate 가 만든 차시) ──
+  // ── 노션에서 모두 가져오기(옛 tools/kaka-migrate 가 만든 차시) ──
   await env.withSecurityRulesDisabled(async c => {
     const db = c.firestore();
     await setDoc(doc(db, 'courses/mig'), { name: '앱 프로그래밍', i18n: {}, year: 2026, semester: 2, schoolName: 'S중', grade: '1', classes: ['1', '2'], units: [{ id: 'u1', name: '폭탄 앱', i18n: {} }], status: 'active' });

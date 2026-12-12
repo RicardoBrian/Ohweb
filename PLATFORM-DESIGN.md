@@ -496,6 +496,7 @@ setuk/{과목ID}_{학생ID}   (선생님만)
 - 테스트: `test:kaka-ailab`(서버 ai 세 종류·nogroup·없음, 글·표·이미지 블록을 깃발로 실행해 결과·확률, 저장 → project.json에 kakaAI, 다시 열기, AI 없이 열기, 영어, 모둠 없음 안내, AI 안 고른 스크래치엔 칸 없음 — tfjs·티처블머신은 가짜), `test:kaka-scratch`(편집기 반별 고르기·저장·학생에게 labs 안 감).
 
 ### 8.18 옛 사이트에서 kaká로 옮기기 (2026-11-29, 2026-2학기 중)
+- **스크립트는 2026-12-12 지움**(옮기기가 끝나 쓰지 않음, git 기록에 있음): `tools/kaka-migrate/{plan,migrate,toolize,toolize-work,drop-english-links,fix-notion-links}.mjs`. 남은 것: `ebs-textmining.mjs`(EBS 문서 넣기). 아래 설명 속 경로는 그때 기록이다.
 - 조사(운영 DB 읽기): 학생 계정(`students`)·게시판(`classes`·`posts`)·AI 실험실(`ai_*`)은 kaká와 **같은 데이터** — 옮기지 않는다. 노션 수업 페이지(`notion_pages`)만 차시로 옮긴다. 연수·교내 안내·여행 페이지는 노션에 그대로(설명글은 아직 kaká에 없음). 옛 발표 따라가기·필기(`ohnotion_follow/ink_*`)는 버린다.
 - 과목(계획 `tools/kaka-migrate/plan.mjs`): 중2 **앱 프로그래밍**(관산중 2학년 1~5반, 새 과목 `mig-2026-2-app`) · 중1 **정보**(있던 과목, 단원 더함, 시험용 차시 'ㅋㅋ'는 사용자 확인 뒤 지움) · **인공지능 일반**(학교 "2026인공지능일반" 1-1, `mig-2026-2-ai`). 노션에는 반별 공개가 없어 **지금처럼 모든 반에 공개**(노션에서 닫아 둔 페이지만 닫힘) — 사용자 결정.
 - 1단계 스크립트 `node tools/kaka-migrate/migrate.mjs [과목] [--apply]`(운영 DB는 exam-grading 방식): 과목·단원·차시 뼈대. 차시 ID = `nt-{노션 페이지 ID}`, 있으면 건너뜀(선생님이 고친 것은 안 덮음) — 다시 돌려도 안전. 차시에 `notion {slug, pageId, tools}` — `tools` = 반마다 같은 이름의 게시판·AI 실험실 수업을 고른 도구 블록(켜진 것 → 최근 것).
@@ -774,7 +775,7 @@ setuk/{과목ID}_{학생ID}   (선생님만)
 - 평가·기록에서 빠짐: 채점(k/grade·grades)·평가 현황(assess-view·exam-status·course)·학생 기록장·세특·관찰·자리 배치·시험→점수 옮기기. 실시간 화면(시험 현황판·k/live·k/work)에는 그대로 보여 선생님이 확인할 수 있다. 관리 화면에 "깍두기" 표시. 학생은 isTester 를 못 바꾼다(규칙 ownSafeUpdate).
 
 ### 8.44 실시간 번역 실험(kaká와 따로) (2026-11-30)
-- 사용자: 실시간 AI 번역기 — 적용은 나중, 기능만 먼저. `ohinfo/public/lab/live-translate.html`(메뉴에 안 이음, noindex). 크롬 음성 인식(Web Speech, 말하는 중 글자·문장 확정) → `/api/translate`(구글 번역, 언어마다 동시에) → 화면. 줄마다 문장 확정·번역 걸린 시간, 평균. "말하는 중에도 번역"(1초마다)·말하는 언어(ko·en·zh·ru)·글로 넣어 시험.
+- **실험 화면은 2026-12-12 지움**(사용자: 실제 쓰는 것만 남김) — 같은 기능이 §8.45 kaká 자막이고 `/api/translate-ai`·`kaka/caption.js`가 이어받았다. 아래는 그때 기록. 사용자: 실시간 AI 번역기 — 적용은 나중, 기능만 먼저. `ohinfo/public/lab/live-translate.html`(메뉴에 안 이음, noindex). 크롬 음성 인식(Web Speech, 말하는 중 글자·문장 확정) → `/api/translate`(구글 번역, 언어마다 동시에) → 화면. 줄마다 문장 확정·번역 걸린 시간, 평균. "말하는 중에도 번역"(1초마다)·말하는 언어(ko·en·zh·ru)·글로 넣어 시험.
 - AI 번역 붙임: `/api/translate-ai`(Claude Haiku 5.5, Pages Secret `ANTHROPIC_API_KEY`, 관리자 idToken 확인). 앞 문장 2개 + 용어집(기본 + 화면에서 더함, localStorage)을 같이 읽고 3개 언어를 한 번에(JSON 형식 고정, thinking 끔·effort low). 화면은 구글·AI 나란히, 각각 걸린 시간·평균. 시험해 본 속도 약 1.5초(3개 언어), 1회 수업 어림 30원.
 - 폰으로 해 보니 긴 말은 문장 확정이 15.7초 — 번역(1~2초)보다 음성 인식 확정이 지연의 대부분. → "긴 말 끊기"(기본 켬): 0.7초 쉬거나 60자 넘으면 rec.stop() 으로 확정시키고 바로 다시 시작. 용어집을 언어별(en/zh/ru)로 바꾸고 AI 실험실 다섯 단계 이름을 학생 화면(ai-i18n.js s1~s5)과 똑같이 넣음("문제 정의"→Define/定义问题/Задача, "다섯 과정"→steps, 进程 금지). 지시문이 길어져 입력 약 1,100토큰/문장 → 수업 1회 약 45원.
 - 속도 측정(같은 문장 4번): 한 번에 3개 언어 1.44초 / 언어마다 따로 동시에 1.76초(느리고 3배 비용 → 안 씀) / 스트리밍 첫 글자 0.89초·끝 1.42초 / 구글 0.46초. → `/api/translate-ai` 에 stream:true(text/plain 으로 JSON 글자를 흘림, 거절·오류는 \u0000+이유) 추가, 화면은 조각 JSON 을 언어별로 바로 띄움. "자막 모드": 언어마다 한 줄, 구글 먼저(흐리게) → AI 글자가 오면 그 자리를 바꿈. 평균에 "처음 보임"·AI 첫 글자 추가.

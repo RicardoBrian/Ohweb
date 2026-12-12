@@ -1,7 +1,7 @@
 /**
  * Cloudflare Pages Function — /api/translate-ai
  *
- * 실시간 번역 실험(lab/live-translate.html)의 AI 번역. Claude Haiku 5.5 가
+ * 실시간 자막(kaka/caption.js)의 AI 번역(처음 실험 화면 lab/live-translate 에서 만듦, 화면은 2026-12-12 지움). Claude Haiku 5.5 가
  * 앞 문장(문맥)과 용어집을 같이 읽고, 한 번에 여러 언어로 옮긴다.
  *
  * - 키: Cloudflare Pages(ohinfo) Secret `ANTHROPIC_API_KEY`.

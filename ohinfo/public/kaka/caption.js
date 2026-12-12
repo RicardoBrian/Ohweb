@@ -48,7 +48,7 @@ html:has(.kdeck) .kcc-fab { display: none; }
 .kcc-menu small { color: var(--ink-2, #666); }
 `;
 
-// 조각난 JSON({"en":"Fir...)에서 언어별로 지금까지 온 글자를 꺼낸다(lab/live-translate.html 과 같음).
+// 조각난 JSON({"en":"Fir...)에서 언어별로 지금까지 온 글자를 꺼낸다(실험 화면 lab/live-translate 에서 옮김 — §8.44).
 function partialJSON(acc, keys) {
   const o = {};
   for (const k of keys) {
