@@ -3,9 +3,9 @@ import { db } from './firebase-config.js';
 import { collection, query, where, orderBy, getDocs, updateDoc, doc, serverTimestamp, increment } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { escHtml, fmtMsg, safePhotoUrl, safeImgUrl, SAFE_ID } from './escape.js';
 import { setPageTitle } from './page-title.js';
-import { ST } from './ohdlet-state.js?v=202612120004';
-import { IS_MASTER, SESSION, _classAudienceOk, _nv, classBoardKey, classBoardKeyBase, closeKeyboard, closePopup, fetchPhotoMap, langSfx, loadClassPosts, openModal, pwCancel, pwConfirm, showPopup, toggleLoading, uiText } from './ohdlet-core.js?v=202612120004';
-import { cancelEdit, handleEditClick, handlePinClick, loadAdminList, openDelete, saveAdminClass } from './ohdlet-posts.js?v=202612120004';
+import { ST } from './ohdlet-state.js?v=202612120005';
+import { IS_MASTER, SESSION, _classAudienceOk, _nv, classBoardKey, classBoardKeyBase, closeKeyboard, closePopup, fetchPhotoMap, langSfx, loadClassPosts, openModal, pwCancel, pwConfirm, showPopup, toggleLoading, uiText } from './ohdlet-core.js?v=202612120005';
+import { cancelEdit, handleEditClick, handlePinClick, loadAdminList, openDelete, saveAdminClass } from './ohdlet-posts.js?v=202612120005';
 
 // ── 언어 ──
 window.toggleLangDD = () => { document.getElementById('langGlobeDD').classList.toggle('hidden'); };
@@ -273,6 +273,8 @@ export function sortedPosts() { const p = [...ST.currentPosts]; if (ST.currentSo
 
 // ── 마스터 전용: 현재 보고 있는 반 게시글(+댓글)을 엑셀로 내보내기 ──
 window.exportToExcel = async () => {
+  // 엑셀 라이브러리(약 800KB)는 마스터가 이 단추를 누를 때만 불러온다(학생 화면에서는 받지 않는다)
+  if (typeof XLSX === 'undefined') await new Promise(res => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; sc.onload = sc.onerror = res; document.head.appendChild(sc); });
   if (typeof XLSX === 'undefined') { alert('엑셀 내보내기 기능을 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침 후 다시 시도해주세요.'); return; }
   if (!ST.currentPosts.length) { alert('내보낼 게시글이 없습니다.'); return; }
   toggleLoading(true);
