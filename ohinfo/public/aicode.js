@@ -9,7 +9,7 @@ import { doc, getDoc, updateDoc, addDoc, collection, serverTimestamp } from 'htt
 import { loadSession, authReady } from './session.js';
 import { escHtml, SAFE_ID } from './escape.js';
 import { bindDropZone, fetchFirstImage } from './ai-image.js?v=202611290001';
-import { makeT, getLang, setLang } from './ai-i18n.js?v=202611290001';
+import { makeT, getLang, setLang } from './ai-i18n.js?v=202612120001';
 import { labelName, newId, LANGS, classBoardKey, nv } from './ai-core.js?v=202611290001';
 import { defineBlocks, toolbox, starter, compile, build, COSTUMES, registerVarsFlyout } from './ai-blocks.js?v=202611290001';
 import { Stage, Runtime } from './ai-stage.js?v=202611290001';
