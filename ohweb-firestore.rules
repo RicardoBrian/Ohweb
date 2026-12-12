@@ -37,6 +37,8 @@ service cloud.firestore {
 
     // 학생 쪽에서 건드릴 일이 아예 없는 것들 — 관리자만
     match /schools/{id}          { allow read, write: if isAdmin(); }
+    // 교사 목록(PLATFORM-DESIGN §9.2): 이름·교사 Firebase 프로젝트·담당 반. 학생은 못 읽는다(서버 함수가 서비스 계정으로 읽음).
+    match /teachers/{email}      { allow read, write: if isAdmin(); }
     match /classes/{id}          { allow read: if true; allow write: if isAdmin(); }
     // 시험(제목)·문항·배정은 관리자만. 학생 시험 화면은 ohinfo의 /api/exam을
     // 거쳐서 받는다 — 서버가 열림(ON)·응시 대상·입장 코드를 확인한 뒤에만 문항을

@@ -1,0 +1,37 @@
+// /api/teacher-token + dbFor/teacherFor (PLATFORM-DESIGN §9.2·9.3). 에뮬레이터: 서명은 검사하지 않는다(진짜 서명은 시험 2·3에서 확인).
+import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
+import { doc, setDoc } from 'firebase/firestore';
+import { onRequest } from '../ohinfo/functions/api/teacher-token.js';
+import { dbFor, teacherFor, classKey } from '../ohinfo/lib/student-api.js';
+const env0 = await initializeTestEnvironment({ projectId: 'ohweb-93062', firestore: { host: '127.0.0.1', port: 8181 } });
+await env0.clearFirestore();
+await env0.withSecurityRulesDisabled(async c => { const db = c.firestore();
+  await setDoc(doc(db, 'students/StuA'), { name: '김', schoolName: 'S', grade: '2', class: '3', registered: true });
+  await setDoc(doc(db, 'students/StuB'), { name: '박', schoolName: 'S', grade: '1', class: '1', registered: true });
+  await setDoc(doc(db, 'students/Master'), { name: '선생님', isMaster: true });
+  await setDoc(doc(db, 'teachers/kim@school.kr'), { name: '김교사', projectId: 'teacher-kim', apiKey: 'K', serviceAccount: 'firebase-adminsdk-x@teacher-kim.iam.gserviceaccount.com', classKeys: ['S|2|3'] });
+  await setDoc(doc(db, 'teachers/draft@school.kr'), { name: '준비중', classKeys: ['S|1|1'] }); // projectId 없음 = 아직 안 붙인 교사 });
+});
+const signUp = async e => (await (await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: e, password: 'pass99', returnSecureToken: true }) })).json()).idToken;
+const tok = { StuA: await signUp('stua@ohinfo.local'), StuB: await signUp('stub@ohinfo.local') };
+const env = { FIRESTORE_EMULATOR_HOST: '127.0.0.1:8181', FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099', FIREBASE_PROJECT_ID: 'ohweb-93062' };
+const call = async body => { const r = await onRequest({ request: new Request('http://x/api/teacher-token', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://kakainfo.com' }, body: JSON.stringify(body) }), env }); return r.json(); };
+let n = 0; const ok = (name, c, x = '') => { if (c) { console.log('✅', name); n++; } else { console.log('❌', name, x); process.exitCode = 1; } };
+const dec = j => JSON.parse(Buffer.from(j.split('.')[1], 'base64url'));
+
+const a = await call({ studentDocId: 'StuA', idToken: tok.StuA });
+ok('담당 교사 DB 가 있는 반: 교사 정보와 토큰', a.teacher?.email === 'kim@school.kr' && a.teacher.firebase.projectId === 'teacher-kim' && a.teacher.firebase.apiKey === 'K' && a.teacher.token?.split('.').length === 3, JSON.stringify(a));
+const p = dec(a.teacher.token);
+ok('토큰: 교사 서비스 계정 이름으로, 클레임에 학생·반', p.iss.endsWith('@teacher-kim.iam.gserviceaccount.com') && p.uid === 'stu-StuA' && p.claims.sid === 'StuA' && p.claims.cls === '2-3' && p.claims.role === 'student');
+const b = await call({ studentDocId: 'StuB', idToken: tok.StuB });
+ok('교사 DB 를 아직 안 붙인 반: teacher null(내 DB 그대로)', b.teacher === null, JSON.stringify(b));
+ok('남의 로그인 토큰으론 안 준다', !!(await call({ studentDocId: 'StuA', idToken: tok.StuB })).error);
+ok('없는 학생·빈 요청은 오류', !!(await call({ studentDocId: 'Nobody', idToken: tok.StuA })).error && !!(await call({})).error);
+const roster = await dbFor(env, 't');
+ok('teacherFor: projectId 있는 교사만', (await teacherFor(roster, { schoolName: 'S', grade: '2', class: '3' }))?.id === 'kim@school.kr' && (await teacherFor(roster, { schoolName: 'S', grade: '1', class: '1' })) === null);
+ok('teacherFor: 마스터(선생님 확인용)는 항상 내 DB', (await teacherFor(roster, { isMaster: true, schoolName: 'S', grade: '2', class: '3' })) === null);
+ok('classKey 는 학년·반 표기를 맞춘다', classKey({ schoolName: 'S', grade: '2학년', class: '3반' }) === 'S|2|3');
+const kim = await dbFor(env, 't', { projectId: 'teacher-kim' });
+await kim.set('work/w1', { studentId: 'StuA', text: 'hi' });
+ok('dbFor(교사): 그 교사 프로젝트에 쓰고 읽는다, 내 DB 와 섞이지 않는다', (await kim.get('work/w1'))?.text === 'hi' && (await roster.get('work/w1')) === null);
+console.log(`${n}/9 통과`); await env0.cleanup();

@@ -427,6 +427,11 @@ await T('노션: 비로그인이 페이지 목록·개별 읽기(학생 화면)'
   await T('다른 학생은 그대로: 비로그인 잠금 올리기', updateDoc(doc(anon, 'student_directory/StuN'), { failedAttempts: increment(1) }), true);
 }
 
+console.log('── 교사 목록 ──');
+await T('학생이 교사 목록(프로젝트·서비스 계정) 읽기', getDoc(doc(A, 'teachers/kim@school.kr')), false);
+await T('비로그인이 교사 목록에 쓰기', setDoc(doc(anon, 'teachers/evil@x.kr'), { projectId: 'evil' }), false);
+await T('이메일 확인 안 된 관리자 이메일이 교사 목록 쓰기', setDoc(doc(fakeAdmin, 'teachers/evil@x.kr'), { projectId: 'evil' }), false);
+await T('관리자가 교사 목록 쓰기·읽기', setDoc(doc(admin, 'teachers/kim@school.kr'), { name: '김' }).then(() => getDoc(doc(admin, 'teachers/kim@school.kr'))), true);
 console.log('── 자리 배치 ──');
 await T('자리 배치: 관리자 교실·배치 쓰기·읽기', (async () => { await setDoc(doc(admin, 'seat_rooms/R1'), { name: '컴퓨터실', rows: 1, cols: 2, cells: 'ss', order: 'row' }); await setDoc(doc(admin, 'seat_plans/P1'), { classKey: 'k', seats: [{ no: 1, sid: 'StuA' }] }); await getDocs(collection(admin, 'seat_plans')); })(), true);
 await T('자리 배치: 학생이 배치 읽기', getDoc(doc(A, 'seat_plans/P1')), false);
