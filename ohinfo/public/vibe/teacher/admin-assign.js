@@ -7,6 +7,8 @@ import { confirmDialog, showLoading, toast } from './admin-core.js?v=20261213a';
 import { asOpen, hm, lockLabel, lockLive, lockOf, tsOf } from './admin-legacy.js?v=20261213a';
 import { examById, examFormsOf, renderExamCtx } from './admin-exam.js?v=20261213a';
 import { live } from './admin-live.js?v=20261213a';
+import { normGC, inScope, autoFormMapOf, byClassNumber } from './k/exam-assign-core.js?v=1216';
+export { normGC, inScope };
 import { escHtml, jsArg } from './admin-grade.js?v=20261213a';
 
   // ── 배정 관리 ──
@@ -74,26 +76,7 @@ import { escHtml, jsArg } from './admin-grade.js?v=20261213a';
     }
     return _formStudents;
   }
-  export const normGC = v => String(v ?? '').replace(/학년|년급|학|반|班|кл\./g, '').trim();
-  export function inScope(a, st) {
-    return (!a.grade || normGC(a.grade) === normGC(st.grade))
-      && (!a.class || normGC(a.class) === normGC(st.class))
-      && (!a.schoolName || a.schoolName === st.schoolName);
-  }
-  const byClassNumber = (x, y) => String(x.schoolName).localeCompare(String(y.schoolName))
-    || (parseInt(normGC(x.grade)) || 0) - (parseInt(normGC(y.grade)) || 0)
-    || (parseInt(normGC(x.class)) || 0) - (parseInt(normGC(y.class)) || 0)
-    || (parseInt(x.number) || 0) - (parseInt(y.number) || 0);
-  async function autoFormMap(scope, forms) {
-    const list = (await studentsForForms()).filter(st => inScope(scope, st)).sort(byClassNumber);
-    const map = {}; let key = null, k = 0;
-    for (const st of list) {
-      const cls = `${st.schoolName}|${normGC(st.grade)}|${normGC(st.class)}`;
-      if (cls !== key) { key = cls; k = 0; } // 반마다 A부터 다시
-      map[st.id] = forms[k++ % forms.length];
-    }
-    return map;
-  }
+  async function autoFormMap(scope, forms) { return autoFormMapOf(await studentsForForms(), scope, forms); }
 
   // 배정 만들 때의 시험 시간(비우면 나중에 줄의 시계 아이콘으로). check=true면 오류 글만 돌려준다.
   function asFormWindow(check = false) {
