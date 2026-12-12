@@ -28,7 +28,7 @@
 <link rel="modulepreload" href="/exam-lock.js">
 <link rel="modulepreload" href="/escape.js">
 <link rel="modulepreload" href="/kaka/icons.js?v=1134">
-<link rel="stylesheet" href="/kaka/kaka.css?v=1128">
+<link rel="stylesheet" href="/kaka/kaka.css?v=1130">
 <style>
   .k-header { position: sticky; top: 0; z-index: 10; }
   .lang { position: relative; }
@@ -327,7 +327,7 @@ function todoHtml() {
   if (!list.length) return '';
   return `<section class="todo" aria-label="${esc(t().todo)}"><h2 class="todo__h">${esc(t().todo)} <span class="k-chip">${list.length}</span></h2><ul>${list.map(x => {
     const late = x.due && Date.now() > dueMs(x.due);
-    return `<li><a href="#lesson=${esc(x.lessonId)}" data-go-block="${esc(x.blockId)}"><span class="todo__t">${esc(x.title || nm({ name: x.lessonName, i18n: x.i18n }))}</span><span class="todo__m">${esc(x.course || '')} · ${esc(t().no(x.no))} ${esc(nm({ name: x.lessonName, i18n: x.i18n }))}</span><span class="todo__d${late ? ' is-late' : ''}">${x.due ? esc(late ? t().pastDue : t().dueBy(fmtAt(dueMs(x.due)))) : esc(t().noDue)}</span></a></li>`;
+    return `<li><a href="#lesson=${esc(x.lessonId)}" data-go-block="${esc(x.blockId)}"><span class="todo__t">${esc((lang !== 'ko' && x.titleI18n?.[lang]) || x.title || nm({ name: x.lessonName, i18n: x.i18n }))}</span><span class="todo__m">${esc(x.course || '')} · ${esc(t().no(x.no))} ${esc(nm({ name: x.lessonName, i18n: x.i18n }))}</span><span class="todo__d${late ? ' is-late' : ''}">${x.due ? esc(late ? t().pastDue : t().dueBy(fmtAt(dueMs(x.due)))) : esc(t().noDue)}</span></a></li>`;
   }).join('')}</ul></section>`;
 }
 document.addEventListener('click', e => { const a = e.target.closest('a[data-go-block]'); if (a) goBlock = a.dataset.goBlock; }, true);

@@ -66,6 +66,13 @@ await env.withSecurityRulesDisabled(async c => { const db = c.firestore();
 ok('같은 반 일지가 더 늦으면 그 차시', (await call({ action: 'today', idToken: tok.StuA, studentDocId: 'StuA' })).current === 'L2');
 await env.withSecurityRulesDisabled(async c => { const db = c.firestore();
   for (const id of ['L1', 'L2']) { const { logAt, ...rest } = (await getDoc(doc(db, 'course_lessons/' + id))).data(); await setDoc(doc(db, 'course_lessons/' + id), rest); } });
+// 해야 할 수행평가 칸 제목은 차시 문서의 번역(tr.{언어}.{블록}.data.title)을 같이 받는다(안 낸 것만)
+await env.withSecurityRulesDisabled(async c => { const db = c.firestore();
+  await setDoc(doc(db, 'course_lessons/L1'), { assess: [{ blockId: 't1', title: '모델 만들기', tool: 'colab', due: {} }] }, { merge: true });
+  await setDoc(doc(db, 'docs/D1'), { tr: { en: { t1: { src: 'x', data: { title: 'Build a model' } } } } }, { merge: true }); });
+const td = (await call({ action: 'today', idToken: tok.StuA, studentDocId: 'StuA' })).todo?.[0];
+ok('수행평가 칸 제목 번역이 같이 온다', td?.title === '모델 만들기' && td?.titleI18n?.en === 'Build a model' && !td?.titleI18n?.ru, JSON.stringify(td));
+await env.withSecurityRulesDisabled(async c => { const db = c.firestore(); const { assess, ...rest } = (await getDoc(doc(db, 'course_lessons/L1'))).data(); await setDoc(doc(db, 'course_lessons/L1'), rest); });
 const d1 = await call({ action: 'doc', idToken: tok.StuA, studentDocId: 'StuA', lessonId: 'L1' });
 ok('차시 문서를 받는다', d1.doc?.blocks?.length === 2 && d1.lesson?.no === '1-1');
 ok('발표자 메모는 원문·번역 모두 빠진다', !JSON.stringify(d1).includes('메모비밀') && !JSON.stringify(d1).includes('secret note'));
