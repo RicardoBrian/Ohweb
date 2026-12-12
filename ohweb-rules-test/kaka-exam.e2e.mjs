@@ -25,7 +25,9 @@ await env.withSecurityRulesDisabled(async c => {
   await S('exams/EXF', { title: '유형 시험', courseId: 'C1', forms: ['A', 'B'], createdAt: '2027-03-01' });
   for (const [i, n] of [[1, '김'], [2, '이'], [3, '박']]) await S('students/S' + i, { name: n, schoolName: 'S중', grade: '1', class: '1', number: i });
   await S('students/S9', { name: '다른반', schoolName: 'S중', grade: '1', class: '2', number: 1 });
-  await S('exam_progress/ASA2_S1', { asId: 'ASA2', examId: 'EXA', studentId: 'S1', status: 'submitted', needsManual: true });
+  await S('exam_progress/ASA2_S1', { asId: 'ASA2', examId: 'EXA', studentId: 'S1', status: 'submitted', needsManual: true, grade: '1', class: '2', num: 1, name: '박서준' });
+  await S('exam_progress/ASA1_S1', { asId: 'ASA1', examId: 'EXA', studentId: 'S1', status: 'submitted', needsManual: false, grade: '1', class: '1', num: 1, name: '김하늘', totalScore: 80, totalPoints: 100, form: 'A', startTime: new Date('2027-03-05T09:00:00'), submitTime: '2027-03-05T09:30:00', alertCount: 5 });
+  await S('exam_progress/ASA1_S2', { asId: 'ASA1', examId: 'EXA', studentId: 'S2', status: 'submitted', needsManual: false, grade: '1', class: '1', num: 2, name: '=이도윤', totalScore: 60, totalPoints: 100 });
 });
 const signUp = async (email, password) => (await (await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password, returnSecureToken: true }) })).json()).localId;
 const adminUid = await signUp(ADMIN_EMAIL, 'adminpw1');
@@ -90,6 +92,29 @@ try {
   await p.waitForFunction(() => !document.querySelector('[data-em-end]'), null, { timeout: 10000 });
   const a1 = await readDoc('exam_assignments/ASA1');
   ok('[시험 종료] → lockEnd 지금·status OFF·줄이 종료로', a1.status === 'OFF' && a1.lockEnd.toMillis() <= Date.now() + 1000 && !(await p.textContent('.em-x[data-exam="EXA"]')).includes('진행 중'));
+  // 결과 조회(읽기)
+  await p.evaluate(() => { window.__same = 1; });
+  await p.click('.em-x[data-exam="EXA"] [data-em-result]');
+  await p.waitForSelector('.er-table', { timeout: 10000 });
+  ok('[결과]는 페이지 이동 없이 과목 화면 안에서(주소 #result=)', await p.evaluate(() => window.__same === 1 && location.hash === '#result=EXA') && (await p.textContent('#body h2')).includes('가 시험(정보 지정) — 결과'));
+  if (process.env.SHOT_DIR) await p.screenshot({ path: process.env.SHOT_DIR + '/exam-result.png', clip: { x: 0, y: 150, width: 1100, height: 560 } });
+  const stats = await p.textContent('.er-stats');
+  ok('요약: 제출 3/3·채점 전 1·평균 70·최고/최저 80 / 60', stats.includes('3/3') && /채점 전/.test(stats) && stats.includes('70') && stats.includes('80 / 60'), stats);
+  ok('표: 학생 3명, 채점 전 학생은 점수 대신 "채점 전"', (await p.$$('.er-table tbody tr')).length === 3 && (await p.textContent('.er-table')).includes('채점 전') && (await p.textContent('.er-table')).includes('80/100'));
+  await p.click('[data-er-cls="1"]');
+  ok('반 칩 1반: 2명만', (await p.$$('.er-table tbody tr')).length === 2 && await p.$eval('[data-er-cls="1"]', b => b.getAttribute('aria-pressed') === 'true'));
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-er-csv]')]);
+  const csvTxt = readFileSync(await dl.path(), 'utf8');
+  ok('CSV: 머리줄·1반 학생만·수식 앞 \'· 파일 이름', csvTxt.includes('학년,반,번호'.replace(/,/g, '","').replace(/^/, '"')) && csvTxt.includes('김하늘') && csvTxt.includes("\"'=이도윤\"") && !csvTxt.includes('박서준') && dl.suggestedFilename() === 'exam_results_exam_EXA.csv', csvTxt.slice(0, 120));
+  ok('문항별 채점 링크는 과목 머리를 단 채로', (await p.getAttribute('a:has-text("문항별 채점")', 'href')).includes('course=C1#grade=EXA'));
+  await p.click('[data-er-back]');
+  await p.waitForSelector('.em-x', { timeout: 10000 });
+  ok('← 시험 목록: 목록으로 돌아오고 주소 #exam', await p.evaluate(() => location.hash === '#exam' && window.__same === 1));
+  await p.goto(B + '/k/course.html?id=C1#result=EXA'); await p.reload();
+  ok('#result= 주소로 바로 열기', await p.waitForSelector('.er-table', { timeout: 15000 }).then(() => true).catch(() => false));
+  await p.click('a[data-sub="exam"]');
+  await p.waitForSelector('.em-x', { timeout: 10000 });
+  ok('안쪽 탭 [시험]을 누르면 결과에서 목록으로', await p.evaluate(() => location.hash === '#exam'));
   // 새 시험·고치기·지우기(대화상자)
   await p.click('[data-em-new]');
   await p.fill('.k-dialog input[name="title"]', '  새 기말 ');

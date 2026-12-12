@@ -9,6 +9,8 @@ import { examById, examFormsOf, renderExamCtx } from './admin-exam.js?v=20261213
 import { live } from './admin-live.js?v=20261213a';
 import { normGC, inScope, autoFormMapOf, byClassNumber } from './k/exam-assign-core.js?v=1216';
 export { normGC, inScope };
+import { tsMs, fmtTs, elapsedOf, fmtElapsed } from './k/exam-result-core.js?v=1218';
+export { tsMs, fmtTs, elapsedOf, fmtElapsed };
 import { escHtml, jsArg } from './admin-grade.js?v=20261213a';
 
   // ── 배정 관리 ──
@@ -555,30 +557,4 @@ import { escHtml, jsArg } from './admin-grade.js?v=20261213a';
     }).join('');
   }
 
-  // ── 시험 시각 표시 ──
-  // startTime/lastEnterAt은 Firestore Timestamp, submitTime은 서버가 ISO 문자열로
-  // 쓴다(보관 답안 반영은 Timestamp) — 둘 다 받는다.
-  export function tsMs(v) {
-    if (!v) return NaN;
-    if (typeof v.toMillis === 'function') return v.toMillis();
-    if (typeof v === 'string') return Date.parse(v);
-    if (typeof v.seconds === 'number') return v.seconds * 1000;
-    return NaN;
-  }
-  export function fmtTs(v) {
-    const ms = tsMs(v);
-    if (Number.isNaN(ms)) return '';
-    const d = new Date(ms), p2 = n => String(n).padStart(2, '0');
-    return `${d.getMonth() + 1}/${d.getDate()} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
-  }
-  export function elapsedOf(p) {
-    if (typeof p.elapsedSec === 'number') return p.elapsedSec;
-    const a = tsMs(p.startTime), b = tsMs(p.submitTime);
-    return Number.isNaN(a) || Number.isNaN(b) ? null : Math.max(0, Math.round((b - a) / 1000));
-  }
-  export function fmtElapsed(sec) {
-    if (sec == null) return '';
-    const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s2 = sec % 60;
-    return h ? `${h}시간 ${m}분` : `${m}분 ${s2}초`;
-  }
 
