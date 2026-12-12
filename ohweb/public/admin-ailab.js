@@ -143,7 +143,7 @@ function asgPicker() {
 
 const SRC_NAMES = { search: '구글 이미지', draw: '그리기', camera: '카메라' };
 // 결과물: 값이 없는 예전 배정은 둘 다(웹앱 + 코딩)
-const OUT_NAMES = { app: '🌐 웹앱', code: '🧩 블록 코딩', both: '🌐 웹앱 + 🧩 블록 코딩' };
+const OUT_NAMES = { app: '웹앱', code: '블록 코딩', both: '웹앱 + 블록 코딩' };
 const outOf = a => (a && ['app', 'code', 'both'].includes(a.output) ? a.output : 'both');
 const srcOf = a => (Array.isArray(a.sources) && a.sources.length ? a.sources : ['search']);
 const boardKey = b => b ? `${b.name}|${b.schoolName || ''}|${nv(b.grade)}|${nv(b.group)}` : '';
@@ -187,12 +187,12 @@ function assignHtml() {
       <label class="ai-sub ai-camup"><input type="checkbox" id="aiT_lockTopic" ${ed.lockTopic ? 'checked' : ''}> 수업 제목을 모둠 주제로 정하기 — 켜면 학생은 주제를 직접 쓰지 않고, 이 제목(최대 40자)이 주제가 됩니다.</label></div>
     <div class="ai-sec"><div class="ai-sec-t">활동 종류${editing ? ' <span class="ai-sub">(배정한 뒤에는 바꿀 수 없어요)</span>' : ''}</div>
       <div class="ai-seg ai-seg3">
-        ${[['image', '🖼 이미지 분류', '사진을 모아 분류하는 모델을 만들어요'], ['text', '💬 문장 분류', '예시 문장을 직접 써서 감정·종류를 분류해요'], ['table', '📊 표 데이터 (CSV)', '표를 보고 답을 고르거나(분류) 숫자를 맞혀요(예측)']].map(([v, l, h]) =>
+        ${[['image', '이미지 분류', '사진을 모아 분류하는 모델을 만들어요'], ['text', '문장 분류', '예시 문장을 직접 써서 감정·종류를 분류해요'], ['table', '표 데이터 (CSV)', '표를 보고 답을 고르거나(분류) 숫자를 맞혀요(예측)']].map(([v, l, h]) =>
           `<label class="ai-opt"><input type="radio" name="aiT_kind" data-ai="kind" value="${v}" ${kind === v ? 'checked' : ''} ${editing ? 'disabled' : ''}><span><b>${l}</b><small>${h}</small></span></label>`).join('')}
       </div></div>
     <div class="ai-sec ai-txtsec"><div class="ai-sec-t">문장 AI 방식</div>
       <div class="ai-seg">
-        ${[['mean', '🌏 뜻 이해 AI (추천)', '미리 많은 글을 배운 다국어 모델 위에서 학습해요. 문장이 적어도 잘 맞히고, 한국어로 학습해도 중국어·러시아어 문장을 알아봐요. (Cloudflare Workers AI 사용)'], ['words', '🔤 단어 조각 AI', '학습 문장에 나온 단어 조각만 세요. 인터넷 서버 없이 돌지만 문장이 많아야 하고 같은 언어끼리만 통해요.']].map(([v, l, h]) =>
+        ${[['mean', '뜻 이해 AI (추천)', '미리 많은 글을 배운 다국어 모델 위에서 학습해요. 문장이 적어도 잘 맞히고, 한국어로 학습해도 중국어·러시아어 문장을 알아봐요. (Cloudflare Workers AI 사용)'], ['words', '단어 조각 AI', '학습 문장에 나온 단어 조각만 세요. 인터넷 서버 없이 돌지만 문장이 많아야 하고 같은 언어끼리만 통해요.']].map(([v, l, h]) =>
           `<label class="ai-opt"><input type="radio" name="aiT_tmodel" value="${v}" ${(editing ? (ed.textModel || 'words') : (ed.textModel || 'mean')) === v ? 'checked' : ''}><span><b>${l}</b><small>${h}</small></span></label>`).join('')}
       </div></div>
     <div class="ai-sec ai-tbl"><div class="ai-sec-t">표 데이터</div>
@@ -211,13 +211,13 @@ function assignHtml() {
       </div></div>
     <div class="ai-sec ai-img ai-photo"><div class="ai-sec-t">사진 모으는 방법</div>
       <div class="ai-seg ai-seg3">
-        ${[['search', '🔍 구글 이미지', 'PC: 검색 사진을 끌어다 놓기'], ['draw', '✍️ 그리기', '태블릿·PC: 손글씨, 도형 그리기'], ['camera', '📸 카메라', '태블릿: 표정, 손 모양, 물건 찍기']].map(([v, l, h]) =>
+        ${[['search', '구글 이미지', 'PC: 검색 사진을 끌어다 놓기'], ['draw', '그리기', '태블릿·PC: 손글씨, 도형 그리기'], ['camera', '카메라', '태블릿: 표정, 손 모양, 물건 찍기']].map(([v, l, h]) =>
           `<label class="ai-opt"><input type="checkbox" name="aiT_src" value="${v}" ${srcOf(ed).includes(v) ? 'checked' : ''}><span><b>${l}</b><small>${h}</small></span></label>`).join('')}
       </div>
       <label class="ai-sub ai-camup"><input type="checkbox" id="aiT_camUp" ${ed.cameraUpload ? 'checked' : ''}> 카메라 사진도 드라이브에 저장하기 <b>(사람이 나오지 않는 물건·식물을 찍을 때만)</b> — 끄면 사진은 찍은 기기에만 남고, 모둠은 기기 한 대를 같이 써요.</label></div>
     <div class="ai-sec"><div class="ai-sec-t">결과물</div>
       <div class="ai-seg ai-seg3" role="radiogroup" aria-label="결과물">
-        ${[['app', '🌐 AI 웹앱', '디자인을 꾸며 웹앱으로 공개하고, 웹앱 주소를 게시판에 올려요'], ['code', '🧩 블록 코딩', '웹앱 꾸미기 없이, 내 AI로 블록 코딩 작품을 만들어 실행 화면을 게시판에 올려요'], ['both', '🌐+🧩 둘 다', '웹앱도 공개하고, 모둠원마다 블록 코딩 작품도 만들어 올려요']].map(([v, l, h]) =>
+        ${[['app', 'AI 웹앱', '디자인을 꾸며 웹앱으로 공개하고, 웹앱 주소를 게시판에 올려요'], ['code', '블록 코딩', '웹앱 꾸미기 없이, 내 AI로 블록 코딩 작품을 만들어 실행 화면을 게시판에 올려요'], ['both', '+둘 다', '웹앱도 공개하고, 모둠원마다 블록 코딩 작품도 만들어 올려요']].map(([v, l, h]) =>
           `<label class="ai-opt"><input type="radio" name="aiT_output" value="${v}" ${outOf(ed) === v ? 'checked' : ''}><span><b>${l}</b><small>${h}</small></span></label>`).join('')}
       </div></div>
     <div class="ai-sec"><div class="ai-sec-t">결과물 올릴 정보 게시판</div>
@@ -239,7 +239,7 @@ const AGK = 'ai';
 const asgGroupKey = a => `${a.title}|${a.schoolName}`;
 function asgListHtml() {
   if (!S.asgs.length) return '<div class="empty-state">아직 배정한 AI 수업이 없습니다.</div>';
-  const KIND = { image: '🖼 이미지', text: '💬 문장', table: '📊 표' };
+  const KIND = { image: '이미지', text: '문장', table: '표' };
   const bar = AG.bar(AGK, { schools: [...new Set(S.asgs.map(a => a.schoolName).filter(Boolean))].sort(), grades: AG.gradesOf(S.asgs.map(a => a.grade)), status: ['열림', '닫힘'], search: '수업 제목 검색…' });
   const shown = S.asgs.filter(a => AG.pass(AGK, { school: a.schoolName, grade: a.grade, on: a.status === 'ON', text: a.title }));
   if (!shown.length) return bar + AG.empty(AGK);
@@ -250,7 +250,7 @@ function asgListHtml() {
     const on = list.filter(a => a.status === 'ON').length;
     const rows = list.map(a => `<div class="ag-r">
       <div class="ag-rl"><div class="ag-rn">${E(classLabel(a))}</div>
-        <div class="ag-rs">모둠 ${a.groupSize || 2}명 · ${a.lockTopic ? '주제 고정 · ' : ''}${isTbl(a) ? `📊 ${E((a.table || {}).name || '표 데이터')} → 🎯 ${E((a.table || {}).target || '')} · ` : ''}${isTbl(a) ? '' : a.kind === 'text' ? `💬 문장 분류(${a.textModel === 'mean' ? '🌏 뜻 이해' : '🔤 단어 조각'}) · 레이블 최대 ${a.maxLabels || 5}개 · 문장 ${a.minPerLabel || 10}개 · 테스트 ${a.minTestPerLabel || 3}개 · ` : `사진: ${srcOf(a).map(x => SRC_NAMES[x] || x).join('·')}${srcOf(a).includes('camera') && !a.cameraUpload ? '(기기에만)' : ''} · 레이블 최대 ${a.maxLabels || 5}개 · 사진 ${a.minPerLabel || 15}장 · 테스트 ${a.minTestPerLabel || 3}장 · `}결과물 ${OUT_NAMES[outOf(a)]} · 게시판 ${a.board ? `${E(a.board.name)}(${(a.boardScope || 'class') === 'all' ? '모든 반 함께' : '반별'})` : '없음'}</div></div>
+        <div class="ag-rs">모둠 ${a.groupSize || 2}명 · ${a.lockTopic ? '주제 고정 · ' : ''}${isTbl(a) ? `${E((a.table || {}).name || '표 데이터')} → ${E((a.table || {}).target || '')} · ` : ''}${isTbl(a) ? '' : a.kind === 'text' ? `문장 분류(${a.textModel === 'mean' ? '뜻 이해' : '단어 조각'}) · 레이블 최대 ${a.maxLabels || 5}개 · 문장 ${a.minPerLabel || 10}개 · 테스트 ${a.minTestPerLabel || 3}개 · ` : `사진: ${srcOf(a).map(x => SRC_NAMES[x] || x).join('·')}${srcOf(a).includes('camera') && !a.cameraUpload ? '(기기에만)' : ''} · 레이블 최대 ${a.maxLabels || 5}개 · 사진 ${a.minPerLabel || 15}장 · 테스트 ${a.minTestPerLabel || 3}장 · `}결과물 ${OUT_NAMES[outOf(a)]} · 게시판 ${a.board ? `${E(a.board.name)}(${(a.boardScope || 'class') === 'all' ? '모든 반 함께' : '반별'})` : '없음'}</div></div>
       <div class="ag-ra">
         <label class="ios-switch" title="${a.status === 'ON' ? '학생 화면 열림 (누르면 닫기)' : '학생 화면 닫힘 (누르면 열기)'}"><input type="checkbox" data-ai="status" data-id="${E(a.id)}" ${a.status === 'ON' ? 'checked' : ''}><span></span></label>
         <button class="btn sm ghost" data-ai="goPairs" data-id="${E(a.id)}">모둠</button>
@@ -310,10 +310,10 @@ function refreshTable() {
   const kindTxt = ds.ti < 0 ? '' : ds.prob === 'class' ? `분류 문제 — 답 ${ds.classes.length}개: ${ds.classes.slice(0, 8).map(E).join(', ')}` : '예측(회귀) 문제 — 숫자를 맞혀요';
   box.innerHTML = `<div class="ai-row2">
       <label class="ai-field"><span>데이터 이름</span><input class="inp" id="aiT_tname" maxlength="40" value="${E(tb.name || '')}"></label>
-      <label class="ai-field"><span>AI가 맞힐 열 🎯</span><select class="inp" data-ai="target" ${editing ? 'disabled' : ''}><option value="">고르세요</option>${ds.cols.map((c, i) => `<option value="${E(c)}" ${c === tb.target ? 'selected' : ''}>${E(c)} (${ds.types[i] === 'num' ? '숫자' : '글자'})</option>`).join('')}</select></label></div>
+      <label class="ai-field"><span>AI가 맞힐 열 </span><select class="inp" data-ai="target" ${editing ? 'disabled' : ''}><option value="">고르세요</option>${ds.cols.map((c, i) => `<option value="${E(c)}" ${c === tb.target ? 'selected' : ''}>${E(c)} (${ds.types[i] === 'num' ? '숫자' : '글자'})</option>`).join('')}</select></label></div>
     <div class="ai-sub">${ds.rows.length}줄 · 열 ${ds.cols.length}개${kindTxt ? ' · <b>' + kindTxt + '</b>' : ''}</div>
     ${errs.length ? `<div class="ai-warn">${errs.map(e => E(DS_ERR[e] || e)).join(' ')}</div>` : ''}
-    <div class="table-wrap"><table class="ai-table"><thead><tr>${ds.cols.map((c, i) => `<th>${E(c)}${i === ds.ti ? ' 🎯' : ''}</th>`).join('')}</tr></thead>
+    <div class="table-wrap"><table class="ai-table"><thead><tr>${ds.cols.map((c, i) => `<th>${E(c)}${i === ds.ti ? ' <small>(맞힐 열)</small>' : ''}</th>`).join('')}</tr></thead>
       <tbody>${ds.rows.slice(0, 5).map(r => `<tr>${r.map(v => `<td>${E(v || '—')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
     ${editing ? '<div class="ai-sub">수업 중에는 데이터를 바꿀 수 없어요. 다른 데이터를 쓰려면 새로 배정하세요.</div>' : ''}`;
 }
@@ -392,7 +392,7 @@ function boardHtml() {
       ${s.topic ? `<div><b>${E(s.topic)}</b>${s.round > 1 ? ` <span class="ai-sub">${s.round}번째 모델</span>` : ''}</div>` : ''}
       <div class="ai-lc">${labels}</div>
       <div class="ai-sub">${tbl ? `살펴보기 ${(s.tb || {}).checked || 0}/${(p.members || []).length}명 · 실험 ${(s.tb || {}).trials || 0}개` : (s.model ? '모델 연결 ✓' : '')}${s.acc != null ? ` · 정확도 ${s.acc}%` : ''}${s.mae != null ? ` · 평균 오차 ${s.mae}` : ''}</div>
-      ${s.published ? `<a href="${OHINFO}/aiapp.html?id=${encodeURIComponent(p.currentProjectId || '')}" target="_blank" rel="noopener">🎉 ${E(s.title || '웹앱')} ↗</a>` : ''}
+      ${s.published ? `<a href="${OHINFO}/aiapp.html?id=${encodeURIComponent(p.currentProjectId || '')}" target="_blank" rel="noopener">${E(s.title || '웹앱')} ↗</a>` : ''}
       <label class="ai-sub">대표 <select class="inp ai-lead" data-ai="leaderSel" data-pair="${E(p.id)}">${lead}</select></label>
     </div>`;
   }).join('');
@@ -442,7 +442,7 @@ function projectHtml(p, pair) {
     <div><b>모델:</b> ${p.modelVersion ? `${p.modelVersion}번 모델${(p.models && p.models['v' + p.modelVersion] && p.models['v' + p.modelVersion].valAcc != null) ? ` (학습 확인 점수 ${p.models['v' + p.modelVersion].valAcc}%)` : ''} · 지금까지 ${Object.keys(p.models || {}).length}번 학습` : (p.modelUrl ? `<a href="${E(p.modelUrl)}" target="_blank" rel="noopener">${E(p.modelId || p.modelUrl)}</a>` : '-')}</div>
     <div><b>평가:</b> ${evalHtml}</div>
     <div><b>웹앱:</b> ${appLink}</div>
-    ${S.fbCount && S.fbCount[p.id] ? `<div><b>친구 피드백:</b> 👍 ${S.fbCount[p.id].good} · 👎 ${S.fbCount[p.id].bad} <span class="ai-sub">(데이터로 넣음 ${S.fbCount[p.id].used})</span></div>` : ''}
+    ${S.fbCount && S.fbCount[p.id] ? `<div><b>친구 피드백:</b> ${S.fbCount[p.id].good} · ${S.fbCount[p.id].bad} <span class="ai-sub">(데이터로 넣음 ${S.fbCount[p.id].used})</span></div>` : ''}
     ${app && (app.cover || app.desc) ? `<div class="ai-cover">${app.cover ? `<img src="${E(app.cover)}" alt="">` : ''}<div>
       ${app.desc ? `<div>${E(app.desc)}</div>` : ''}
       <div class="ai-btns">${app.cover ? `<button class="btn sm ${hidden._cover ? 'accent' : 'ghost'}" data-ai="hide" data-pid="${E(p.id)}" data-id="_cover">${hidden._cover ? '대문 사진 숨김 해제' : '대문 사진 숨기기'}</button>` : ''}
