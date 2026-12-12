@@ -14,14 +14,14 @@ const timeFields = (day, s, e) => [{ key: 'day', label: '시험 날짜', type: '
 export async function assignDialog(exam, course) {
   const done = new Set(exam.assigns.map(a => nv(a.class)));
   const free = (course.classes || []).map(nv).filter(c => !done.has(c));
-  if (!free.length) { toast('이 과목의 모든 반에 이미 배정했습니다.'); return false; }
+  if (!free.length) { toast('이 과목의 모든 반에 이미 냈어요.'); return false; }
   const forms = examForms(exam);
   const now = new Date(), s0 = new Date(Math.ceil(now.getTime() / 300000) * 300000), e0 = new Date(s0.getTime() + 50 * 60000);
   let v = {}, picked, w;
   for (;;) { // 잘못 넣었으면 쓴 값을 그대로 둔 채 대화상자를 다시 연다
   const p = v; // 이전 값(처음엔 비어 있음)
-  v = await dialog({ title: `배정 만들기 — ${exam.title}`, ok: '배정 만들기',
-    body: `${esc(course.schoolName || '')} ${esc(nv(course.grade))}학년. 시험 시간을 비워 두면 나중에 줄의 시계 아이콘으로 정합니다.`,
+  v = await dialog({ title: `반에 시험 내기 — ${exam.title}`, ok: '시험 내기',
+    body: `${esc(course.schoolName || '')} ${esc(nv(course.grade))}학년. 시험 시간은 비워 두었다가 반 줄의 [시간 설정]으로 정해도 돼요.`,
     fields: [...timeFields(p.day || '', p.s || '', p.e || ''),
       { key: 'duration', label: '제한 시간(분)', type: 'number', value: p.duration ?? 45, hint: '0이면 무제한' },
       { key: 'entryMinutes', label: '입장 마감(분)', type: 'number', value: p.entryMinutes ?? 0, hint: '시작 후 이 시간이 지나면 새로 입장 불가. 0이면 제한 없음' },
@@ -45,7 +45,7 @@ export async function assignDialog(exam, course) {
       ...(formMode === 'student' ? { formByStudent: autoFormMapOf(students, scope, forms) } : {}) });
   }
   await batch.commit();
-  toast(`${picked.length}개 반에 배정했습니다.`);
+  toast(`${picked.length}개 반에 시험을 냈어요.`);
   return true;
 }
 
@@ -55,7 +55,7 @@ export async function lockDialog(a) {
   const s0 = l ? new Date(l.s) : new Date(Math.ceil(now.getTime() / 300000) * 300000), e0 = l ? new Date(l.e) : new Date(s0.getTime() + 50 * 60000);
   let v = { day: ymd(s0), s: hhmm(s0), e: hhmm(e0) }, w;
   for (;;) { // 잘못 넣었으면 쓴 값을 그대로 둔 채 다시 연다
-    v = await dialog({ title: `시험 시간 — ${nv(a.class)}반`, body: '이 시간 동안 이 반 학생은 시험 화면만 열립니다. 날짜·시작·끝을 모두 비우고 저장하면 시간을 지웁니다.',
+    v = await dialog({ title: `시험 시간 설정 — ${nv(a.class)}반`, body: '이 시간 동안 이 반 학생은 시험 화면만 열립니다. 날짜·시작·끝을 모두 비우고 저장하면 시간을 지웁니다.',
       fields: timeFields(v.day, v.s, v.e) });
     if (!v) return null;
     w = lockWindow(v.day, v.s, v.e, { mustFuture: true });
@@ -69,7 +69,7 @@ export async function lockDialog(a) {
 }
 
 export async function deleteAssign(a) {
-  const v = await dialog({ title: '배정 지우기', danger: true, ok: '지우기', body: `${esc(nv(a.class))}반 배정을 지웁니다. 학생이 낸 답·점수 기록은 남습니다. 되돌릴 수 없습니다.` });
+  const v = await dialog({ title: '이 반에서 시험 빼기', danger: true, ok: '빼기', body: `${esc(nv(a.class))}반에서 이 시험을 뺍니다. 학생이 낸 답·점수 기록은 남아요. 되돌릴 수 없습니다.` });
   if (!v) return false;
   await deleteDoc(doc(db, 'exam_assignments', a.id));
   return true;
