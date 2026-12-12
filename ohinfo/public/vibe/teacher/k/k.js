@@ -17,6 +17,8 @@ export const nv = v => String(v ?? '').replace(/학년|반/g, '').trim();
 export const skel = (n = 4) => `<div class="sk-list" aria-busy="true">${'<div class="sk-item"><span class="sk" style="height:14px;margin-top:4px"></span><div><span class="sk" style="width:55%;height:18px"></span><span class="sk" style="width:35%;height:12px;margin-top:8px"></span></div></div>'.repeat(n)}</div>`;
 export const chip = (cls, text) => `<span class="k-chip ${cls ? 'k-chip--' + cls : ''}">${esc(text)}</span>`;
 import { LOGO_SVG } from 'https://kakainfo.com/kaka/logo.js?v=1128';
+import { initDb } from 'https://kakainfo.com/kaka/db.js?v=1'; // 데이터 통로(§9.3) — 이 origin 의 로그인으로 연결
+initDb({ db, auth });
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1202';
 import { COMCI, nowSlot, courseFor, periodTimes } from './now-class.js?v=1';
 export { nowSlot, courseFor, periodTimes, hm } from './now-class.js?v=1';
