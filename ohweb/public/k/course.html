@@ -74,8 +74,9 @@ import { examGradeRows } from './exam-status.js?v=1213';
 import { loadPlan, planView, openAreas, onPlanClick, weekSelect, loadScoreStatus, scoreHref, PLAN_CSS } from './assess-view.js?v=1206';
 import { weekLabel, areaBase } from './assess-plan.js?v=1201';
 import { courseHead } from './course-head.js?v=1217';
-import { loadExamManage, examManageView, onExamClick, EXAM_CSS } from './exam-manage.js?v=1217';
-document.head.insertAdjacentHTML('beforeend', `<style>${PLAN_CSS}${EXAM_CSS}</style>`);
+import { loadExamManage, examManageView, onExamClick, EXAM_CSS } from './exam-manage.js?v=1218';
+import { loadResult, resultView, onResultClick, RESULT_CSS } from './exam-result.js?v=1218';
+document.head.insertAdjacentHTML('beforeend', `<style>${PLAN_CSS}${EXAM_CSS}${RESULT_CSS}</style>`);
 
 await requireAdmin();
 const id = new URLSearchParams(location.search).get('id');
@@ -84,7 +85,8 @@ const id = new URLSearchParams(location.search).get('id');
 const TABS = [['lessons', '수업'], ['assess', '평가'], ['setup', '설정']];
 const h0 = location.hash.slice(1);
 if (h0 === 'record' && id) location.replace(`setuk.html?course=${encodeURIComponent(id)}`);
-let tab = h0 === 'plan' || h0 === 'exam' ? 'assess' : TABS.some(t => t[0] === h0) ? h0 : 'lessons', planMode = h0 === 'plan', examMode = h0 === 'exam';
+const resultId0 = h0.startsWith('result=') ? decodeURIComponent(h0.slice(7)) : '';
+let tab = h0 === 'plan' || h0 === 'exam' || resultId0 ? 'assess' : TABS.some(t => t[0] === h0) ? h0 : 'lessons', planMode = h0 === 'plan', examMode = h0 === 'exam' || !!resultId0, resultId = resultId0, resultSt = null;
 let course, lessons = [], exams = null, plan = null, scoreSt = null, examMg = null;
 const ref = () => doc(db, 'courses', id);
 
@@ -107,6 +109,7 @@ function render() {
   document.title = `${courseLabel(course)} · kaká`;
   document.body.innerHTML = header('course', id) + `<main class="k-page">${courseHead(course, tab, planMode ? 'plan' : examMode ? 'exam' : 'grade', { counts: { lessons: lessons.length } })}
     <div id="body">${tab === 'lessons' ? vLessons() : tab === 'assess' ? (planMode ? vPlan() : examMode ? vExam() : vAssess()) : vSetup()}</div></main>`;
+  if (tab === 'assess' && examMode && resultId && !resultSt) loadResultSt();
   if (tab === 'assess' && examMode && !examMg) loadExamMg();
   if (tab === 'assess' && !planMode && !examMode && !exams) loadExams();
   if (tab === 'assess' && !planMode && !examMode && !scoreSt) loadScoreSt();
@@ -160,7 +163,14 @@ async function loadExamMg() {
   try { examMg = await loadExamManage(course); } catch (err) { examMg = { mine: [], rest: [] }; toast('시험을 불러오지 못했습니다: ' + (err.code || err.message)); }
   render();
 }
-const vExam = () => examMg && examMg !== 'loading' ? examManageView(examMg, course) : skel(4);
+const vExam = () => resultId ? (resultSt && resultSt !== 'loading' ? resultView(resultSt, course) : skel(4)) : examMg && examMg !== 'loading' ? examManageView(examMg, course) : skel(4);
+async function loadResultSt() {
+  resultSt = 'loading';
+  try { resultSt = await loadResult(course, resultId); } catch (err) { resultSt = { examId: resultId, title: resultId, progs: [], cls: '' }; toast('결과를 불러오지 못했습니다: ' + (err.code || err.message)); }
+  render();
+}
+const openResult = rid => { resultId = rid; resultSt = null; history.replaceState(null, '', '#result=' + encodeURIComponent(rid)); scrollTo(0, 0); render(); };
+const closeResult = () => { resultId = ''; resultSt = null; history.replaceState(null, '', '#exam'); scrollTo(0, 0); render(); };
 async function loadScoreSt() {
   scoreSt = 'loading';
   try { scoreSt = await loadScoreStatus(course, plan); } catch (err) { scoreSt = { all: [], byId: {}, mine: [], failed: true }; toast('채점 현황을 불러오지 못했습니다: ' + (err.code || err.message)); }
@@ -286,6 +296,7 @@ document.addEventListener('click', e => {
   if (t && !TABS.some(x => x[0] === t)) return;
   e.preventDefault();
   if (t) { tab = t; planMode = examMode = false; } else { tab = 'assess'; planMode = v === 'plan'; examMode = v === 'exam'; }
+  resultId = ''; resultSt = null;
   history.replaceState(null, '', '#' + (planMode ? 'plan' : examMode ? 'exam' : tab)); scrollTo(0, 0); render();
 });
 document.addEventListener('click', async e => {
@@ -293,7 +304,8 @@ document.addEventListener('click', async e => {
   if (!b || b.closest('.k-dialog')) return;
   const d = b.dataset;
   try {
-    if (tab === 'assess' && examMode && examMg && examMg !== 'loading' && await onExamClick(b, { course, state: examMg, render })) return;
+    if (tab === 'assess' && examMode && resultId && resultSt && resultSt !== 'loading' && onResultClick(b, { st: resultSt, render, back: closeResult })) return;
+    if (tab === 'assess' && examMode && !resultId && examMg && examMg !== 'loading' && await onExamClick(b, { course, state: examMg, render, openResult })) return;
     if (tab === 'assess' && await onPlanClick(b, { courseId: id, course, status: () => scoreSt, dropStatus: () => { scoreSt = null; }, plan: () => plan, setPlan: p => { plan = p; window.__kakaPlan = p; }, render })) return;
     if (b.id === 'nt-all') {
       b.disabled = true;
