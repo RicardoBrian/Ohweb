@@ -109,10 +109,10 @@ def build_student():
         'ailab.html', 'aicode.html', 'aiapp.html',
         'theme.css', 'student-sky.css', 'ai-themes.css', 'icon.svg', 'logo.png', 'logo.svg', 'apple-touch-icon.png',
         'escape.js', 'page-title.js', 'session.js', 'student-auth.js', 'firebase-config.js',
-        'aicode.js', 'ailab.js', 'ohdlet.css',
+        'aicode.js', 'ailab.js', 'ohdlet.css', 'exam.css',
     ]
     src = ROOT / 'ohinfo/public'
-    files += [p.name for p in src.glob('ai-*.js')] + [p.name for p in src.glob('ohdlet*.js')]
+    files += [p.name for p in src.glob('ai-*.js')] + [p.name for p in src.glob('ohdlet*.js')] + [p.name for p in src.glob('exam*.js')]
     copy_tree(src, VIBE / 'student', include=files, keep=['firebase-config.js'])
     # 실제 사이트는 옛 화면을 kaká(/k/)로 보내지만 견본에는 kaká가 없다 — 보내는 줄을 빼서 옛 화면 그대로 쓴다
     for name in ('home.html', 'qna.html', 'formlab.html', 'formfill.html'):
