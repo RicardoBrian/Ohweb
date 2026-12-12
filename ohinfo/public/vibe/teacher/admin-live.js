@@ -6,6 +6,7 @@ import { ST } from './admin-state.js?v=20261213a';
 import { appKey, showLoading, toast } from './admin-core.js?v=20261213a';
 import { attachAnswers, examFormsOf } from './admin-exam.js?v=20261213a';
 import { elapsedOf, fmtElapsed, fmtTs, normGC, tsMs } from './admin-assign.js?v=20261213a';
+import { csvText, sortProgs } from './k/exam-result-core.js?v=1218';
 import { ensureAnswerKo, escHtml, jsArg, loadQGrade } from './admin-grade.js?v=20261213a';
 
   // ── 실시간 현황판 ──
@@ -290,14 +291,9 @@ import { ensureAnswerKo, escHtml, jsArg, loadQGrade } from './admin-grade.js?v=2
     const examAll = asId.startsWith('exam:');
     const progSnap = await getDocs(query(collection(db,'exam_progress'), examAll ? where('examId','==',asId.slice(5)) : where('asId','==',asId)));
     const progs = progSnap.docs.map(d=>d.data());
-    progs.sort((a,b) => String(a.grade).localeCompare(String(b.grade)) || String(a.class).localeCompare(String(b.class)) || parseInt(a.num||0)-parseInt(b.num||0));
-    const rows = [['학년','반','번호','이름','유형','점수','만점','시작','제출','소요','시간초과','이탈횟수','붙여넣기차단횟수','입장횟수','상태']];
-    progs.forEach(p => rows.push([p.grade,p.class,p.num,p.name,p.form||'',p.totalScore??'',p.totalPoints??'',fmtTs(p.startTime),fmtTs(p.submitTime),fmtElapsed(elapsedOf(p)),p.late?'O':'',p.alertCount||0,p.pasteBlockCount||0,p.enterCount||0,p.status]));
-    // 0점이 빈칸이 되지 않게 ?? 사용. =,+,-,@로 시작하는 값은 엑셀이 수식으로
-    // 실행하므로(진행 기록의 이름은 학생 쪽에서 쓴다) 앞에 '를 붙인다.
-    const cell = c => { let v = String(c ?? ''); if (/^[=+\-@]/.test(v)) v = "'" + v; return `"${v.replace(/"/g,'""')}"`; };
-    const csv = rows.map(r=>r.map(cell).join(',')).join('\n');
-    const blob = new Blob(['﻿'+csv], { type: 'text/csv;charset=utf-8;' });
+    sortProgs(progs);
+    const csv = csvText(progs);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `exam_results_${asId.replace(':', '_')}.csv`;
