@@ -894,6 +894,7 @@ setuk/{과목ID}_{학생ID}   (선생님만)
 - 이 파일이 `firebase-config`를 import 하지 않는 이유: admin.kakainfo.com 이 kakainfo.com/kaka/db.js 를 불러 써도 로그인 상태(origin마다 따로)가 갈라지지 않게, 화면의 공통 스크립트가 자기 origin 의 db·auth 를 넘긴다. Firebase 앱은 같은 프로젝트에 두 번 `initializeApp` 하지 않는다(로그인이 따로 놀아 로그아웃처럼 보임).
 - **화면 옮기기 범위**: kaká 화면만, 여러 번에 나눠서. 빼는 곳 — `k/record`·`k/setuk`(세특 끝날 때까지), 4단계 다시 짓는 다섯 화면(처음부터 이 통로로), `vibe/*`(자동 생성), ohlog·ohnotion·ohshrt·ohsettle.
 - **미룬 것**: `teachers/{이메일}` 컬렉션과 `isAdmin()` 교체(운영 규칙 배포라 먼저 아래 시험이 통과해야 함), `files.js`의 드라이브 업로드(§9.5는 세특 확정 뒤 5단계 — 그 전에 새 업로드만 갈라지면 내 자료가 둘로 나뉨).
+- **시험 1(에뮬레이터, 2026-12-12 통과)**: `ohweb-rules-test/teacher-token.test.mjs`(`npm run test:teacher-token`) — 학생 커스텀 토큰(iss·sub·aud·uid·클레임 `role·sid·cls`)이 교사 프로젝트 Auth에 받아들여지고, 받은 로그인 토큰의 클레임으로 규칙이 "본인 것만·내 반만"을 가르는 것까지 10개 확인. 에뮬레이터는 서명·IAM을 안 보므로 **실제 Google이 다른 프로젝트 서비스 계정 서명을 받아 주는지는 아직 미확인(시험 2: 빈 프로젝트 하나)**.
 - **먼저 확인할 것(시험)**: 서버가 교사 프로젝트용 커스텀 토큰을 만들고(교사가 서비스 계정에 '토큰 만들기' 역할을 줌) 그 프로젝트에 `signInWithCustomToken`이 되는지. 빈 Firebase 프로젝트 하나가 필요하다(사용자가 만든다). 이게 안 되면 §9.2 학생 로그인 설계를 바꾼다 — 그래서 어느 화면도 이 시험 전에는 교사 DB로 돌리지 않는다.
 - **정해야 할 둘(예/아니오)**: ① 학생 제출물·점수·관찰·세특을 교사 DB에 둔다 ② 규칙·색인은 내 도구(`deploy-rules.sh --teachers`)로 올린다.
 

@@ -1,0 +1,12 @@
+rules_version = '2';
+// 시험용: 학생 커스텀 토큰의 클레임(sid·cls)으로 "본인 것만" 판단하는 교사 규칙 뼈대.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /work/{sid} {
+      allow read, write: if request.auth != null && request.auth.token.role == 'student' && request.auth.token.sid == sid;
+    }
+    match /classes/{cls} {
+      allow read: if request.auth != null && request.auth.token.cls == cls;
+    }
+  }
+}
