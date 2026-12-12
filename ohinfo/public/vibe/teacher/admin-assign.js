@@ -2,12 +2,12 @@
 import { db, auth } from './firebase-config.js';
 import { collection, getDocs, deleteDoc, doc, query, where, orderBy, getDoc, serverTimestamp, writeBatch, updateDoc, deleteField } from '/vibe/shared/fake-firebase/firebase-firestore.js';
 import { COMCI, periodTimes, hm as hmMin } from './k/now-class.js';
-import { ST } from './admin-state.js?v=20261212a';
-import { confirmDialog, showLoading, toast } from './admin-core.js?v=20261212a';
-import { asOpen, hm, lockLabel, lockLive, lockOf, tsOf } from './admin-legacy.js?v=20261212a';
-import { examById, examFormsOf, renderExamCtx } from './admin-exam.js?v=20261212a';
-import { live } from './admin-live.js?v=20261212a';
-import { escHtml, jsArg } from './admin-grade.js?v=20261212a';
+import { ST } from './admin-state.js?v=20261212b';
+import { confirmDialog, showLoading, toast } from './admin-core.js?v=20261212b';
+import { asOpen, hm, lockLabel, lockLive, lockOf, tsOf } from './admin-legacy.js?v=20261212b';
+import { examById, examFormsOf, renderExamCtx } from './admin-exam.js?v=20261212b';
+import { live } from './admin-live.js?v=20261212b';
+import { escHtml, jsArg } from './admin-grade.js?v=20261212b';
 
   // ── 배정 관리 ──
   window.onAsGradeChange = () => {

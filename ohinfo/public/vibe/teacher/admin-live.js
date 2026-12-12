@@ -2,11 +2,11 @@
 import { db } from './firebase-config.js';
 import { collection, getDocs, doc, query, where, orderBy, getDoc, onSnapshot } from '/vibe/shared/fake-firebase/firebase-firestore.js';
 import { seatLayout } from './k/obs-core.js';
-import { ST } from './admin-state.js?v=20261212a';
-import { appKey, showLoading, toast } from './admin-core.js?v=20261212a';
-import { attachAnswers, examFormsOf } from './admin-exam.js?v=20261212a';
-import { elapsedOf, fmtElapsed, fmtTs, normGC, tsMs } from './admin-assign.js?v=20261212a';
-import { ensureAnswerKo, escHtml, jsArg, loadQGrade } from './admin-grade.js?v=20261212a';
+import { ST } from './admin-state.js?v=20261212b';
+import { appKey, showLoading, toast } from './admin-core.js?v=20261212b';
+import { attachAnswers, examFormsOf } from './admin-exam.js?v=20261212b';
+import { elapsedOf, fmtElapsed, fmtTs, normGC, tsMs } from './admin-assign.js?v=20261212b';
+import { ensureAnswerKo, escHtml, jsArg, loadQGrade } from './admin-grade.js?v=20261212b';
 
   // ── 실시간 현황판 ──
   // exam_progress(asId==선택 배정)를 onSnapshot으로 구독해 학생 카드로 보여준다.
