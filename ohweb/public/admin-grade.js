@@ -2,10 +2,10 @@
 import { db } from './firebase-config.js';
 import { collection, getDocs, doc, query, where, setDoc, getDoc, serverTimestamp, writeBatch, updateDoc, deleteField } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { syncExamToScore, examWarn } from './exam-score-sync.js?v=20261127a';
-import { ST } from './admin-state.js?v=20261212a';
-import { showLoading, toast } from './admin-core.js?v=20261212a';
-import { gtranslate } from './admin-legacy.js?v=20261212a';
-import { attachAnswers } from './admin-exam.js?v=20261212a';
+import { ST } from './admin-state.js?v=20261212b';
+import { showLoading, toast } from './admin-core.js?v=20261212b';
+import { gtranslate } from './admin-legacy.js?v=20261212b';
+import { attachAnswers } from './admin-exam.js?v=20261212b';
 
   // ── 학생 답 한국어 번역 ──
   // 영어·중국어·러시아어로 시험을 본 학생의 단답형·서술형 답을 채점 화면(문항별 채점,
@@ -90,9 +90,9 @@ import { attachAnswers } from './admin-exam.js?v=20261212a';
         const cur = r.teacherGradedAt || published || !qgNeeds(r) ? (r.type === 'mc' && r.feedback === 'manual' && !r.teacherGradedAt ? (r.check === 'correct' ? max : 0) : (r.score ?? 0)) : '';
         const reason = qgAuto(r.feedback) || r.feedback === 'manual' ? '' : (r.feedback || '');
         const btns = quick ? Array.from({ length: max + 1 }, (_, s) => `<button type="button" class="btn sm ${String(cur) === String(s) ? 'accent' : 'ghost'}" style="min-width:34px;padding:4px 0;" onclick="qgScore(${jsArg(r.docId)},${s})">${s}</button>`).join('') : '';
-        return `<div class="qg-card" id="qg_${escHtml(r.docId)}" style="border:1px solid ${done ? 'var(--border-card)' : 'rgba(245,158,11,0.55)'};border-radius:14px;padding:12px 14px;margin-bottom:10px;background:var(--glass);">
+        return `<div class="qg-card" id="qg_${escHtml(r.docId)}" style="border-bottom:1px solid var(--border-card);padding:14px 2px;">
           <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:0.82rem;margin-bottom:6px;">
-            <span><b>${escHtml(r.grade || '-')}-${escHtml(r.class || '-')} ${escHtml(r.num || '')}번 ${escHtml(r.name || '')}</b>${p?.form ? ` · ${escHtml(p.form)}형` : ''}${examWarn(p) ? ` <span style="color:#b45309;font-weight:700;">${escHtml(examWarn(p).split(' — ')[0])}</span>` : ''}</span>
+            <span><b>${escHtml(r.grade || '-')}-${escHtml(r.class || '-')} ${escHtml(r.num || '')}번 ${escHtml(r.name || '')}</b>${p?.form ? ` · ${escHtml(p.form)}형` : ''}${examWarn(p) ? ` <span style="color:#b45309;font-weight:700;"><svg width="13" height="13" style="vertical-align:-2px;margin-right:3px;"><use href="#ic-alert"/></svg>${escHtml(examWarn(p).split(' — ')[0].replace(/^⚠\s*/, ''))}</span>` : ''}</span>
             <span>${published ? pill('공개됨', 'rgba(34,197,94,0.15)', '#16a34a') : done ? pill('채점함', 'rgba(120,120,120,0.14)', 'var(--sub)') : pill('채점 전', 'rgba(245,158,11,0.18)', '#b45309')}</span>
           </div>
           <div style="white-space:pre-wrap;word-break:break-word;font-size:0.92rem;line-height:1.55;padding:10px 12px;border-radius:10px;background:var(--glass-strong);">${val.trim() ? escHtml(val) : '<span style="color:var(--sub);">(빈 답)</span>'}</div>${koBox(r)}

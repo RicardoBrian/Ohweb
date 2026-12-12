@@ -2,12 +2,12 @@
 import { db } from './firebase-config.js';
 import { collection, addDoc, getDocs, deleteDoc, doc, query, where, orderBy, setDoc, getDoc, serverTimestamp, writeBatch, updateDoc, deleteField } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import * as QCSV from './exam-qcsv.js?v=20261104a';
-import { ST } from './admin-state.js?v=20261212a';
-import { confirmDialog, showLoading, toast, translateTexts } from './admin-core.js?v=20261212a';
-import { isGarbled } from './admin-people.js?v=20261212a';
-import { asOpen } from './admin-legacy.js?v=20261212a';
-import { fillAsPeriods, loadAssignList, loadAssignSelect, renderAssignList } from './admin-assign.js?v=20261212a';
-import { escHtml, jsArg } from './admin-grade.js?v=20261212a';
+import { ST } from './admin-state.js?v=20261212b';
+import { confirmDialog, showLoading, toast, translateTexts } from './admin-core.js?v=20261212b';
+import { isGarbled } from './admin-people.js?v=20261212b';
+import { asOpen } from './admin-legacy.js?v=20261212b';
+import { fillAsPeriods, loadAssignList, loadAssignSelect, renderAssignList } from './admin-assign.js?v=20261212b';
+import { escHtml, jsArg } from './admin-grade.js?v=20261212b';
 
   // ── 시험 관리 ──
     let activeExamSubTab = 'list';

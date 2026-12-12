@@ -1,10 +1,10 @@
 // 시험 관리(admin.html) — 학교·CSV·학생·앱 공개. admin.html 안의 스크립트를 나눈 것(2026-12-12): 동작은 그대로.
 import { db, auth } from './firebase-config.js';
 import { collection, addDoc, getDocs, deleteDoc, doc, query, orderBy, setDoc, getDoc, serverTimestamp, writeBatch, updateDoc, deleteField } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { ST } from './admin-state.js?v=20261212a';
-import { APPS, appKey, confirmDialog, nv, showLoading, toast } from './admin-core.js?v=20261212a';
-import { inScope } from './admin-assign.js?v=20261212a';
-import { escHtml, jsArg } from './admin-grade.js?v=20261212a';
+import { ST } from './admin-state.js?v=20261212b';
+import { APPS, appKey, confirmDialog, nv, showLoading, toast } from './admin-core.js?v=20261212b';
+import { inScope } from './admin-assign.js?v=20261212b';
+import { escHtml, jsArg } from './admin-grade.js?v=20261212b';
 
   // ── 학교 관리 ──
   async function loadSchools() {

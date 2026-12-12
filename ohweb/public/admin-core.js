@@ -1,6 +1,6 @@
 // 시험 관리(admin.html) — 공통(유틸·번역·토스트·확인창). admin.html 안의 스크립트를 나눈 것(2026-12-12): 동작은 그대로.
-import { buildPaddletDropdowns } from './admin-legacy.js?v=20261212a';
-import { initExamSection } from './admin-exam.js?v=20261212a';
+import { buildPaddletDropdowns } from './admin-legacy.js?v=20261212b';
+import { initExamSection } from './admin-exam.js?v=20261212b';
 
   // 앱 목록 정의
   export const APPS = [
