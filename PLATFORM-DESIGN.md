@@ -907,6 +907,7 @@ setuk/{과목ID}_{학생ID}   (선생님만)
   - 서버: `dbFor(env, tag, teacher)`(교사 프로젝트 REST, 같은 서비스 계정 토큰), `teacherFor(roster, student)`(classKeys 로 찾기, 마스터는 항상 내 DB), `mintStudentToken`(IAM signJwt) — `student-api.js`. `POST /api/teacher-token {studentDocId, idToken}` → `{ teacher: null }`(지금은 모두) 또는 `{ teacher:{ email, name, firebase, token } }`. 시험 `test:teacher-api` 9개.
   - 배포: `tools/dev/deploy-rules.sh --teachers [프로젝트ID]`.
   - 아직: **화면을 `teacherDb()` 로 옮기기**(배치로), 학생 화면의 `signInWithCustomToken`, `isAdmin()` → 교사 목록 교체(운영 규칙 전체 손질이라 따로), `files.js`.
+- **시험 3(운영 서버 끝까지, 2026-12-13)**: 실제 `kakainfo.com/api/teacher-token` → 테스트 학생(`tester-ai-1-1`)으로 로그인 → ① 교사 연결 전 `{teacher:null}` ② 운영 DB에 임시 `teachers/live-probe`(시험 프로젝트·`classKeys:['2026인공지능일반|1|1']`)를 쓰고 ③ 같은 요청이 `teacher`+커스텀 토큰을 돌려줌 ④ 그 토큰으로 `kaka-teacher-spike-1212`에 로그인되고 클레임 `{role:student,sid,cls:'1-1'}` ⑤ 교사 규칙: 본인 `work`·내 반 `live` 읽기 200, 남의 `work`·다른 반 `live`·`meta`는 403, 학생 쓰기 403 ⑥ 임시 문서는 같은 스크립트에서 바로 지움(확인 404). 13개 전부 통과. 학생 화면은 아직 이 길을 부르지 않으므로(`stu.js` 미연결) 이 시험 동안 실제 학생에게 영향 없음.
 - **먼저 확인할 것(시험)**: 서버가 교사 프로젝트용 커스텀 토큰을 만들고(교사가 서비스 계정에 '토큰 만들기' 역할을 줌) 그 프로젝트에 `signInWithCustomToken`이 되는지. 빈 Firebase 프로젝트 하나가 필요하다(사용자가 만든다). 이게 안 되면 §9.2 학생 로그인 설계를 바꾼다 — 그래서 어느 화면도 이 시험 전에는 교사 DB로 돌리지 않는다.
 - **정해야 할 둘(예/아니오)**: ① 학생 제출물·점수·관찰·세특을 교사 DB에 둔다 ② 규칙·색인은 내 도구(`deploy-rules.sh --teachers`)로 올린다.
 

@@ -25,6 +25,7 @@
 - 새 백업이 필요하면 같은 방식(운영 읽기 전용 덤프 → zip → 드라이브)으로. 운영 DB에 시험용 데이터를 새로 만들지 않는다(필요하면 먼저 물어봄).
 
 ## 5. 사람만 할 수 있는 것 (열려 있음)
+- 교사 토큰 길은 2026-12-13에 운영 서버로 끝까지 확인했다(§9, 시험 3). 다시 확인하려면 임시 `teachers` 문서를 쓰고 같은 날 바로 지우는 방식으로.
 - [ ] **임시 서명 권한 회수** — 교사 토큰 시험 때 내 계정에 잠깐 준 권한. 터미널에서:
   `gcloud iam service-accounts remove-iam-policy-binding firebase-adminsdk-fbsvc@ohweb-93062.iam.gserviceaccount.com --member=user:<내 구글 계정> --role=roles/iam.serviceAccountTokenCreator --project ohweb-93062`
   (`iamcredentials` API는 켜 둔 채로 — 교사 토큰 발급에 필요.)
