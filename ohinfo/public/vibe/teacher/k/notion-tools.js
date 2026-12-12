@@ -1,5 +1,5 @@
 // 노션에서 가져온 블록의 옛 도구 링크를 kaká 수업 도구 블록으로 (PLATFORM-DESIGN §8.18) — 순수 함수.
-// 노션에서 모두 가져오기(notion-batch.js)가 쓰고, 이미 가져온 차시는 tools/kaka-migrate/toolize.mjs 가 같은 규칙으로 고친다.
+// 노션에서 모두 가져오기(notion-batch.js)가 쓰고, 이미 가져온 차시는 옛 tools/kaka-migrate/toolize.mjs(지움, git 기록)가 같은 규칙으로 고쳤다.
 //  - 안내 상자·문단에 앱인벤터 테스트 화면(ai2.kakainfo.com) 링크 → 앱 인벤터 실행기(실행해 보고 제출)
 //  - 코랩(colab.research.google.com) 링크 → 코랩(새 노트북 열기 + 공유 링크 제출). 상자의 나머지 글은 도구 설명으로
 //  - 스크래치(scratch.mit.edu, 작품 임베드 말고) 링크 → 스크래치(사이트 안에서 만들고 저절로 저장)

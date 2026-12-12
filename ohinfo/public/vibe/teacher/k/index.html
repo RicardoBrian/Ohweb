@@ -76,7 +76,7 @@ async function loadChecks() {
 const names = (list, key = 'name', n = 3) => { const ns = list.map(x => x[key]).filter(Boolean); return ns.slice(0, n).join(', ') + (ns.length > n ? ` 외 ${ns.length - n}명` : ''); };
 function lessonById(id) { for (const c of courses) { const l = (lessonsBy[c.id] || []).find(x => x.id === id); if (l) return { c, l }; } return null; }
 
-// 노션에서 옮기는 중인 차시(tools/kaka-migrate)의 본문을 선생님이 들어올 때 저절로 가져온다(PLATFORM-DESIGN §8.18)
+// 노션에서 옮기는 중인 차시(옛 tools/kaka-migrate, 2026-12-12 지움 — git 기록)의 본문을 선생님이 들어올 때 저절로 가져온다(PLATFORM-DESIGN §8.18)
 let importing = false;
 async function autoImport() {
   const todo = courses.filter(c => c.status !== 'archived' && pendingNotion(lessonsBy[c.id] || []).length);
