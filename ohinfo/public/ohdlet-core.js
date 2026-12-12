@@ -4,9 +4,9 @@ import { collection, query, where, getDocs, documentId, updateDoc, doc } from 'h
 import { saveSession, loadSession, clearSession, verifyStudentAuth, authReady } from './session.js';
 import { changeStudentPassword, AuthError } from './student-auth.js';
 import { escHtml, safePhotoUrl } from './escape.js';
-import { ST } from './ohdlet-state.js?v=202612120002';
-import { getHidden } from './ohdlet-board.js?v=202612120002';
-import { cancelEdit } from './ohdlet-posts.js?v=202612120002';
+import { ST } from './ohdlet-state.js?v=202612120004';
+import { getHidden } from './ohdlet-board.js?v=202612120004';
+import { cancelEdit } from './ohdlet-posts.js?v=202612120004';
 
 
 // ── 세션 체크 ──
@@ -484,6 +484,9 @@ export function pwCancel() { document.getElementById('pwOverlay').classList.remo
 // ── 다크모드 ──
 export function toggleDark() { document.body.classList.toggle('dark'); localStorage.setItem('dark', document.body.classList.contains('dark') ? '1' : '0'); }
 if (localStorage.getItem('dark') === '1') document.body.classList.add('dark');
+// kaká 색은 html data-theme 를 따른다 — 어두운 모드 단추(body.dark)와 맞춘다
+{ const html = document.documentElement, syncDark = () => { if (document.body.classList.contains('dark')) html.dataset.theme = 'dark'; else if (localStorage.getItem('dark') === '0') html.dataset.theme = 'light'; else delete html.dataset.theme; };
+  new MutationObserver(syncDark).observe(document.body, { attributes: true, attributeFilter: ['class'] }); syncDark(); }
 
 // ── 모바일 메뉴 ──
 export function toggleMobileMenu() { document.getElementById('mobileMenu').classList.toggle('open'); }
