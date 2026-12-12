@@ -42,6 +42,7 @@
     "test:kaka-record": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node kaka-record.e2e.mjs\"",
     "test:kaka-grade": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node kaka-grade.e2e.mjs\"",
     "test:kaka-assessblock": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node kaka-assessblock.e2e.mjs\"",
+    "test:admin": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node admin.e2e.mjs\"",
     "test:exam-live": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node exam-live.e2e.mjs\""
   },
   "devDependencies": {
