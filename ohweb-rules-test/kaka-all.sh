@@ -13,7 +13,7 @@ for t in teacher-api; do
 done
 out=$(npx firebase emulators:exec --only firestore --project teacher-x "node teacher-rules.test.mjs" 2>&1)
 if grep -qE "^❌" <<<"$out"; then fail=1; echo "❌ teacher-rules"; else echo "✅ teacher-rules — $(grep -c '^✅' <<<"$out") checks"; fi
-for t in kaka-course kaka-doc kaka-student kaka-python kaka-flow kaka-scratch kaka-tools kaka-ailab kaka-present kaka-move kaka-obs kaka-assess kaka-record kaka-grade kaka-assessblock kaka-absent; do
+for t in ohdlet kaka-course kaka-doc kaka-student kaka-python kaka-flow kaka-scratch kaka-tools kaka-ailab kaka-present kaka-move kaka-obs kaka-assess kaka-record kaka-grade kaka-assessblock kaka-absent; do
   out=$(npx firebase emulators:exec --only firestore,auth --project ohweb-93062 "node $t.e2e.mjs" 2>&1)
   n=$(grep -c "^✅" <<<"$out" || true)
   if grep -qE "^❌|실패" <<<"$out"; then fail=1; echo "❌ $t — $n passed"; grep -E "^❌" <<<"$out" | sed 's/^/   /'; else echo "✅ $t — $n checks"; fi
