@@ -4,9 +4,9 @@ import { collection, query, where, getDocs, documentId, updateDoc, doc } from 'h
 import { saveSession, loadSession, clearSession, verifyStudentAuth, authReady } from './session.js';
 import { changeStudentPassword, AuthError } from './student-auth.js';
 import { escHtml, safePhotoUrl } from './escape.js';
-import { ST } from './ohdlet-state.js?v=202612120004';
-import { getHidden } from './ohdlet-board.js?v=202612120004';
-import { cancelEdit } from './ohdlet-posts.js?v=202612120004';
+import { ST } from './ohdlet-state.js?v=202612120005';
+import { getHidden } from './ohdlet-board.js?v=202612120005';
+import { cancelEdit } from './ohdlet-posts.js?v=202612120005';
 
 
 // ── 세션 체크 ──
