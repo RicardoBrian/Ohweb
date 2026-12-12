@@ -2,9 +2,9 @@
 import { db } from './firebase-config.js';
 import { doc, onSnapshot } from '/vibe/shared/fake-firebase/firebase-firestore.js';
 import { authReady } from './session.js';
-import { SESSION, closeKeyboard, closeMobileMenu, closeModal, closePopup, handleModalClick, kbBackspace, kbInsert, modalNav, openModal, pwCancel, pwConfirm, toggleDark, toggleMobileMenu, toggleShift } from './ohdlet-core.js?v=202612120004';
-import { filterPosts, goHome, manualRefresh, navLogoClick, setLanguage, setSort, slideNext, slidePrev, slideTo, toggleAdmin, toggleLikeUI } from './ohdlet-board.js?v=202612120004';
-import { cancelEdit, delAdminClass, editAdminUI, handleEditClick, handleFiles, handlePinClick, openDelete, resetAdminForm, saveAdminClass, submitPost, toggleClassStatus } from './ohdlet-posts.js?v=202612120004';
+import { SESSION, closeKeyboard, closeMobileMenu, closeModal, closePopup, handleModalClick, kbBackspace, kbInsert, modalNav, openModal, pwCancel, pwConfirm, toggleDark, toggleMobileMenu, toggleShift } from './ohdlet-core.js?v=202612120005';
+import { filterPosts, goHome, manualRefresh, navLogoClick, setLanguage, setSort, slideNext, slidePrev, slideTo, toggleAdmin, toggleLikeUI } from './ohdlet-board.js?v=202612120005';
+import { cancelEdit, delAdminClass, editAdminUI, handleEditClick, handleFiles, handlePinClick, openDelete, resetAdminForm, saveAdminClass, submitPost, toggleClassStatus } from './ohdlet-posts.js?v=202612120005';
 
 // ── window 노출 (onclick 속성 호환) ──
 window.toggleDark = toggleDark;
