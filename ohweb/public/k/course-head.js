@@ -8,7 +8,7 @@ export const MAIN = [['lessons', '수업'], ['assess', '평가'], ['record', '�
 const q = id => encodeURIComponent(id);
 // 안쪽 탭: [키, 이름, 주소(k/ 기준)]. 평가 = 채점 · 시험 관리 · 학기 성적 · 평가 계획, 기록 = 세특 · 관찰 기록 · 학생 기록장
 export const SUB = {
-  assess: [['grade', '채점', id => `course.html?id=${q(id)}#assess`], ['exam', '시험 관리', id => `course.html?id=${q(id)}#exam`],
+  assess: [['grade', '채점', id => `course.html?id=${q(id)}#assess`], ['exam', '시험', id => `course.html?id=${q(id)}#exam`],
     ['sem', '학기 성적', id => `grades.html?course=${q(id)}&tab=sem`], ['plan', '평가 계획', id => `course.html?id=${q(id)}#plan`]],
   record: [['setuk', '세특', id => `setuk.html?course=${q(id)}`], ['obs', '관찰 기록', id => `obs.html?course=${q(id)}`], ['rec', '학생 기록장', id => `record.html?course=${q(id)}`]],
 };
