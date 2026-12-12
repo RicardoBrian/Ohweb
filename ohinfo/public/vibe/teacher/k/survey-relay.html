@@ -56,7 +56,7 @@ function paint() {
   $('#all').title = sentN() === 0 ? '먼저 한 명을 넘겨서 구글 폼에 들어갔는지 확인하세요' : '';
   $('#msg').textContent = `낸 학생 ${items.length}명 · 넘김 ${sentN()}명` + (sentN() === 0 && items.length ? ' · 먼저 한 명만 골라 넘겨 구글 폼을 확인하세요' : '');
 }
-async function load() { try { items = (await call('list')).items; } catch (e) { toast(e.message); items = []; } paint(); }
+async function load() { try { items = (await call('list')).items || []; } catch (e) { toast(e.message); items = []; } paint(); }
 async function relay(ids) {
   if (busy || !ids.length) return; busy = true; paint();
   try {
