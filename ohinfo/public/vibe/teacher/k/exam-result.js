@@ -32,7 +32,7 @@ export function resultView(st, course) {
     ${shown.length ? `<table class="k-table er-table"><thead><tr><th>반·번호</th><th>이름</th><th>유형</th><th>점수</th><th>제출</th><th>소요</th><th title="화면 이탈 횟수(경고용)">이탈</th><th>상태</th></tr></thead><tbody>${rows}</tbody></table>`
       : '<p class="k-muted">아직 결과가 없어요. 학생이 시험에 들어오면 여기에 나타납니다.</p>'}
     <div class="row" style="margin-top:var(--space-4)"><button type="button" class="k-btn k-btn--sm" data-er-csv${shown.length ? '' : ' disabled'}>엑셀(CSV)로 내려받기</button>
-      <a class="k-btn k-btn--sm k-btn--ghost" href="../admin.html?course=${q(course.id)}#grade=${q(st.examId)}">문항별 채점</a>
+      <button type="button" class="k-btn k-btn--sm k-btn--ghost" data-er-grade>문항별 채점</button>
       <a class="k-btn k-btn--sm k-btn--ghost" href="../admin.html?course=${q(course.id)}#open=${q(st.examId)}&tab=results">PDF·실시간 현황</a></div>`;
 }
 export const RESULT_CSS = `.er-cls { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-bottom: var(--space-3); }
@@ -42,8 +42,9 @@ export const RESULT_CSS = `.er-cls { display: flex; flex-wrap: wrap; gap: var(--
   .er-stat { display: grid; gap: 2px; } .er-stat b { font: 600 22px/28px var(--font-sans); } .er-stat span { color: var(--ink-3); font: 500 13px/18px var(--font-sans); }
   .row a.k-btn { text-decoration: none; }
   .er-table { max-width: 860px; } .er-warn { color: var(--danger); }`;
-export function onResultClick(b, { st, render, back }) {
+export function onResultClick(b, { st, render, back, openGrade }) {
   const d = b.dataset;
+  if ('erGrade' in d) { openGrade(st.examId); return true; }
   if ('erBack' in d) { back(); return true; }
   if (d.erCls !== undefined) { st.cls = d.erCls; render(); return true; }
   if ('erCsv' in d) {

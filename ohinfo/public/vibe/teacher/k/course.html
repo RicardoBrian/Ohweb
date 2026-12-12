@@ -75,9 +75,10 @@ import { examGradeRows } from './exam-status.js?v=1213';
 import { loadPlan, planView, openAreas, onPlanClick, weekSelect, loadScoreStatus, scoreHref, PLAN_CSS } from './assess-view.js?v=1206';
 import { weekLabel, areaBase } from './assess-plan.js?v=1201';
 import { courseHead } from './course-head.js?v=1217';
-import { loadExamManage, examManageView, onExamClick, EXAM_CSS } from './exam-manage.js?v=1218';
-import { loadResult, resultView, onResultClick, RESULT_CSS } from './exam-result.js?v=1218';
-document.head.insertAdjacentHTML('beforeend', `<style>${PLAN_CSS}${EXAM_CSS}${RESULT_CSS}</style>`);
+import { loadExamManage, examManageView, onExamClick, EXAM_CSS } from './exam-manage.js?v=1219';
+import { loadResult, resultView, onResultClick, RESULT_CSS } from './exam-result.js?v=1219';
+import { loadGrade, gradeView, onGradeClick, onGradeChange, GRADE_CSS } from './exam-grade.js?v=1219';
+document.head.insertAdjacentHTML('beforeend', `<style>${PLAN_CSS}${EXAM_CSS}${RESULT_CSS}${GRADE_CSS}</style>`);
 
 await requireAdmin();
 const id = new URLSearchParams(location.search).get('id');
@@ -87,7 +88,9 @@ const TABS = [['lessons', '수업'], ['assess', '평가'], ['setup', '설정']];
 const h0 = location.hash.slice(1);
 if (h0 === 'record' && id) location.replace(`setuk.html?course=${encodeURIComponent(id)}`);
 const resultId0 = h0.startsWith('result=') ? decodeURIComponent(h0.slice(7)) : '';
-let tab = h0 === 'plan' || h0 === 'exam' || resultId0 ? 'assess' : TABS.some(t => t[0] === h0) ? h0 : 'lessons', planMode = h0 === 'plan', examMode = h0 === 'exam' || !!resultId0, resultId = resultId0, resultSt = null;
+const gm0 = h0.match(/^grade=([^&]+)(?:&as=(.+))?$/);
+let gradeId = gm0 ? decodeURIComponent(gm0[1]) : '', gradeAs = gm0?.[2] ? decodeURIComponent(gm0[2]) : '', gradeSt = null;
+let tab = h0 === 'plan' || h0 === 'exam' || resultId0 || gradeId ? 'assess' : TABS.some(t => t[0] === h0) ? h0 : 'lessons', planMode = h0 === 'plan', examMode = h0 === 'exam' || !!resultId0, resultId = resultId0, resultSt = null;
 let course, lessons = [], exams = null, plan = null, scoreSt = null, examMg = null;
 const ref = () => doc(db, 'courses', id);
 
@@ -108,12 +111,13 @@ function render() {
   const open = tab === 'assess' && planMode ? openAreas() : new Set();
   window.__kakaOpen = open;
   document.title = `${courseLabel(course)} · kaká`;
-  document.body.innerHTML = header('course', id) + `<main class="k-page">${courseHead(course, tab, planMode ? 'plan' : examMode ? 'exam' : 'grade', { counts: { lessons: lessons.length } })}
-    <div id="body">${tab === 'lessons' ? vLessons() : tab === 'assess' ? (planMode ? vPlan() : examMode ? vExam() : vAssess()) : vSetup()}</div></main>`;
+  document.body.innerHTML = header('course', id) + `<main class="k-page">${courseHead(course, tab, planMode ? 'plan' : examMode && !gradeId ? 'exam' : 'grade', { counts: { lessons: lessons.length } })}
+    <div id="body">${tab === 'lessons' ? vLessons() : tab === 'assess' ? (planMode ? vPlan() : gradeId ? vGrade() : examMode ? vExam() : vAssess()) : vSetup()}</div></main>`;
+  if (tab === 'assess' && gradeId && !gradeSt) loadGradeSt();
   if (tab === 'assess' && examMode && resultId && !resultSt) loadResultSt();
-  if (tab === 'assess' && examMode && !examMg) loadExamMg();
-  if (tab === 'assess' && !planMode && !examMode && !exams) loadExams();
-  if (tab === 'assess' && !planMode && !examMode && !scoreSt) loadScoreSt();
+  if (tab === 'assess' && examMode && !gradeId && !examMg) loadExamMg();
+  if (tab === 'assess' && !planMode && !examMode && !gradeId && !exams) loadExams();
+  if (tab === 'assess' && !planMode && !examMode && !gradeId && !scoreSt) loadScoreSt();
 }
 
 const weekOf = wid => weekLabel(plan?.weeks?.find(w => w.id === wid));
@@ -170,6 +174,16 @@ async function loadResultSt() {
   try { resultSt = await loadResult(course, resultId); } catch (err) { resultSt = { examId: resultId, title: resultId, progs: [], cls: '' }; toast('결과를 불러오지 못했습니다: ' + (err.code || err.message)); }
   render();
 }
+const vGrade = () => gradeSt && gradeSt !== 'loading' ? gradeView(gradeSt, course) : skel(4);
+async function loadGradeSt() {
+  gradeSt = 'loading';
+  try { gradeSt = await loadGrade(course, gradeId, gradeAs); } catch (err) { gradeSt = { examId: gradeId, asId: gradeAs, title: gradeId, progs: [], results: [], questions: [], qId: '', onlyTodo: false }; toast('채점할 답을 불러오지 못했습니다: ' + (err.code || err.message)); }
+  render();
+}
+const openGrade = (eid, as = '') => { gradeId = eid; gradeAs = as; gradeSt = null; examMode = true; resultId = ''; history.replaceState(null, '', '#grade=' + encodeURIComponent(eid) + (as ? '&as=' + encodeURIComponent(as) : '')); scrollTo(0, 0); render(); };
+const closeGrade = () => { gradeId = ''; gradeAs = ''; gradeSt = null; examMode = true; history.replaceState(null, '', '#exam'); scrollTo(0, 0); render(); };
+// 평가 탭 채점 표의 연필 링크(#grade=…)는 같은 화면 안에서 연다
+addEventListener('hashchange', () => { const m = location.hash.slice(1).match(/^grade=([^&]+)(?:&as=(.+))?$/); if (!m) return; tab = 'assess'; planMode = false; resultId = ''; resultSt = null; gradeId = decodeURIComponent(m[1]); gradeAs = m[2] ? decodeURIComponent(m[2]) : ''; gradeSt = null; examMode = true; scrollTo(0, 0); render(); });
 const openResult = rid => { resultId = rid; resultSt = null; history.replaceState(null, '', '#result=' + encodeURIComponent(rid)); scrollTo(0, 0); render(); };
 const closeResult = () => { resultId = ''; resultSt = null; history.replaceState(null, '', '#exam'); scrollTo(0, 0); render(); };
 async function loadScoreSt() {
@@ -206,10 +220,10 @@ function examTable(x) {
   return `<table class="k-table gtable"><thead><tr><th>반</th><th>제출</th><th>문항 채점</th><th><span class="k-sr">채점 열기</span></th></tr></thead><tbody>
     ${x.rows.map(r => `<tr><td>${esc(classLabel(r.cls))}${r.open ? ' ' + chip('live', '열림') : ''}</td>
       <td class="num">${r.submitted}${r.total ? `/${r.total}` : ''}명 ${bar(r.submitted, r.total)}</td>${cell(r)}
-      <td>${ib(`../admin.html?course=${encodeURIComponent(id)}#grade=${encodeURIComponent(x.examId)}&as=${encodeURIComponent(r.asId)}`, 'pencil', `${classLabel(r.cls)} 문항별 채점(시험 관리)`)}</td></tr>`).join('')}
+      <td>${ib(`#grade=${encodeURIComponent(x.examId)}&as=${encodeURIComponent(r.asId)}`, 'pencil', `${classLabel(r.cls)} 문항별 채점`)}</td></tr>`).join('')}
     </tbody></table>`;
 }
-const examTitle = x => `${x.open ? chip('live', '시험 중') : ''}${ib(`../admin.html?course=${encodeURIComponent(id)}#grade=${encodeURIComponent(x.examId)}`, 'pencil', '이 시험 전체 문항별 채점(시험 관리)')}`;
+const examTitle = x => `${x.open ? chip('live', '시험 중') : ''}${ib(`#grade=${encodeURIComponent(x.examId)}`, 'pencil', '이 시험 전체 문항별 채점')}`;
 function vAssess() {
   if (!scoreSt || scoreSt === 'loading' || !Array.isArray(exams)) return assessHead() + skel(4);
   const st = scoreSt, used = new Set();
@@ -297,16 +311,18 @@ document.addEventListener('click', e => {
   if (t && !TABS.some(x => x[0] === t)) return;
   e.preventDefault();
   if (t) { tab = t; planMode = examMode = false; } else { tab = 'assess'; planMode = v === 'plan'; examMode = v === 'exam'; }
-  resultId = ''; resultSt = null;
+  resultId = ''; resultSt = null; gradeId = ''; gradeAs = ''; gradeSt = null;
   history.replaceState(null, '', '#' + (planMode ? 'plan' : examMode ? 'exam' : tab)); scrollTo(0, 0); render();
 });
+document.addEventListener('change', e => { if (tab === 'assess' && gradeId && gradeSt && gradeSt !== 'loading') onGradeChange(e.target, { st: gradeSt, render }); });
 document.addEventListener('click', async e => {
   const b = e.target.closest('button');
   if (!b || b.closest('.k-dialog')) return;
   const d = b.dataset;
   try {
-    if (tab === 'assess' && examMode && resultId && resultSt && resultSt !== 'loading' && onResultClick(b, { st: resultSt, render, back: closeResult })) return;
-    if (tab === 'assess' && examMode && !resultId && examMg && examMg !== 'loading' && await onExamClick(b, { course, state: examMg, render, openResult })) return;
+    if (tab === 'assess' && gradeId && gradeSt && gradeSt !== 'loading' && onGradeClick(b, { st: gradeSt, render, back: closeGrade, course })) return;
+    if (tab === 'assess' && examMode && resultId && resultSt && resultSt !== 'loading' && onResultClick(b, { st: resultSt, render, back: closeResult, openGrade })) return;
+    if (tab === 'assess' && examMode && !resultId && examMg && examMg !== 'loading' && await onExamClick(b, { course, state: examMg, render, openResult, openGrade })) return;
     if (tab === 'assess' && await onPlanClick(b, { courseId: id, course, status: () => scoreSt, dropStatus: () => { scoreSt = null; }, plan: () => plan, setPlan: p => { plan = p; window.__kakaPlan = p; }, render })) return;
     if (b.id === 'nt-all') {
       b.disabled = true;
