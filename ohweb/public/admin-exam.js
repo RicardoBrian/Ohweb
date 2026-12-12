@@ -72,7 +72,18 @@ import { escHtml, jsArg } from './admin-grade.js?v=20261213a';
 
   export async function initExamSection() {
     await loadExamList();
-    if (!openGradeFromHash()) window.showExamTab('list');
+    if (!openGradeFromHash() && !openExamFromHash()) window.showExamTab('list');
+  }
+
+  // kaká 과목 [평가] › 시험 관리의 문제·배정·결과 단추 → admin.html?course=<과목>#open=<시험ID>&tab=questions|assign|results
+  function openExamFromHash() {
+    const m = location.hash.match(/^#open=([^&]+)&tab=(questions|assign|results)/);
+    if (!m) return false;
+    const ex = decodeURIComponent(m[1]);
+    if (!ST.exams.some(e => e.id === ex)) return false;
+    history.replaceState(null, '', location.pathname + location.search + '#exam');
+    window.openExam(ex, m[2]);
+    return true;
   }
 
   // kaká 과목 [평가] 탭의 [채점] → admin.html#grade=<시험ID>&as=<배정ID>: 결과 → 문항별 채점을 그 배정으로 바로 연다(화면 이동만, 채점은 그대로).
@@ -88,7 +99,7 @@ import { escHtml, jsArg } from './admin-grade.js?v=20261213a';
     document.getElementById('resModeGrade').className = 'btn sm';
     document.getElementById('resultTable').classList.add('hidden');
     document.getElementById('qGradeBoard').classList.remove('hidden');
-    history.replaceState(null, '', location.pathname + '#exam');
+    history.replaceState(null, '', location.pathname + location.search + '#exam');
     window.showExamTab('results');
     return true;
   }
