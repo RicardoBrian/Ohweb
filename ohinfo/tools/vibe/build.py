@@ -109,7 +109,7 @@ def build_student():
         'ailab.html', 'aicode.html', 'aiapp.html',
         'theme.css', 'student-sky.css', 'ai-themes.css', 'icon.svg', 'logo.png', 'logo.svg', 'apple-touch-icon.png',
         'escape.js', 'page-title.js', 'session.js', 'student-auth.js', 'firebase-config.js',
-        'aicode.js', 'ailab.js', 'ohdlet.css', 'exam.css',
+        'aicode.js', 'ailab.js', 'ohdlet.css', 'ohdlet-kaka.css', 'exam.css',
     ]
     src = ROOT / 'ohinfo/public'
     files += [p.name for p in src.glob('ai-*.js')] + [p.name for p in src.glob('ohdlet*.js')] + [p.name for p in src.glob('exam*.js')]
