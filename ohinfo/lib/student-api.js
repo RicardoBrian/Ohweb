@@ -28,19 +28,20 @@ function pemToBuf(pem) {
   const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out.buffer;
 }
-let _tok = null;
-async function accessToken(sa) {
-  const nowMs = Date.now();
-  if (_tok && _tok.email === sa.client_email && _tok.exp - 300000 > nowMs) return _tok.token;
+const DS_SCOPE = 'https://www.googleapis.com/auth/datastore', CLOUD_SCOPE = 'https://www.googleapis.com/auth/cloud-platform';
+const _toks = new Map();
+async function accessToken(sa, scope = DS_SCOPE) {
+  const nowMs = Date.now(), cached = _toks.get(sa.client_email + scope);
+  if (cached && cached.exp - 300000 > nowMs) return cached.token;
   const enc = new TextEncoder(), now = Math.floor(nowMs / 1000);
-  const unsigned = `${b64u(enc.encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' })))}.${b64u(enc.encode(JSON.stringify({ iss: sa.client_email, scope: 'https://www.googleapis.com/auth/datastore', aud: 'https://oauth2.googleapis.com/token', exp: now + 3600, iat: now })))}`;
+  const unsigned = `${b64u(enc.encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' })))}.${b64u(enc.encode(JSON.stringify({ iss: sa.client_email, scope, aud: 'https://oauth2.googleapis.com/token', exp: now + 3600, iat: now })))}`;
   const key = await crypto.subtle.importKey('pkcs8', pemToBuf(sa.private_key), { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
   const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, enc.encode(unsigned));
   const res = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: `${unsigned}.${b64u(new Uint8Array(sig))}` }) });
   const d = await res.json();
   if (!res.ok) throw new Error('OAuth 토큰 발급 실패: ' + JSON.stringify(d));
-  _tok = { email: sa.client_email, token: d.access_token, exp: nowMs + (Number(d.expires_in) || 3600) * 1000 };
+  _toks.set(sa.client_email + scope, { token: d.access_token, exp: nowMs + (Number(d.expires_in) || 3600) * 1000 });
   return d.access_token;
 }
 
@@ -95,6 +96,12 @@ function makeDb(projectId, token, emulatorHost) {
       for (const x of await r.json()) if (x.found) out[x.found.name.slice(x.found.name.indexOf('/documents/') + 11)] = fromF(x.found.fields);
       return out;
     },
+    // 컬렉션 문서 전부(많지 않은 것만: teachers 등). 100개까지.
+    async list(collectionId) {
+      const r = await fetch(`${base}/${collectionId}?pageSize=100`, { headers });
+      if (!r.ok) throw new Error(`Firestore 목록 실패(${collectionId}): ${(await r.text()).slice(0, 200)}`);
+      return ((await r.json()).documents || []).map(x => ({ id: x.name.split('/').pop(), ...fromF(x.fields) }));
+    },
     async del(path) {
       const r = await fetch(`${base}/${path}`, { method: 'DELETE', headers });
       if (!r.ok && r.status !== 404) throw new Error(`Firestore 지우기 실패(${path}): ${(await r.text()).slice(0, 200)}`);
@@ -117,9 +124,42 @@ export async function openDb(env, tag) {
   return makeDb(sa.project_id, await accessToken(sa));
 }
 
-// 요청한 학생의 수업 데이터가 든 DB(PLATFORM-DESIGN §9.3). 지금은 담당 교사가 나 하나라 openDb 와 같다.
-// 교사 Firebase 를 따로 붙이는 날 teacher(학생 담당 교사 문서)로 갈라 주는 곳은 여기 하나다.
-export async function dbFor(env, tag, teacher = null) { void teacher; return openDb(env, tag); }
+// 요청한 학생의 수업 데이터가 든 DB(PLATFORM-DESIGN §9.3). teacher = teachers/{이메일} 문서(projectId 가 있는 것).
+// teacher 가 없으면 내 DB(지금은 모든 교사가 내 DB). 교사 프로젝트는 그 교사가 우리 서비스 계정에 '데이터 사용자' 역할을 줘야 읽고 쓴다.
+export async function dbFor(env, tag, teacher = null) {
+  if (!teacher?.projectId) return openDb(env, tag);
+  if (env?.FIRESTORE_EMULATOR_HOST) return makeDb(teacher.projectId, 'owner', env.FIRESTORE_EMULATOR_HOST);
+  const sa = loadSa(env, tag); if (!sa) return null;
+  return makeDb(teacher.projectId, await accessToken(sa));
+}
+function loadSa(env, tag) {
+  let sa; try { sa = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_KEY || ''); } catch { sa = null; }
+  if (!sa?.private_key || !sa?.client_email) { console.error(tag + ': FIREBASE_SERVICE_ACCOUNT_KEY 가 없거나 올바르지 않습니다.'); return null; }
+  return sa;
+}
+
+// 학생이 어느 교사 반인지: teachers 문서의 classKeys(['학교|학년|반', …]) 에 들어 있는 교사. 없으면 null(= 내 DB).
+export const classKey = st => `${st.schoolName || ''}|${normGC(st.grade)}|${normGC(st.class)}`;
+export async function teacherFor(roster, student) {
+  if (!roster || student?.isMaster) return null;
+  const key = classKey(student);
+  return (await roster.list('teachers')).find(t => t.projectId && t.serviceAccount && (t.classKeys || []).includes(key)) || null;
+}
+
+// 교사 프로젝트용 학생 커스텀 토큰. 그 프로젝트 자기 서비스 계정(teacher.serviceAccount) 이름으로 서명해야 받아 준다(시험 2) →
+// 우리 서비스 계정이 IAM Credentials signJwt 로 빌려 서명(교사가 우리 계정에 '서비스 계정 토큰 생성자'를 줘야 한다).
+export async function mintStudentToken(env, teacher, studentId, student) {
+  const now = Math.floor(Date.now() / 1000), sa = teacher.serviceAccount;
+  const payload = { iss: sa, sub: sa, aud: 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit', iat: now, exp: now + 3000,
+    uid: `stu-${studentId}`, claims: { role: 'student', sid: studentId, cls: `${normGC(student.grade)}-${normGC(student.class)}`, school: student.schoolName || '' } };
+  if (env?.FIREBASE_AUTH_EMULATOR_HOST) { const e = o => btoa(JSON.stringify(o)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_'); return `${e({ alg: 'none', typ: 'JWT' })}.${e(payload)}.`; }
+  const own = loadSa(env, 'teacher-token'); if (!own) throw new Error('서버 설정 오류');
+  const r = await fetch(`https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${encodeURIComponent(sa)}:signJwt`, { method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await accessToken(own, CLOUD_SCOPE)}` }, body: JSON.stringify({ payload: JSON.stringify(payload) }) });
+  const d = await r.json();
+  if (!r.ok) throw new Error('교사 프로젝트 서명 실패: ' + (d.error?.message || r.status));
+  return d.signedJwt;
+}
 
 // 학생 본인 확인: Auth 이메일은 소문자라 문서 ID를 역산할 수 없다 → 보낸 ID로 만든 이메일과 토큰 이메일을 대조.
 export async function verifyStudent(idToken, studentDocId, env) {

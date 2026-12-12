@@ -1,0 +1,28 @@
+rules_version = '2';
+/**
+ * 교사 Firebase 프로젝트 규칙(PLATFORM-DESIGN §9). 교사마다 같은 파일을 올린다: tools/dev/deploy-rules.sh --teachers
+ *
+ * - 주인 = 교사 구글 로그인(이메일 확인됨)이고 이 프로젝트 meta/owner.email 과 같은 사람. 전부 읽고 쓴다.
+ * - 학생 = 서버(/api/teacher-token)가 이 프로젝트 서비스 계정 이름으로 서명해 준 커스텀 토큰(role='student', sid=학생 ID, cls='학년-반').
+ *   쓰기는 서버(서비스 계정)가 하므로 학생은 읽기만, 그것도 본인 것·본인 반 것만.
+ * - 그 밖에는 모두 거부.
+ */
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner() {
+      return request.auth != null
+          && request.auth.token.email_verified == true
+          && exists(/databases/$(database)/documents/meta/owner)
+          && get(/databases/$(database)/documents/meta/owner).data.email == request.auth.token.email;
+    }
+    function isStudent() { return request.auth != null && request.auth.token.get('role', '') == 'student'; }
+
+    match /meta/{id} { allow read, write: if isOwner(); }
+    // 학생이 읽는 것: 본인 작업·본인 도움 요청
+    match /work/{id}          { allow read, write: if isOwner(); allow read: if isStudent() && resource.data.studentId == request.auth.token.sid; }
+    match /help_requests/{id} { allow read, write: if isOwner(); allow read: if isStudent() && resource.data.studentId == request.auth.token.sid; }
+    // 학생이 읽는 것: 우리 반에 열린 차시 알림(실시간 따라가기용 요약 문서)
+    match /live/{cls}         { allow read, write: if isOwner(); allow read: if isStudent() && request.auth.token.cls == cls; }
+    match /{document=**}      { allow read, write: if isOwner(); }
+  }
+}

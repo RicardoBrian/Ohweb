@@ -1,0 +1,28 @@
+// 교사 프로젝트 규칙(teacher-firestore.rules): 주인·학생(커스텀 토큰 클레임)·남.
+import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
+import { readFileSync } from 'node:fs';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
+const env = await initializeTestEnvironment({ projectId: 'teacher-x', firestore: { rules: readFileSync(new URL('../teacher-firestore.rules', import.meta.url), 'utf8'), host: '127.0.0.1', port: 8181 } });
+await env.clearFirestore();
+await env.withSecurityRulesDisabled(async c => { const db = c.firestore();
+  await setDoc(doc(db, 'meta/owner'), { email: 'teach@school.kr' });
+  await setDoc(doc(db, 'work/A_l1_b1'), { studentId: 'A', text: 'a' }); await setDoc(doc(db, 'work/B_l1_b1'), { studentId: 'B', text: 'b' });
+  await setDoc(doc(db, 'live/2-3'), { lesson: 'l1' }); await setDoc(doc(db, 'live/2-4'), { lesson: 'l2' }); await setDoc(doc(db, 'courses/c1'), { name: 'x' }); });
+const owner = env.authenticatedContext('o', { email: 'teach@school.kr', email_verified: true }).firestore();
+const fakeOwner = env.authenticatedContext('f', { email: 'teach@school.kr', email_verified: false }).firestore();
+const other = env.authenticatedContext('x', { email: 'other@school.kr', email_verified: true }).firestore();
+const stuA = env.authenticatedContext('stu-A', { role: 'student', sid: 'A', cls: '2-3' }).firestore();
+const anon = env.unauthenticatedContext().firestore();
+let n = 0; const t = async (name, p) => { try { await p; console.log('✅', name); n++; } catch (e) { console.log('❌', name, e.message.slice(0, 100)); process.exitCode = 1; } };
+await t('주인: 아무 문서나 읽고 쓴다', assertSucceeds(setDoc(doc(owner, 'courses/c2'), { name: 'y' }).then(() => getDoc(doc(owner, 'work/B_l1_b1')))));
+await t('이메일 확인 안 된 같은 이메일은 거부', assertFails(getDoc(doc(fakeOwner, 'courses/c1'))));
+await t('남의 구글 계정은 거부', assertFails(getDoc(doc(other, 'courses/c1'))));
+await t('학생: 본인 작업 읽기', assertSucceeds(getDoc(doc(stuA, 'work/A_l1_b1'))));
+await t('학생: 남의 작업 읽기 거부', assertFails(getDoc(doc(stuA, 'work/B_l1_b1'))));
+await t('학생: 본인 작업 쓰기 거부(쓰기는 서버만)', assertFails(setDoc(doc(stuA, 'work/A_l1_b1'), { studentId: 'A', text: 'z' })));
+await t('학생: 내 반 live 읽기', assertSucceeds(getDoc(doc(stuA, 'live/2-3'))));
+await t('학생: 다른 반 live 거부', assertFails(getDoc(doc(stuA, 'live/2-4'))));
+await t('학생: 수업 문서(courses)·meta 거부', assertFails(getDoc(doc(stuA, 'courses/c1'))));
+await t('학생: meta/owner 거부', assertFails(getDoc(doc(stuA, 'meta/owner'))));
+await t('로그인 없이 거부', assertFails(getDoc(doc(anon, 'live/2-3'))));
+console.log(`${n}/11 통과`); await env.cleanup();

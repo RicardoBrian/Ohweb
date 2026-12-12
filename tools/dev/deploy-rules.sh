@@ -2,8 +2,24 @@
 # Firestore 규칙(ohweb-firestore.rules) 배포: 지금 운영 규칙 = origin/main 인지 확인 → 이 폴더 파일로 배포 → 다시 받아 같은지 확인.
 # 사용: tools/dev/deploy-rules.sh [--check]   (--check 는 비교만)
 # 운영이 main 과 다르면(누가 콘솔에서 고침) 배포하지 않고 멈춘다.
+# 교사 프로젝트들: tools/dev/deploy-rules.sh --teachers [프로젝트ID]  (teacher-firestore.rules 를 교사 목록(teachers)의 모든 프로젝트, 또는 주어진 하나에 올린다)
 set -euo pipefail
 ROOT=$(git rev-parse --show-toplevel); P=ohweb-93062
+if [ "${1:-}" = "--teachers" ]; then
+  FB="$HOME/code/Ohweb/ohweb-rules-test/node_modules/.bin/firebase"; TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+  git -C "$ROOT" fetch -q origin main
+  git -C "$ROOT" show origin/main:teacher-firestore.rules > "$TMP/main.rules"
+  diff -q "$TMP/main.rules" "$ROOT/teacher-firestore.rules" >/dev/null || { echo "❌ 이 폴더의 teacher-firestore.rules 가 origin/main 과 다릅니다 — 합친 뒤 최신 폴더에서"; exit 1; }
+  if [ -n "${2:-}" ]; then projects="$2"; else
+    "$FB" projects:list >/dev/null 2>&1 || true
+    tok=$(node -e "console.log(require(process.env.HOME+'/.config/configstore/firebase-tools.json').tokens.access_token)")
+    projects=$(curl -s -H "Authorization: Bearer $tok" "https://firestore.googleapis.com/v1/projects/$P/databases/(default)/documents/teachers?pageSize=100" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{for(const d of JSON.parse(s).documents||[]){const p=d.fields?.projectId?.stringValue;if(p)console.log(p)}})")
+  fi
+  [ -z "$projects" ] && { echo "교사 프로젝트가 없습니다"; exit 0; }
+  cp "$ROOT/teacher-firestore.rules" "$TMP/teacher-firestore.rules"; echo '{"firestore":{"rules":"teacher-firestore.rules"}}' > "$TMP/firebase.json"
+  for t in $projects; do echo "── $t"; (cd "$TMP" && "$FB" deploy --only firestore:rules --project "$t" 2>&1 | grep -E "Deploy complete|Error") || echo "❌ $t 실패"; done
+  exit 0
+fi
 FB="$HOME/code/Ohweb/ohweb-rules-test/node_modules/.bin/firebase"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 "$FB" projects:list >/dev/null 2>&1 || true   # 로그인 토큰 새로 받기
