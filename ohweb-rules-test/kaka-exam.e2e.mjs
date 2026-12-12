@@ -106,7 +106,10 @@ try {
   const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-er-csv]')]);
   const csvTxt = readFileSync(await dl.path(), 'utf8');
   ok('CSV: 머리줄·1반 학생만·수식 앞 \'· 파일 이름', csvTxt.includes('학년,반,번호'.replace(/,/g, '","').replace(/^/, '"')) && csvTxt.includes('김하늘') && csvTxt.includes("\"'=이도윤\"") && !csvTxt.includes('박서준') && dl.suggestedFilename() === 'exam_results_exam_EXA.csv', csvTxt.slice(0, 120));
-  ok('문항별 채점 링크는 과목 머리를 단 채로', (await p.getAttribute('a:has-text("문항별 채점")', 'href')).includes('course=C1#grade=EXA'));
+  await p.click('[data-er-grade]'); await p.waitForSelector('#body h2:has-text("채점")', { timeout: 10000 });
+  ok('결과의 [문항별 채점]은 과목 화면 안 채점으로(#grade=)', await p.evaluate(() => location.hash === '#grade=EXA' && location.pathname.endsWith('/k/course.html')));
+  await p.click('[data-eg-back]'); await p.waitForSelector('.em-x');
+  await p.click('.em-x[data-exam="EXA"] [data-em-result]'); await p.waitForSelector('.er-table');
   await p.click('[data-er-back]');
   await p.waitForSelector('.em-x', { timeout: 10000 });
   ok('← 시험 목록: 목록으로 돌아오고 주소 #exam', await p.evaluate(() => location.hash === '#exam' && window.__same === 1));

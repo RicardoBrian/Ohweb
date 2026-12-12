@@ -7,7 +7,7 @@
 // 7) 점수: 학생 k/score.html(공개된 것만·항목·감점·메모·이의신청·영어) · 옛 score.html → 새 화면 · 선생님 score.html은 모양만 kaká(동작은 test:score)
 // 9) 설명글: admin k/notes.html(노션에 남은 페이지·만들기) · 편집기 lesson.html?note=(도구 없음·공개·비밀번호) · 공개 화면 k/note.html(비밀번호·언어·없는 주소) · /api/note(초안·옛 노션 주소·메모 빼기)
 // 8) 시험: 선생님 admin.html(남은 구역 = 시험 관리) 모양만 kaká — 시험·문제 만들기, 탭. 학생 exam.html 모양은 test:exam
-//    과목 [평가] 탭(k/course.html#assess): 배정별 채점 현황 → [채점] = admin.html#grade=시험&as=배정
+//    과목 [평가] 탭(k/course.html#assess): 배정별 채점 현황 → [채점] = 과목 화면 안 #grade=시험&as=배정
 // 2) 질문하기: 학생 k/qna.html(보내기·첨부·밤 잠금·선생님 답 읽음) · 선생님 admin k/qna.html(목록·새 질문·답장·알림 끄기·?student=) · 옛 qna.html·messages.html → 새 화면
 import { chromium } from 'playwright-core';
 import { readFileSync } from 'node:fs';
@@ -688,13 +688,12 @@ try {
         && !!document.querySelector('a.k-ibtn[href="grade.html?a=SAG1"]') && document.querySelector('.k-tab[aria-selected="true"]').textContent.startsWith('평가'); }));
     if (SHOT) await gp.screenshot({ path: path.join(SHOT, 'course-assess.png'), clip: { x: 0, y: 0, width: 900, height: 420 } });
     await gp.click('a.k-ibtn[href*="as=ASG1"]');
-    await gp.waitForSelector('#examTab-results:not(.hidden) #qGradeBoard:not(.hidden) .qg-card');
-    ok('[채점] → 시험 관리 결과 · 문항별 채점, 그 배정, 서술 답', await gp.evaluate(() => document.getElementById('res_asId').value === 'ASG1' && document.getElementById('resultTable').classList.contains('hidden')
-      && document.getElementById('qGradeBoard').textContent.includes('차례대로 한다') && location.hash === '#exam'));
-    await gp.goto('http://localhost:8098/k/course.html?id=C1#assess'); await gp.waitForSelector('.gtable');
-    await gp.click('a.k-ibtn[href="../admin.html#grade=EG1"]');
-    await gp.waitForSelector('#qGradeBoard:not(.hidden) .qg-card');
-    ok('시험 전체 [채점] → 시험 전체 배정', await gp.evaluate(() => document.getElementById('res_asId').value === 'exam:EG1'));
+    await gp.waitForSelector('.eg-card');
+    ok('[채점] → 과목 화면 안 문항별 채점, 그 배정, 서술 답', await gp.evaluate(() => document.querySelector('.eg-card').textContent.includes('차례대로 한다') && location.hash.includes('as=ASG1') && location.pathname.endsWith('/k/course.html')));
+    await gp.goto('http://localhost:8098/k/course.html?id=C1#assess'); await gp.reload(); await gp.waitForSelector('.gtable');
+    await gp.click('a.k-ibtn[href="#grade=EG1"]');
+    await gp.waitForSelector('.eg-card');
+    ok('시험 전체 [채점] → 과목 화면 안, 시험 전체 배정(as 없음)', await gp.evaluate(() => location.hash === '#grade=EG1'));
     await gctx.close();
   }
   // ── 설명글(§8.20) ──
