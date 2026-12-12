@@ -468,6 +468,7 @@ setuk/{과목ID}_{학생ID}   (선생님만)
 - 차시 카드: 서버 `doc`이 AI 실험실 블록마다 `labs[블록] = {group, no, names, step, kind}`(이 학생이 든 `ai_pairs` → `ai_projects.step`)를 붙이고, 학생 화면이 "우리 모둠 · 김학생 · 박학생 · 3단계 학습" + 가는 진행 막대. 모둠이 없으면 "아직 모둠이 없습니다". [열기] → `ailab.html?as=수업&from=차시`.
 - 작업실(`ailab.html`)은 **모양만** 바꿨다(학기 중, 5,500줄 JS는 그대로): `body.kaka` + `ailab-kaka.css` 한 겹 — 옛 테마(theme.css·student-sky.css)의 색 이름을 kaká 토큰에 잇고(`--bg: inherit` 등으로 html의 kaká 값을 받음), 유리·그라데이션·그림자를 걷고, 단계는 상자 대신 번호 + 밑줄 탭, 버튼·입력·칩·토스트는 kaká. `body`에서 `kaka`를 떼면 옛 모양으로 돌아간다.
 - 머리글은 kaká 머리글(로고 → /k/). JS가 쓰는 id(navTitle·navName·langBtn·langDD·darkBtn·logoutBtn)는 그대로. `?from=차시`로 들어오면 "← 차시 이름". 어두운 모드 단추는 `html[data-theme]`과 맞춘다(안 누르면 시스템 따라감).
+- **파일 나누기(2026-12-12, 4단계)**: `ailab.js`(1,639줄)·`ai-i18n.js`(1,050줄)를 1000줄 아래로. 동작·DOM id·데이터는 그대로, 테스트 `kaka-ailab` 34·`kaka-tools` 96 그대로 통과. `ailab.js`(입구) → `ai-lab-state.js`(상태·도움 함수) · `ai-lab-views.js`(① ~ ⑤·현황판 그리기) · `ai-lab-data.js`(사진·동기화·구독) · `ai-lab-actions.js`(단추·입력 동작). 글자는 `ai-i18n-{ko,en,zh,ru}.js` + `ai-i18n.js`(고르기). 견본(`vibe/student`)은 옛 사본에 묶여 있고, `build.py` 는 `ai-*.js` 를 통째로 복사하므로 새 모듈도 따라간다. 수업 제목(`ai_assignments.title`)의 번역 칸은 아직 없음.
 - 남은 것: 표·글 분류 화면 제목의 그림 글자(📊 등)는 JS가 그려서 그대로. 웹앱 미리 보기·배포한 앱(`aiapp.html`, `ai-themes.css`)은 학생이 고른 디자인이라 그대로.
 - 테스트(처음 생김): `npm run test:kaka-ailab` — 이미지 분류 모둠 5단계·현황판(대표·모둠원), 표·글 분류 첫 화면, 차시에서 들어올 때 돌아가기, 차시 카드 모둠 단계, 화면 오류 없음. `test:kaka-all`에 들어 있다.
 
