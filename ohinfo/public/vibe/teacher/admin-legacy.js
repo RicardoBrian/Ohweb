@@ -1,13 +1,13 @@
 // 시험 관리(admin.html) — 옛 패들릿 수업·정답 분리 이전·누락 번역·레거시 가져오기. admin.html 안의 스크립트를 나눈 것(2026-12-12): 동작은 그대로.
 import { db } from './firebase-config.js';
 import { collection, addDoc, getDocs, deleteDoc, doc, query, where, orderBy, setDoc, getDoc, serverTimestamp, writeBatch, updateDoc, deleteField } from '/vibe/shared/fake-firebase/firebase-firestore.js';
-import { ST } from './admin-state.js?v=20261212b';
-import { confirmDialog, nv, showLoading, toast, translateClassFields, translateTexts } from './admin-core.js?v=20261212b';
-import { distinctSorted } from './admin-people.js?v=20261212b';
-import { deleteQuestionDoc, loadExamList, saveQuestionDoc } from './admin-exam.js?v=20261212b';
-import { tsMs } from './admin-assign.js?v=20261212b';
-import { live } from './admin-live.js?v=20261212b';
-import { escHtml, jsArg } from './admin-grade.js?v=20261212b';
+import { ST } from './admin-state.js?v=20261213a';
+import { confirmDialog, nv, showLoading, toast, translateClassFields, translateTexts } from './admin-core.js?v=20261213a';
+import { distinctSorted } from './admin-people.js?v=20261213a';
+import { deleteQuestionDoc, loadExamList, saveQuestionDoc } from './admin-exam.js?v=20261213a';
+import { tsMs } from './admin-assign.js?v=20261213a';
+import { live } from './admin-live.js?v=20261213a';
+import { escHtml, jsArg } from './admin-grade.js?v=20261213a';
 
   // ── 패들릿 수업 관리 ──
   function renderSchoolCheckboxes(selectedIds) {

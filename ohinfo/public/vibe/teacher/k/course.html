@@ -71,7 +71,7 @@ import {
 } from './k.js?v=1203';
 import { pendingNotion, importAll } from './notion-batch.js?v=1210';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
-import { examGradeRows } from './exam-status.js?v=1137';
+import { examGradeRows } from './exam-status.js?v=1213';
 import { loadPlan, planView, openAreas, onPlanClick, weekSelect, loadScoreStatus, scoreHref, PLAN_CSS } from './assess-view.js?v=1206';
 import { weekLabel, areaBase } from './assess-plan.js?v=1201';
 import { courseHead } from './course-head.js?v=1207';
@@ -176,6 +176,7 @@ function clsRow(aid, r) {
 }
 // 시험 문항 채점 표(시험 관리 문항별 채점으로 바로)
 function examTable(x) {
+  if (!x.rows.length) return '<p class="k-muted t-small">아직 배정한 반이 없습니다. 시험 관리에서 배정하세요.</p>';
   const cell = r => {
     if (!r.submitted) return '<td class="k-muted">제출 없음</td>';
     if (r.published === r.submitted) return `<td>${chip('done', '모두 공개')}</td>`;
@@ -217,7 +218,7 @@ function vAssess() {
       <p class="k-muted t-small as-sub">시험 문항 채점</p>${examTable(x)}</section>`).join('');
   const empty = !areas && !others && !restEx;
   const main = assessHead() + (empty ? `<div class="k-callout" style="max-width:560px"><span class="k-callout__label">${esc(termLabel(course))} 평가가 없습니다</span>
-      <span>[새 평가]로 만들거나, 위 [평가 계획]에서 영역을 넣고 [채점 시작]을 누르세요. 시험은 시험 관리에서 ${esc(course.schoolName)} ${esc(nv(course.grade))}학년 반에 배정하면 여기에 보입니다.</span></div>`
+      <span>[새 평가]로 만들거나, 위 [평가 계획]에서 영역을 넣고 [채점 시작]을 누르세요. 시험은 시험 관리에서 이 과목에 지정하거나 ${esc(course.schoolName)} ${esc(nv(course.grade))}학년 반에 배정하면 여기에 보입니다.</span></div>`
     : areas + (others && areas ? `<h2 class="t-heading" style="margin:0 0 var(--space-3)">계획에 안 이은 평가</h2>` : '') + others + restEx);
   return `<div class="aw"><div>${main}</div>${vAbsent(st)}</div>`;
 }

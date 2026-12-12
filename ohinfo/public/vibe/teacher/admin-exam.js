@@ -2,12 +2,12 @@
 import { db } from './firebase-config.js';
 import { collection, addDoc, getDocs, deleteDoc, doc, query, where, orderBy, setDoc, getDoc, serverTimestamp, writeBatch, updateDoc, deleteField } from '/vibe/shared/fake-firebase/firebase-firestore.js';
 import * as QCSV from './exam-qcsv.js?v=20261104a';
-import { ST } from './admin-state.js?v=20261212b';
-import { confirmDialog, showLoading, toast, translateTexts } from './admin-core.js?v=20261212b';
-import { isGarbled } from './admin-people.js?v=20261212b';
-import { asOpen } from './admin-legacy.js?v=20261212b';
-import { fillAsPeriods, loadAssignList, loadAssignSelect, renderAssignList } from './admin-assign.js?v=20261212b';
-import { escHtml, jsArg } from './admin-grade.js?v=20261212b';
+import { ST } from './admin-state.js?v=20261213a';
+import { confirmDialog, showLoading, toast, translateTexts } from './admin-core.js?v=20261213a';
+import { isGarbled } from './admin-people.js?v=20261213a';
+import { asOpen } from './admin-legacy.js?v=20261213a';
+import { fillAsPeriods, loadAssignList, loadAssignSelect, renderAssignList } from './admin-assign.js?v=20261213a';
+import { escHtml, jsArg } from './admin-grade.js?v=20261213a';
 
   // ── 시험 관리 ──
     let activeExamSubTab = 'list';
@@ -93,7 +93,24 @@ import { escHtml, jsArg } from './admin-grade.js?v=20261212b';
     return true;
   }
 
+  // ?course=과목 → 그 과목(courseId)의 시험만, 미지정 시험은 접힌 구역(PLATFORM-DESIGN §8.51). 과목 밖에서는 전부 + 과목 표시.
+  const COURSE = new URLSearchParams(location.search).get('course') || '';
+  let _courses = [];
+  const courseLabel = c => `${c.name || c.id}${c.schoolName ? ' · ' + c.schoolName : ''}${c.grade ? ' ' + c.grade + '학년' : ''}`;
+  window.setExamCourse = async (id, cid) => {
+    const e = ST.exams.find(x => x.id === id); if (!e) return;
+    try {
+      await updateDoc(doc(db, 'exams', id), { courseId: cid || deleteField() });
+      if (cid) e.courseId = cid; else delete e.courseId;
+      toast(cid ? '과목에 지정했습니다.' : '과목 지정을 풀었습니다.', 'success');
+    } catch (err) { toast('오류: ' + err.message, 'error'); }
+    renderExamList();
+  };
+  const courseSel = e => `<select class="inp" style="width:auto;max-width:210px;padding:4px 8px;font-size:0.8rem;" aria-label="과목 지정" onchange="setExamCourse(${jsArg(e.id)},this.value)">
+    <option value="">${COURSE ? '과목 지정 풀기' : '과목 미지정'}</option>${_courses.map(c => `<option value="${escHtml(c.id)}"${c.id === e.courseId ? ' selected' : ''}>${escHtml(courseLabel(c))}</option>`).join('')}</select>`;
+
   export async function loadExamList() {
+    try { _courses = (await getDocs(collection(db, 'courses'))).docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.year || 0) - (a.year || 0) || String(a.name).localeCompare(String(b.name), 'ko')); } catch (e) { /* 과목을 못 읽어도 시험 목록은 보인다 */ }
     const snap = await getDocs(query(collection(db, 'exams'), orderBy('createdAt', 'desc')));
     ST.exams = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     // 시험마다 배정 수·열린 수를 보여 주려고 배정도 같이 읽는다
@@ -112,29 +129,37 @@ import { escHtml, jsArg } from './admin-grade.js?v=20261212b';
   }
 
   AG.on('exam', () => renderExamList());
-  function renderExamList() {
-    const el = document.getElementById('examList');
-    if (!ST.exams.length) { el.innerHTML = '<div class="empty-state"><div class="empty-icon"><svg width="38" height="38"><use href="#ic-clipboard"/></svg></div>등록된 시험이 없습니다.</div>'; return; }
+  function examRow(e, fold) {
     const stat = id => { const l = ST._assignList.filter(a => a.examId === id); return { n: l.length, on: l.filter(asOpen).length, schools: [...new Set(l.map(a => a.schoolName).filter(Boolean))] }; };
-    const bar = ST.exams.length > 5 ? AG.bar('exam', { status: ['열린 배정 있음', '닫힘'], search: '시험 제목 검색…' }) : '';
-    const shown = ST.exams.filter(e => AG.pass('exam', { on: stat(e.id).on > 0, text: (e.title || '') + ' ' + (e.desc || '') }));
-    if (!shown.length) { el.innerHTML = bar + AG.empty('exam'); return; }
-    el.innerHTML = bar + '<div class="ag-list">' + shown.map(e => {
-      const st = stat(e.id), forms = examFormsOf(e);
-      const meta = [e.desc ? escHtml(e.desc) : '', forms.length ? `${forms.join('·')}형${e.shuffleForms ? ' (순서 섞기)' : ''}` : '',
-        st.n ? `배정 ${st.n}개${st.schools.length ? ' · ' + escHtml(st.schools.join(', ')) : ''}` : '배정 없음'].filter(Boolean).map(x => `<span>${x}</span>`).join('');
-      return `<div class="ag-g single${st.on ? ' live' : ''}">
+    const st = stat(e.id), forms = examFormsOf(e), cr = _courses.find(c => c.id === e.courseId);
+    const meta = [e.desc ? escHtml(e.desc) : '', forms.length ? `${forms.join('·')}형${e.shuffleForms ? ' (순서 섞기)' : ''}` : '',
+      st.n ? `배정 ${st.n}개${st.schools.length ? ' · ' + escHtml(st.schools.join(', ')) : ''}` : '배정 없음'].filter(Boolean).map(x => `<span>${x}</span>`).join('');
+    const pick = fold ? `<button class="btn ghost sm" onclick="setExamCourse(${jsArg(e.id)},${jsArg(COURSE)})">이 과목에 지정</button>` : courseSel(e);
+    return `<div class="ag-g single${st.on ? ' live' : ''}">
         <div class="ag-r row-open" data-open="editExam" data-arg="${escHtml(e.id)}" title="눌러서 수정">
           <div class="ag-rl"><div class="ag-name">${escHtml(e.title)}</div>
-            <div class="ag-meta">${meta}${st.on ? `<span class="ag-pill on">열림 ${st.on}</span>` : ''}${_pendingByExam[e.id] ? `<span class="ag-pill" style="background:rgba(245,158,11,0.2);color:#b45309;">채점 대기 ${_pendingByExam[e.id]}</span>` : ''}</div></div>
-          <div class="ag-ra">
+            <div class="ag-meta">${meta}${!COURSE && e.courseId ? `<span>${escHtml(cr ? courseLabel(cr) : '(없는 과목)')}</span>` : ''}${st.on ? `<span class="ag-pill on">열림 ${st.on}</span>` : ''}${_pendingByExam[e.id] ? `<span class="ag-pill" style="background:rgba(245,158,11,0.2);color:#b45309;">채점 대기 ${_pendingByExam[e.id]}</span>` : ''}</div></div>
+          <div class="ag-ra" onclick="event.stopPropagation()">
+            ${pick}
             <button class="btn ghost sm" onclick="openExam(${jsArg(e.id)},'questions')">문제</button>
             <button class="btn ghost sm" onclick="openExam(${jsArg(e.id)},'assign')">배정</button>
             <button class="btn ghost sm" onclick="openExam(${jsArg(e.id)},'results')">결과</button>
             <button class="icon-action danger" title="삭제" onclick="deleteExam(${jsArg(e.id)},${jsArg(e.title)})"><svg width="16" height="16"><use href="#ic-trash"/></svg></button>
           </div>
         </div></div>`;
-    }).join('') + '</div>';
+  }
+  function renderExamList() {
+    const el = document.getElementById('examList');
+    if (!ST.exams.length) { el.innerHTML = '<div class="empty-state"><div class="empty-icon"><svg width="38" height="38"><use href="#ic-clipboard"/></svg></div>등록된 시험이 없습니다.</div>'; return; }
+    const on = id => ST._assignList.filter(a => a.examId === id && asOpen(a)).length;
+    const bar = ST.exams.length > 5 ? AG.bar('exam', { status: ['열린 배정 있음', '닫힘'], search: '시험 제목 검색…' }) : '';
+    const pass = e => AG.pass('exam', { on: on(e.id) > 0, text: (e.title || '') + ' ' + (e.desc || '') });
+    const list = COURSE ? ST.exams.filter(e => e.courseId === COURSE) : ST.exams;
+    const shown = list.filter(pass);
+    const rest = COURSE ? ST.exams.filter(e => !e.courseId && pass(e)) : [];
+    const fold = rest.length ? `<details id="examUnassigned" style="margin-top:14px;"><summary style="cursor:pointer;font-weight:700;font-size:0.85rem;color:var(--sub);">과목 미지정 시험 ${rest.length}개</summary><div class="ag-list">${rest.map(e => examRow(e, true)).join('')}</div></details>` : '';
+    if (!shown.length) { el.innerHTML = bar + (list.length ? AG.empty('exam') : '<div class="empty-state">이 과목에 지정된 시험이 없습니다. 새 시험을 만들거나 아래 미지정 시험에서 지정하세요.</div>') + fold; return; }
+    el.innerHTML = bar + '<div class="ag-list">' + shown.map(e => examRow(e, false)).join('') + '</div>' + fold;
   }
 
   // ── 시험지 유형(A/B/C/D형) ──
@@ -187,7 +212,7 @@ import { escHtml, jsArg } from './admin-grade.js?v=20261212b';
     showLoading(true);
     try {
       if (docId) await updateDoc(doc(db,'exams',docId), data);
-      else await addDoc(collection(db,'exams'), { ...data, createdAt: serverTimestamp() });
+      else await addDoc(collection(db,'exams'), { ...data, ...(COURSE ? { courseId: COURSE } : {}), createdAt: serverTimestamp() });
       toast('저장되었습니다.', 'success');
       resetExamForm();
       await loadExamList();
