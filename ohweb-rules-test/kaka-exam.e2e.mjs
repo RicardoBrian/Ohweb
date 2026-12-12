@@ -86,6 +86,33 @@ try {
   await p.waitForFunction(() => !document.querySelector('[data-em-end]'), null, { timeout: 10000 });
   const a1 = await readDoc('exam_assignments/ASA1');
   ok('[지금 시험 끝내기] → lockEnd 지금·status OFF·줄이 닫힘', a1.status === 'OFF' && a1.lockEnd.toMillis() <= Date.now() + 1000 && (await p.textContent('.em-x[data-exam="EXA"]')).includes('시험 중') === false);
+  // 새 시험·고치기·지우기(대화상자)
+  await p.click('[data-em-new]');
+  await p.fill('.k-dialog input[name="title"]', '  새 기말 ');
+  await p.fill('.k-dialog input[name="desc"]', '설명글');
+  await p.selectOption('.k-dialog select[name="forms"]', 'AB');
+  await p.check('.k-dialog input[name="shuffle"]');
+  await p.click('.k-dialog .k-btn--primary');
+  await p.waitForSelector('.em-x:has-text("새 기말")', { timeout: 10000 });
+  let nx; await env.withSecurityRulesDisabled(async c => { const q = await c.firestore().collection('exams').where('title', '==', '새 기말').get(); nx = { id: q.docs[0]?.id, ...q.docs[0]?.data() }; });
+  ok('[새 시험]: 대화상자로 만들면 courseId·제목(공백 정리)·유형·섞기 저장, 목록에 바로', nx.courseId === 'C1' && nx.desc === '설명글' && nx.forms.join() === 'A,B' && nx.shuffleForms === true && !!nx.createdAt);
+  await p.click(`.em-x[data-exam="${nx.id}"] [data-em-edit]`);
+  ok('고치기 대화상자에 현재 값이 채워짐', await p.evaluate(() => document.querySelector('.k-dialog input[name="title"]').value === '새 기말' && document.querySelector('.k-dialog select[name="forms"]').value === 'AB' && document.querySelector('.k-dialog input[name="shuffle"]').checked));
+  await p.fill('.k-dialog input[name="title"]', '새 기말 고침'); await p.selectOption('.k-dialog select[name="forms"]', ''); await p.uncheck('.k-dialog input[name="shuffle"]');
+  await p.click('.k-dialog .k-btn--primary');
+  await p.waitForSelector('.em-x:has-text("새 기말 고침")', { timeout: 10000 });
+  const ed = await readDoc(`exams/${nx.id}`);
+  ok('고치기 저장: 제목·유형 없음·섞기 끔, courseId 유지', ed.title === '새 기말 고침' && ed.forms.length === 0 && ed.shuffleForms === false && ed.courseId === 'C1');
+  await p.click(`.em-x[data-exam="${nx.id}"] [data-em-edit]`); await p.click('.k-dialog [data-x]');
+  await p.click(`.em-x[data-exam="${nx.id}"] [data-em-del]`);
+  ok('지우기는 되돌릴 수 없다는 확인을 먼저 보임', (await p.textContent('.k-dialog')).includes('되돌릴 수 없습니다'));
+  await p.click('.k-dialog [data-x]');
+  ok('확인에서 닫으면 안 지워짐', !!(await readDoc(`exams/${nx.id}`)));
+  await p.click(`.em-x[data-exam="${nx.id}"] [data-em-del]`); await p.click('.k-dialog .k-btn--danger');
+  await p.waitForFunction(id => !document.querySelector(`.em-x[data-exam="${id}"]`), nx.id, { timeout: 10000 });
+  ok('지우기: 시험 문서 삭제·목록에서 사라짐', !(await readDoc(`exams/${nx.id}`)));
+  await p.click('[data-em-new]'); await p.click('.k-dialog .k-btn--primary');
+  ok('제목 없이 만들면 안 만들어짐', (await p.$$('.em-x')).length === 2);
   // 무거운 화면으로 갔다가 돌아오기
   await p.click('.em-x[data-exam="EXA"] a[href*="tab=questions"]');
   await p.waitForFunction(() => location.pathname.endsWith('/admin.html'), null, { timeout: 15000 });

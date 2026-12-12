@@ -870,14 +870,14 @@ setuk/{과목ID}_{학생ID}   (선생님만)
 사용자: 시험 관리·채점이 "안에 소속된 게 아니라 외부에서 따오는" 느낌(머리글만 같게 붙인 admin.html·grades.html)이 불편. 천천히 하나씩 과목 안으로.
 - **조사**: `admin.html`(801줄)은 `admin-*.js` 9개 모듈이 `window.xxx` 전역·전역 상태 `ST`·고정 DOM id(`examList`·`exam_ctx`·`qGradeBoard`…)로 얽힌 한 화면이라 통째로 옮길 수 없다. 읽기 위주 화면(목록·상태·결과)은 새 모듈 `k/*.js`로 따로 쓰고(데이터 모양은 그대로), 쓰기·편집이 큰 화면(문제 편집·배정 만들기·문항별 채점·AI 채점)은 모듈을 `ST`·DOM 의존 없이 import 가능하게 바꾼 뒤에 옮긴다. 순서는 위험이 낮고 자주 쓰는 것부터.
 - **조각 1 (2026-12-13, 이번)**: [평가] › 시험 관리 = `course.html#exam` — `k/exam-manage.js`가 시험 목록(이 과목 지정 + 접힌 미지정 구역)·배정별 열림/닫힘·시험 시간·코드·채점 대기를 그 자리에 보이고, [이 과목에 지정/빼기]·[지금 시험 끝내기](`admin-assign.js endExamLock`과 같은 쓰기 `{lockEnd: 지금, status: 'OFF'}`)를 직접 한다. 열림 판정 `asOpen`은 `admin-legacy.js`와 같은 규칙. 무거운 일은 `admin.html?course=<id>#open=<시험>&tab=questions|assign|results`(admin-exam.js `openExamFromHash`)·`#grade=<시험>&as=<배정>`로 가고, 그 화면 위의 같은 과목 머리 [시험 관리]가 `course.html#exam`으로 되돌아온다(문항별 채점에서는 안쪽 탭 [채점]). 머리 [시험 관리] 링크가 `admin.html`에서 `course.html#exam`으로 바뀜(`course-head.js`). 시험: `test:kaka-exam`(13건) + 기존 `test:admin`·`test:exam-course`·`test:kaka-assess`.
+- **조각 2 (2026-12-13)**: 새 시험 만들기·고치기·지우기를 과목 화면 대화상자로(`exam-manage.js examDialog`) — 필드는 `admin-exam.js saveExam`과 같다(title·desc·forms[]·shuffleForms), 새 시험은 `courseId`가 이 과목, 목록 줄의 톱니(고치기)·휴지통(지우기, 되돌릴 수 없다는 확인). 지워도 배정·학생 기록은 그대로 남는다(기존 admin.html과 같은 동작). `test:kaka-exam` 20건.
 - **남은 조각(위에서부터)**:
-  2. 새 시험 만들기·이름/설명/유형 고치기·지우기 → 과목 화면 대화상자(`admin-exam.js saveExam` 같은 필드·`courseId` 자동 소속).
-  3. 배정 만들기·시험 시간 정하기(반·유형·일정·`lockStart/lockEnd`) → 대화상자. `admin-assign.js`의 시간·잠금 로직을 `ST` 없이 부르는 순수 함수로 먼저 뽑는다.
-  4. 결과 조회(표·반별·내려받기)를 읽기 화면으로.
-  5. 문항별 채점 보드 + AI 채점(`admin-grade.js`·`admin-ailab.js`)을 과목 안으로 — 가장 큼. 보드가 `ST`·전역·고정 id에 기대 있어 먼저 `k/` 모듈로 분리, 기존 admin.html은 같은 모듈을 import 해 쓴다(복붙 금지).
-  6. 문제 편집(문항 폼·CSV·그림·유형별 필드)과 실시간 현황판(`admin-live.js`).
-  7. 학기 성적(`grades.html?tab=sem`)을 [평가] 안으로, 마지막으로 `admin.html` 시험 쪽 진입 정리(옛 주소는 과목 화면으로 넘김).
-  각 조각은 기존 e2e를 기준선으로 먼저 돌리고, 새 동작 e2e를 더한 뒤 병합한다. 시험 기간(학기 중)에는 조각 5·6을 하지 않는다.
+  2. 배정 만들기·시험 시간 정하기(반·유형·일정·`lockStart/lockEnd`) → 대화상자. `admin-assign.js`의 시간·잠금 로직을 `ST` 없이 부르는 순수 함수로 먼저 뽑는다.
+  3. 결과 조회(표·반별·내려받기)를 읽기 화면으로.
+  4. 문항별 채점 보드 + AI 채점(`admin-grade.js`·`admin-ailab.js`)을 과목 안으로 — 가장 큼. 보드가 `ST`·전역·고정 id에 기대 있어 먼저 `k/` 모듈로 분리, 기존 admin.html은 같은 모듈을 import 해 쓴다(복붙 금지).
+  5. 문제 편집(문항 폼·CSV·그림·유형별 필드)과 실시간 현황판(`admin-live.js`).
+  6. 학기 성적(`grades.html?tab=sem`)을 [평가] 안으로, 마지막으로 `admin.html` 시험 쪽 진입 정리(옛 주소는 과목 화면으로 넘김).
+  각 조각은 기존 e2e를 기준선으로 먼저 돌리고, 새 동작 e2e를 더한 뒤 병합한다. 시험 기간(학기 중)에는 조각 4·5를 하지 않는다.
 
 ## 9. 교사 여러 명 — 우리 학교 안 (2026-12-12 다시 정함, 아직 만들지 않음)
 다른 선생님도 쓸 수 있게 **처음부터 여러 명 구조로** 짓는다(방학 갈무리 §10에서). 학생 명렬은 내 DB 하나, 수업 데이터는 교사마다 자기 Firebase, 큰 파일은 자기 구글 드라이브.
