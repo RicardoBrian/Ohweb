@@ -23,7 +23,7 @@ await env.withSecurityRulesDisabled(async c => {
     await S(`exam_questions/${ex}Q2`, { examId: ex, order: 2, type: 'essay', title: '변수란 무엇인가', points: 10 });
     await S(`exam_answers/${ex}Q1`, { examId: ex, answer: '1' });
     await S(`exam_assignments/${as}`, { examId: ex, schoolName: 'S중', grade: '1', class: '1', status: 'OFF', createdAt: '2027-03-05' });
-    for (const [sid, n, nm, ans] of [['S1', 1, '김하늘', '값을 담는 이름표'], ['S2', 2, '이도윤', '모르겠다']]) {
+    for (const [sid, n, nm, ans] of [['S1', 1, '김하늘', '값을 담는 이름표'], ['S2', 2, '이도윤', 'Я не знаю']]) {
       await S(`exam_progress/${as}_${sid}`, { asId: as, examId: ex, studentId: sid, status: 'submitted', needsManual: true, grade: '1', class: '1', num: n, name: nm });
       await S(`exam_results/${as}_${sid}_Q1`, R(ex, as, sid, n, nm, ex + 'Q1', 0, 'mc', '1', { feedback: 'manual', check: 'correct', score: 0 }));
       await S(`exam_results/${as}_${sid}_Q2`, R(ex, as, sid, n, nm, ex + 'Q2', 1, 'essay', ans, { feedback: 'manual', score: 0, ...(sid === 'S2' ? { aiScore: 3, aiReason: '핵심 없음', aiFlag: true } : { aiScore: 8, aiReason: '개념 설명 충분' }) }));
@@ -54,8 +54,10 @@ const sv = http.createServer((req, res) => {
 }).listen(8098);
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+let trCalls = 0;
 await ctx.route('**/*', async route => {
   const u = route.request().url();
+  if (u.endsWith('/api/translate')) { trCalls++; const body = JSON.parse(route.request().postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ translations: body.texts.map(t => ({ text: '번역: ' + t })) }) }); }
   const g = u.match(/^https:\/\/www\.gstatic\.com\/firebasejs\/10\.12\.2\/([A-Za-z0-9_-]+\.js)$/);
   if (g) return route.fulfill({ status: 200, contentType: 'text/javascript', body: readFileSync(path.join(FB, g[1])) });
   const k = u.match(/^https:\/\/kakainfo\.com\/kaka\/([a-z-]+\.(css|svg|js))(?:\?v=\w+)?$/);
@@ -80,6 +82,9 @@ try {
   ok('[채점]은 페이지 이동 없이 과목 화면 안(#grade=EX1)', await p.evaluate(() => window.__same === 1 && location.hash === '#grade=EX1' && document.querySelector('#body h2').textContent.includes('기말 시험 — 채점')));
   ok('처음엔 채점할 게 남은 문항(Q2 서술형)·학생 둘·채점 전', (await p.$$('.eg-card')).length === 2 && (await p.textContent('.er-chip[aria-pressed="true"]')).includes('Q2') && (await p.textContent('.eg-card')).includes('채점 전'));
   if (process.env.SHOT_DIR) await p.screenshot({ path: process.env.SHOT_DIR + '/exam-grade.png', clip: { x: 0, y: 150, width: 1100, height: 720 } });
+  await p.waitForFunction(() => document.querySelector('.eg-ko')?.textContent.includes('번역: Я не знаю'), null, { timeout: 10000 });
+  const ko = await readDoc('exam_results/AS1_S2_Q2');
+  ok('외국어(러시아어) 답은 한국어 번역이 붙고 exam_results.valueKo 에 저장, 한국어 답은 번역 안 함', ko.valueKo === '번역: Я не знаю' && !(await readDoc('exam_results/AS1_S1_Q2')).valueKo && trCalls === 1, String(trCalls));
   ok('AI 제안이 보임(8점 / 3점 확인 필요)', await p.evaluate(() => { const t = [...document.querySelectorAll('.eg-card')].map(c => c.textContent); return t[0].includes('AI 제안 8점') && t[1].includes('AI 제안 3점') && t[1].includes('확인 필요'); }));
   ok('[AI 제안 모두 적용]은 확인 필요를 뺀 1명', (await p.textContent('[data-eg-aiall]')).includes('1명'));
   await p.click('[data-eg-aiall]');

@@ -1,6 +1,7 @@
 // 시험 문항별 채점의 판정·저장·공개(DOM·전역 없음). admin.html 문항별 채점(admin-grade.js)과 과목 화면 채점(k/exam-grade.js)이 같이 쓴다 —
 // 점수는 exam_results 에 "임시"로 저장(teacherGradedAt)하고, 반마다 [공개]하면 채점이 다 끝난 학생만 총점을 계산해 needsManual 을 푼다(학생에게 보임).
 import { doc, getDoc, setDoc, updateDoc, deleteField, writeBatch, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { examNeedsKo } from './grade-core.js?v=1';
 import { syncExamToScore } from '../exam-score-sync.js?v=20261127a';
 
 // 자동 판정(맞음/틀림/테스트케이스)으로 이미 정해진 feedback 인가
@@ -81,4 +82,23 @@ export async function requestAiJob(db, { examId, sel, questionIds, redo }) {
   const job = { status: 'queued', sel, questionIds, redo: !!redo, requestedAt: new Date().toISOString(), progress: { done: 0, total: 0 }, message: '' };
   await updateDoc(doc(db, 'exams', examId), { aiJob: job });
   return job;
+}
+
+// ── 학생 답 한국어 번역 ── 영어·중국어·러시아어로 본 학생의 단답·서술 답을 /api/translate(원문 언어 자동)로 한 번만 번역해 exam_results.valueKo 에 저장한다(채점은 원문 기준, 번역은 읽기용).
+export const needsKo = r => examNeedsKo(r);
+export async function ensureAnswerKo(db, rs, { onError = () => {} } = {}) {
+  const need = rs.filter(r => needsKo(r) && !r.valueKo && r.docId);
+  for (let i = 0; i < need.length; i += 50) {
+    const chunk = need.slice(i, i + 50);
+    try {
+      const res = await fetch('/api/translate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texts: chunk.map(r => String(r.value)), targetLang: 'ko', sourceLang: 'auto' }) });
+      const data = await res.json();
+      if (!res.ok || data.error || !data.translations) throw new Error(data.error || data.message || `HTTP ${res.status}`);
+      await Promise.all(chunk.map(async (r, k) => {
+        const t = data.translations[k]?.text; if (!t) return;
+        r.valueKo = t;
+        try { await updateDoc(doc(db, 'exam_results', r.docId), { valueKo: t }); } catch (e) { /* 저장 못 해도 화면엔 보인다 */ }
+      }));
+    } catch (e) { console.error('답 번역 실패', e); onError(e.message); return; }
+  }
 }
