@@ -7,6 +7,7 @@ import * as SC from '../score-core.js';
 import { syncExamToScore } from '../exam-score-sync.js';
 import { submittedIds } from './assess-view.js?v=1203';
 import { absentRows, groupBySubject, visibleRows, absentCount } from './absent-core.js?v=1';
+import { ailab, importFromTool, toolNames } from './assess-tools.js?v=1';
 import { box, BOX_CSS, assessForm, classesOf, currentTerm, download, readRows } from './assess-form.js?v=2';
 
 export const GRADES_CSS = `
@@ -51,7 +52,7 @@ export const GRADES_CSS = `
 ` + BOX_CSS;
 let cssIn = false;
 // root 안에 그린다. embedded: 과목 화면 안(머리·'모든 과목 보기' 줄은 호출한 쪽 몫). syncUrl(tab, term, course): 주소 맞추기(호출한 쪽이 정함)
-export async function mountGrades(root, { courseId = '', tab: tab0 = 'list', term: term0 = '', embedded = false, syncUrl = () => {}, autoNew = false, scoreHref = (aid, key) => `grade.html?a=${encodeURIComponent(aid)}${key ? '&c=' + encodeURIComponent(key) : ''}`, goScore = aid => { location.href = 'grade.html?a=' + encodeURIComponent(aid); } } = {}) {
+export async function mountGrades(root, { courseId = '', tab: tab0 = 'list', term: term0 = '', embedded = false, syncUrl = () => {}, autoNew = false, scoreHref = (aid, key) => `grade.html?a=${encodeURIComponent(aid)}${key ? '&c=' + encodeURIComponent(key) : ''}`, goScore = aid => { location.href = scoreHref(aid); } } = {}) {
   // 과목 화면(course.html)에는 이미 #body 가 있어서 붙여 쓸 때만 다른 id 를 쓴다
   const BODY = embedded ? '#gs-body' : '#body';
   if (!cssIn) { document.head.insertAdjacentHTML('beforeend', `<style>${GRADES_CSS}</style>`); cssIn = true; }
@@ -92,7 +93,7 @@ function paint() {
   $('#acts').innerHTML = tab === 'ded' ? `<button class="k-btn k-btn--ghost" id="b-tform">${icon('download', 16)} 양식 내려받기</button> <label class="k-btn k-btn--primary">${icon('upload', 16)} 파일 올리기<input type="file" id="b-tup" accept=".csv,.xlsx,.xls,text/csv" hidden></label>`
     : tab === 'abs' ? `<label class="gs-meta" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="ab-done" ${ab.doneOnly ? 'checked' : ''}> 끝난 평가만</label>`
     : tab === 'list'
-    ? `<button class="k-btn k-btn--ghost" id="b-exam">${icon('import', 16)} 시험에서 가져오기</button> <button class="k-btn k-btn--primary" id="b-new">${icon('plus', 16)} 새 평가</button>`
+    ? `<button class="k-btn k-btn--ghost" id="b-exam">${icon('import', 16)} 시험에서 가져오기</button> <button class="k-btn k-btn--ghost" id="b-ailab">${icon('ai', 16)} AI 실험실에서 가져오기</button> <button class="k-btn k-btn--primary" id="b-new">${icon('plus', 16)} 새 평가</button>`
     : `<button class="k-btn" id="b-semcsv">${icon('download', 16)} 성적 내려받기</button>`;
   syncUrl(tab, term, course);
   if (tab === 'list') paintList(); else if (tab === 'ded') paintDed(); else if (tab === 'abs') paintAbs(); else paintSem();
@@ -101,7 +102,7 @@ function paintList() {
   const list = assessments.filter(a => (a.term || '') === term && inCourse(a));
   $(BODY).innerHTML = list.length ? `<table class="k-table gs-tbl"><thead><tr><th>평가</th><th>과목</th><th class="num">만점</th><th>반</th><th></th></tr></thead><tbody>${list.map(a => {
     const ks = a.classKeys || [], pub = (a.publishedClasses || []).filter(k => ks.includes(k)).length;
-    return `<tr data-aid="${esc(a.id)}"><td><a href="${scoreHref(a.id)}">${esc(a.title)}</a>${a.source?.type === 'exam' ? ' <span class="gs-meta">시험</span>' : ''}</td>
+    return `<tr data-aid="${esc(a.id)}"><td><a href="${scoreHref(a.id)}">${esc(a.title)}</a>${a.source?.type === 'exam' ? ' <span class="gs-meta">시험</span>' : ''}${toolNames(a).map(n => ` <span class="gs-meta">${esc(n)}</span>`).join('')}</td>
       <td>${esc(a.subject || '—')}</td><td class="num">${esc(a.maxScore ?? '–')}</td><td class="gs-meta">${ks.map(clsLabel).map(esc).join(', ') || '없음'}</td>
       <td>${disputes[a.id] ? chip('warn', `이의신청 ${disputes[a.id]}`) : ''} ${pub ? chip(pub === ks.length ? 'done' : '', pub === ks.length ? '공개' : `공개 ${pub}/${ks.length}`) : ''}</td></tr>`;
   }).join('')}</tbody></table>` : `<p class="k-muted">${esc(termLabel(term))} 평가가 없습니다. [새 평가]로 만들거나 과목 평가 계획에서 잇습니다.</p>`;
@@ -113,6 +114,7 @@ $('#acts').onclick = async e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'b-new') { const r = await assessForm(null, { classes, subjects }); if (r) goScore(r.id); }
   if (b.id === 'b-exam') fromExam();
+  if (b.id === 'b-ailab') importFromTool(ailab, { course, assessments, term, clsLabel, onDone: id => goScore(id) });
   if (b.id === 'b-semcsv') semCsv();
   if (b.id === 'b-tform') download('감점사유_양식.csv', SC.toCSV([SC.TEMPLATE_HEADER, ['정보', 'A1', '분량 미달'], ['정보', 'A2', '제출 기한 초과'], ['정보', 'A3', '형식 미준수']]));
 };

@@ -890,6 +890,16 @@ setuk/{과목ID}_{학생ID}   (선생님만)
   1. 문제 그림 파일 올리기(올리기 창구 비밀값 `ohweb-upload-2026` 이 코드에 있음 — 구글 Apps Script 쪽을 ID 토큰 확인으로 바꾼 뒤에 옮김).
   각 조각은 기존 e2e를 기준선으로 먼저 돌리고, 새 동작 e2e를 더한 뒤 병합한다. 시험 기간(학기 중)에는 조각 3·4를 하지 않는다.
 
+### 8.55 도구를 평가에 얹는 법 — AI 실험실이 첫째, 스크래치는 뒤에 (2026-12-13)
+
+사용자 방향: 모든 평가를 과목 [평가] 한 곳에 두고, AI 실험실·스크래치 같은 도구도 평가의 "입력 방식" 하나로 얹는다.
+- **이미 있던 것(조사)**: 평가 문서 `score_assessments.sources[]`에 `{type:'work'|'form'|'ailab', …, label}`을 적어 두면 제출물은 각 도구에 그대로 두고 가리키기만 한다(SCORE-DESIGN "제출물 출처"). 채점 화면 옆 칸 제출물 보기(`score-sources.js renderSource`)·자동 확인(`autoData`)·미응시 계산(`assess-view.js submittedIds`)이 이미 `ailab`을 안다. 운영에도 이 모양 평가 하나(정보 `wTFw…`)가 있었다 — 도구가 못 하던 건 **교사 화면에서 만드는 길**뿐.
+- **모양**: 단수 `source`는 시험 연동 계약(`exam-score-sync.js`, `findExamAssessment`)이라 그대로 두고, 도구 입력은 **`sources[]` 한 칸**으로 붙인다(`source:{type:'ailab'…}`를 새로 만들지 않음 — 같은 개념이 두 갈래가 되는 걸 막음). 점수 공개·이의신청·수정 이력·미제출 기본점수·학기 성적 합산은 평가 단위 기존 기능이라 도구 코드가 손대지 않는다.
+- **어댑터(도구 하나 = 모듈 한 칸, `k/assess-tools.js`)**: ① `candidates({course})` — 가져올 수 있는 묶음(제출 단위) 목록 `{key,title,meta,classKeys,source}` ② `matches(source, cand)` — 이미 만든 평가인지(이어 쓰기) ③ 낸 학생 판정 = `submittedIds`에 그 type 분기 ④ 제출물 보기 = `score-sources.js renderSource`의 그 type. 가져오기 대화상자 `importFromTool(adapter, …)`는 도구와 무관하다 — **스크래치는 `ADAPTERS`에 어댑터를 하나 더하면 된다**(후보 = 과목 차시의 스크래치 블록 `{type:'work', lessonId, blockId}`, ③·④는 `work` 분기가 이미 있음).
+- **조각 1 (이번, AI 실험실)**: 과목 [평가] › 평가 목록의 [AI 실험실에서 가져오기](`#b-ailab`, 시험에서 가져오기 옆). `ai_assignments`는 반마다 한 문서라 **이 과목 반의 같은 제목·종류를 한 과제로 묶어** 고른다(상태 ON/OFF로 거르지 않음 — 끝난 과제는 대부분 OFF). 만들면 `{title, subject: 과목 이름, term: 과목 학기, maxScore, criteria:[{label:'결과물', max: 만점}], classKeys: 묶음의 반, sources:[{type:'ailab', asIds:[반별 배정 id…], label:'AI 실험실'}]}` — `subject`가 과목 이름이라 학기 성적에 합산된다. 요소는 채점 화면에 점수 칸이 있어야 해서 하나로 시작하고, 나누기·수준(루브릭)은 채점 화면 [평가 고치기]에서. 이미 같은 배정으로 만든 평가가 있으면 "(이미 있음)"으로 이어 쓴다(새로 안 만듦). 목록 줄에 [AI 실험실] 표시(시험의 [시험]과 같은 자리). 만든 뒤·목록 줄 클릭은 과목 안 채점 화면(`#score=`)으로(`grades-view.js goScore` 기본값이 `scoreHref`를 따름 — 과목 밖 `grades.html`은 예전처럼 `grade.html`). 무거운 모둠 관리는 제출물 칸의 [AI 실험실 관리 ↗](새 탭).
+- **운영 DB**: 쓰기·백필 없음(교사가 버튼을 눌러야 평가가 생김). 읽기로 확인: 2026-2 정보 반에서 묶음 8개가 나오고 `wTFw…`의 배정이 "이미 있음"으로 맞는다.
+- **남은 조각**: (a) 스크래치 어댑터(위) (b) 요소 이름·수준을 AI 실험실 과제 종류별 기본 루브릭(정확도·설명·공개)으로 채우기 + 자동 확인 수준 제안 (c) 과목 [평가] 계획(`assess_plans.areas[].scoreId`)에서 영역 → 도구 가져오기 한 번에 (d) 배정 만들 때 평가도 같이 만들기 (e) 제출물 칸 [AI 실험실 관리]가 과목 머리를 달고 같은 과목 [평가]로 돌아오게. 테스트: `test:kaka-assess-tools`(14건) + 기존 `kaka-grade`·`kaka-assess`·`kaka-ailab`·`exam-course`·`kaka-exam`.
+
 ## 9. 교사 여러 명 — 우리 학교 안 (2026-12-12 다시 정함, 아직 만들지 않음)
 다른 선생님도 쓸 수 있게 **처음부터 여러 명 구조로** 짓는다(방학 갈무리 §10에서). 학생 명렬은 내 DB 하나, 수업 데이터는 교사마다 자기 Firebase, 큰 파일은 자기 구글 드라이브.
 
