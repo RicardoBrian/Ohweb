@@ -6,29 +6,15 @@ import { ST } from './admin-state.js?v=20261213a';
 import { showLoading, toast } from './admin-core.js?v=20261213a';
 import { gtranslate } from './admin-legacy.js?v=20261213a';
 import { attachAnswers } from './admin-exam.js?v=20261213a';
-import { qgAuto, qgNeeds, progOf, isDone, classKey, byClassNum, withStudentId, saveScoreDoc, publishTargets, publishStudents, aiCanGrade, saveRubric, saveMinScore, saveExamRubric, requestAiJob } from './k/exam-grade-core.js?v=1221';
+import { qgAuto, qgNeeds, progOf, isDone, classKey, byClassNum, withStudentId, saveScoreDoc, publishTargets, publishStudents, aiCanGrade, needsKo, ensureAnswerKo as ensureAnswerKoCore, saveRubric, saveMinScore, saveExamRubric, requestAiJob } from './k/exam-grade-core.js?v=1225';
 
   // ── 학생 답 한국어 번역 ──
   // 영어·중국어·러시아어로 시험을 본 학생의 단답형·서술형 답을 채점 화면(문항별 채점,
   // 학생별 채점 창, 결과 PDF)에서 한국어 번역과 함께 보여준다. 번역은 /api/translate
   // (원문 언어 자동 판별)로 한 번만 하고 exam_results.valueKo 에 저장해 다시 쓴다.
   // 채점은 원문 기준 — 번역은 읽기 돕는 용도.
-  const ansNeedsKo = r => (r.type === 'sa' || r.type === 'essay') && String(r.value ?? '').trim() !== ''
-    && ((r.lang && r.lang !== 'ko') || /[\u0400-\u04FF\u4E00-\u9FFF]/.test(String(r.value)));
-  export async function ensureAnswerKo(rs) {
-    const need = rs.filter(r => ansNeedsKo(r) && !r.valueKo && r.docId);
-    for (let i = 0; i < need.length; i += 50) {
-      const chunk = need.slice(i, i + 50);
-      try {
-        const out = await gtranslate(chunk.map(r => String(r.value)), 'ko', 'auto');
-        await Promise.all(chunk.map(async (r, k) => {
-          if (!out[k]) return;
-          r.valueKo = out[k];
-          try { await updateDoc(doc(db, 'exam_results', r.docId), { valueKo: out[k] }); } catch (e) { /* 저장 못 해도 화면엔 보인다 */ }
-        }));
-      } catch (e) { console.error('답 번역 실패', e); toast('학생 답 번역 실패: ' + e.message, 'error'); return; }
-    }
-  }
+  const ansNeedsKo = needsKo;
+  export const ensureAnswerKo = rs => ensureAnswerKoCore(db, rs, { onError: m => toast('학생 답 번역 실패: ' + m, 'error') });
   const koBox = (r, color) => r.valueKo ? `<div style="white-space:pre-wrap;word-break:break-word;font-size:0.85rem;line-height:1.55;margin-top:6px;padding:8px 12px;border-left:3px solid var(--accent, #2a5ce6);color:${color || 'inherit'};"><b style="font-size:0.75rem;">한국어 번역</b><br>${escHtml(r.valueKo)}</div>` : '';
 
   // ── 문항별 채점 ──
