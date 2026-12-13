@@ -6,7 +6,7 @@
 //   (낸 학생 판정) = assess-view.js submittedIds   (제출물 보기) = score-sources.js 의 renderSource
 // 평가 만들기·채점·공개·이의신청·이력·학기 성적은 평가 단위 기존 기능을 그대로 쓴다 — 여기선 평가 문서만 만든다.
 import { db, collection, doc, getDoc, getDocs, addDoc, serverTimestamp, esc, toast, loadLessons, orderLessons } from './k.js?v=1203';
-import { fsDecode } from 'https://kakainfo.com/kaka/render.js?v=1210';
+import { fsDecode } from 'https://kakainfo.com/kaka/render.js?v=1230';
 import * as SC from '../score-core.js';
 import { box } from './assess-form.js?v=2';
 import { ailabRubric } from './assess-rubric.js?v=1';

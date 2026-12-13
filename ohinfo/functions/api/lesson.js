@@ -13,6 +13,7 @@
  *   help — [도움 요청] ask·cancel·state. help_requests/{학생ID_차시ID} 하나(open), 선생님 현황판이 실시간으로 보고 해결한다.
  *   colab-open / colab-submit — 코랩 도구 블록. 학생이 만든 노트북 공유 링크를 제출(work·work_history 에 url). 링크가 공개·노트북인지 드라이브로 확인.
  *   write-save — 글쓰기 칸(work.text). submit — 수행평가 칸 [제출](§8.40).
+ *   sheet-save — 학습지의 '답 쓰는 칸'(answer)·'체크리스트'(check) 저장. work/{학생_차시_블록}(tool:'answer'|'check', text | checked[]) — 세는 도구(TRACKED)가 아니라서 진행 표시·채점엔 안 섞인다. doc 이 sheet 로 돌려준다.
  *   scratch-open / scratch-load / scratch-save / scratch-asset — 스크래치 도구 블록. 작품은 Firestore
  *     scratch_projects(project.json) + scratch_assets(그림·소리, MD5 이름으로 한 벌만) — lib/scratch-store.js
  * 마스터 계정(isMaster)은 선생님 확인용이라 학교·반과 공개 여부를 따지지 않는다.
@@ -172,10 +173,19 @@ async function actionDoc(db, student, lessonId, studentId = '') {
       quiz[b.id] = Object.fromEntries(Object.entries(a).map(([qid, x]) => [qid, { value: x.value, correct: !!x.correct, tries: x.tries || 1, ...(x.total ? { passed: x.passed || 0, cases: x.total } : {}), show: Object.fromEntries(['ko', 'zh', 'ru', 'en'].map(l => [l, quizShow(b, bt, l, qid)])) }]));
     }
   }
+  // 학습지 칸(답 쓰는 칸·체크리스트): 이 학생이 쓴 것
+  const sheet = {}, sheetBlocks = blocks.filter(b => b.type === 'answer' || b.type === 'check');
+  if (sheetBlocks.length && studentId) {
+    const m = await db.getMany(sheetBlocks.map(b => `work/${studentId}_${lessonId}_${b.id}`));
+    for (const b of sheetBlocks) {
+      const w = m[`work/${studentId}_${lessonId}_${b.id}`]; if (!w) continue;
+      sheet[b.id] = b.type === 'answer' ? { text: String(w.text || ''), updatedAt: w.updatedAt || '' } : { checked: Array.isArray(w.checked) ? w.checked.map(String) : [], updatedAt: w.updatedAt || '' };
+    }
+  }
   for (let i = 0; i < blocks.length; i++) if (blocks[i].data?.assess) blocks[i] = strip(blocks[i]);
   for (const b of quizBlocks) b.data = quizPublic(b.data);
   for (const m of Object.values(tr)) for (const b of quizBlocks) if (m[b.id]) m[b.id] = { ...m[b.id], data: quizPublic(m[b.id].data) };
-  return json({ course: pickCourse(course), lesson: pickLesson({ ...lesson, id: lessonId, no: me?.no }), doc: { blocks, tr, theme: d?.theme || '' }, quiz, progress, help, labs, assess, texts });
+  return json({ course: pickCourse(course), lesson: pickLesson({ ...lesson, id: lessonId, no: me?.no }), doc: { blocks, tr, theme: d?.theme || '' }, quiz, progress, help, labs, assess, texts, sheet });
 }
 
 // ── 학생 작업(파이썬) ──
@@ -442,6 +452,33 @@ async function actionWrite(db, student, studentId, body) {
   return json({ updatedAt: at });
 }
 
+// ── 학습지 칸: 답 쓰는 칸(answer — 글) · 체크리스트(check — 체크한 항목 id). 차시 문서에 있는 그 블록만 받는다. ──
+const MAX_ANSWER = 3000;
+async function actionSheet(db, student, studentId, body) {
+  const { lessonId, blockId } = body;
+  const o = await openLesson(db, student, lessonId);
+  if (!o || !o.lesson.docId || !isSafeId(o.lesson.docId) || !isSafeId(blockId)) return json(CLOSED);
+  const d = await db.get(`docs/${o.lesson.docId}`);
+  const block = (d?.blocks || []).find(b => b.id === blockId && (b.type === 'answer' || b.type === 'check'));
+  if (!block) return json(CLOSED);
+  let rec;
+  if (block.type === 'answer') {
+    const text = String(body.value ?? '');
+    if (text.length > MAX_ANSWER) return json({ error: `답이 너무 깁니다(${MAX_ANSWER}자까지).` }, 400);
+    rec = { text, chars: text.replace(/\s/g, '').length };
+  } else {
+    const ids = new Set((block.data?.items || []).map(it => String(it.id)));
+    if (!Array.isArray(body.value)) return json({ error: '체크 목록이 아닙니다.' }, 400);
+    rec = { checked: [...new Set(body.value.map(String))].filter(x => ids.has(x)) };
+  }
+  const workId = `${studentId}_${lessonId}_${blockId}`, at = new Date().toISOString(), w = await db.get(`work/${workId}`);
+  if (w && JSON.stringify(block.type === 'answer' ? w.text : w.checked || []) === JSON.stringify(block.type === 'answer' ? rec.text : rec.checked)) return json({ updatedAt: w.updatedAt || at });
+  await db.set(`work/${workId}`, { studentId, schoolName: student.schoolName || '', grade: normGC(student.grade), class: normGC(student.class),
+    number: Number(student.number) || 0, courseId: o.course.id, lessonId, blockId, tool: block.type, ...rec,
+    updatedAt: at, createdAt: w?.createdAt || at, saves: (Number(w?.saves) || 0) + 1 });
+  return json({ updatedAt: at });
+}
+
 // ── 수행평가 [제출](파이썬·스크래치·글쓰기): 지금 것을 저장 기록에 '제출'로 남기고 work 에 낸 시각·늦음. 다시 내면 다시 남긴다. ──
 async function actionSubmit(db, student, studentId, body) {
   const { lessonId, blockId } = body;
@@ -521,7 +558,7 @@ async function handle(request, env) {
   try { body = await request.json(); } catch { return json({ error: 'invalid JSON body' }, 400); }
   const { action, idToken, studentDocId, lessonId } = body || {};
   if (!idToken || !isSafeId(studentDocId)) return json({ error: '요청 정보가 부족합니다.' }, 400);
-  if (!['today', 'doc', 'work-open', 'work-save', 'work-version', 'scratch-open', 'scratch-load', 'scratch-save', 'scratch-asset', 'colab-open', 'colab-submit', 'aia-open', 'aia-submit', 'aia-file', 'aicode-set', 'quiz-check', 'help', 'write-save', 'submit'].includes(action)) return json({ error: '알 수 없는 요청입니다.' }, 400);
+  if (!['today', 'doc', 'work-open', 'work-save', 'work-version', 'scratch-open', 'scratch-load', 'scratch-save', 'scratch-asset', 'colab-open', 'colab-submit', 'aia-open', 'aia-submit', 'aia-file', 'aicode-set', 'quiz-check', 'help', 'write-save', 'sheet-save', 'submit'].includes(action)) return json({ error: '알 수 없는 요청입니다.' }, 400);
   try { await verifyStudent(idToken, studentDocId, env); } catch (e) { return json({ error: e.message, relogin: true }, 403); }
   try {
     const db = await dbFor(env, 'lesson');
@@ -533,6 +570,7 @@ async function handle(request, env) {
     if (action.startsWith('scratch-')) return await actionScratch(db, student, studentDocId, body);
     if (action === 'help') return await actionHelp(db, student, studentDocId, body);
     if (action === 'write-save') return await actionWrite(db, student, studentDocId, body);
+    if (action === 'sheet-save') return await actionSheet(db, student, studentDocId, body);
     if (action === 'submit') return await actionSubmit(db, student, studentDocId, body);
     if (action === 'quiz-check') return await actionQuiz(db, student, studentDocId, body, env);
     if (action.startsWith('colab-')) return await actionColab(db, student, studentDocId, body, env);

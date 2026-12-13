@@ -21,7 +21,10 @@
 <link rel="modulepreload" href="/kaka/logo.js?v=1128">
 <link rel="modulepreload" href="/kaka/icons.js?v=1137">
 <link rel="modulepreload" href="/k/board.js?v=1128">
-<link rel="modulepreload" href="/kaka/render.js?v=1210">
+<link rel="modulepreload" href="/kaka/render.js?v=1230">
+<link rel="modulepreload" href="/kaka/sheet.js?v=1230">
+<link rel="modulepreload" href="/kaka/progress.js?v=1129">
+<link rel="modulepreload" href="/kaka/icons.js?v=1230">
 <link rel="modulepreload" href="/kaka/deck.js?v=1211">
 <link rel="modulepreload" href="/kaka/live.js?v=1210">
 <link rel="modulepreload" href="/k/back.js">
@@ -182,7 +185,8 @@ import { session, api, getLang, setLang, esc, nameIn, stuNo, logout } from '/k/s
 import { LOGO_SVG } from '/kaka/logo.js?v=1128';
 import { icon } from '/kaka/icons.js?v=1137';
 import { mountBoard, BOARD_CSS } from '/k/board.js?v=1128';
-import { LANGS, fsDecode, localized, renderBlocks, slideOf, splitSlides, clean, DOC_CSS } from '/kaka/render.js?v=1210';
+import { LANGS, fsDecode, localized, slideOf, splitSlides, clean, DOC_CSS } from '/kaka/render.js?v=1230';
+import { sheetView, sheetBar, paintSheet, refreshSheet, initSheet, SHEET_CSS } from '/kaka/sheet.js?v=1230';
 import { openDeck, DECK_CSS } from '/kaka/deck.js?v=1211';
 import { studentLive, LIVE_CSS } from '/kaka/live.js?v=1210';
 import { markReturn, clearReturn } from '/k/back.js';
@@ -195,7 +199,7 @@ document.addEventListener('click', e => {
   markReturn({ lessonId: deck ? decodeURIComponent(deck.dataset.lesson) : (location.hash.startsWith('#lesson=') ? location.hash.slice(8) : ''), live: !!deck });
 }, true);
 
-document.head.insertAdjacentHTML('beforeend', `<style>${DOC_CSS}${BOARD_CSS}
+document.head.insertAdjacentHTML('beforeend', `<style>${DOC_CSS}${SHEET_CSS}${BOARD_CSS}
 .kd-board { margin: var(--space-4) 0 var(--space-6); }
 .kdeck.is-split { right: 50%; }
 .kdeck-start { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; background: rgba(0,0,0,.6); padding: 16px; }
@@ -262,6 +266,8 @@ const side = cur => `<aside class="side" aria-label="${esc(t().list)}">${(today?
   ${c.units.filter(u => c.lessons.some(l => l.unitId === u.id)).map(u => `<p class="side__unit">${esc(nm(u))}</p><ol>${c.lessons.filter(l => l.unitId === u.id).map(l => `<li><a href="#lesson=${l.id}"${l.id === cur ? ' aria-current="page"' : ''}><span class="no">${l.progress === 'done' ? `<span class="k-done" role="img" aria-label="${esc(t().done)}"></span>` : l.no}</span><span>${esc(nm(l))}</span></a></li>`).join('')}</ol>`).join('')}`).join('<div style="height:var(--space-5)"></div>')}</aside>`;
 const flat = () => (today?.courses || []).flatMap(c => c.lessons.map(l => ({ ...l, course: c })));
 
+// 학습지의 답 쓰는 칸·체크리스트 저장(차시 화면 한 번만 연결)
+initSheet(() => ({ id: currentId(), st: docCache[currentId()] || {}, api, lang }));
 // 다른 도구 화면에서 [뒤로]로 돌아왔을 때(페이지 캐시) 진행 표시가 옛것이면 안 되므로 새로 읽는다
 addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 async function showLesson(id) {
@@ -274,12 +280,12 @@ async function showLesson(id) {
   const { course, lesson, doc } = docCache[id];
   const unit = course.units.find(u => u.id === lesson.unitId);
   const list = flat(), i = list.findIndex(l => l.id === id), prev = list[i - 1], next = list[i + 1];
-  const body = renderBlocks(localized(doc, lang), { mode: 'read', lang });
+  const sv = sheetView(localized(doc, lang), { mode: 'read', lang });
   paint(`<div class="layout">${side(id)}<main class="page">${location.hash.startsWith('#lesson=') ? '' : todoHtml()}<div class="page__head"><span class="k-page__eyebrow">${esc(nm(course))}${unit ? ' · ' + esc(nm(unit)) : ''}</span>
     <h1 class="t-display" style="margin:0">${esc(t().no(lesson.no))} ${esc(nm(lesson))}</h1><div class="help" id="help" aria-live="polite"></div></div>
-    <article class="kd" lang="${lang}">${body || `<div class="k-callout"><span>${esc(t().empty)}</span></div>`}</article>
+    ${sv.html ? sheetBar(sv, lang) : ''}<article class="kd${sv.multi ? ' ks' : ''}" lang="${lang}">${sv.html || `<div class="k-callout"><span>${esc(t().empty)}</span></div>`}</article>
     ${prev || next ? `<nav class="pn">${prev ? `<a class="k-btn k-btn--lg" href="#lesson=${prev.id}">${esc(t().prev)}</a>` : ''}${next ? `<a class="k-btn k-btn--lg" href="#lesson=${next.id}">${esc(t().next)}</a>` : ''}</nav>` : ''}</main></div>`);
-  paintQuiz(id); paintProgress(id); paintHelp(id);
+  paintQuiz(id); paintProgress(id); paintHelp(id); paintSheet(document, docCache[id], lang);
   boards.forEach(f => f()); boards = [];
   fillTools(document, id, false);
   paintAssess(id);
@@ -482,6 +488,7 @@ function showResult(li, r) {
 // 진행 표시: 도구 카드 머리에 끝 / 하는 중, 차시가 다 끝나면 목록에도(오늘 정보를 고쳐서)
 function paintProgress(id) {
   const pr = docCache[id]?.progress || {};
+  refreshSheet(document, docCache[id], lang);
   document.querySelectorAll('.kd-tool[data-block]').forEach(card => {
     const st = pr[card.dataset.block], head = card.querySelector('.k-tool__head');
     head.querySelector('.kd-state')?.remove();
