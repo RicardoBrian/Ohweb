@@ -21,6 +21,7 @@ const CK1 = 'S중__g1__c1', CK2 = 'S중__g1__c2';
 await env.withSecurityRulesDisabled(async c => {
   const db = c.firestore(), S = (p, d) => setDoc(doc(db, p), d);
   await S('courses/C1', { name: '정보', year: 2026, semester: 2, schoolName: 'S중', grade: '1', classes: ['1', '2'], units: [{ id: 'u1', name: '프로그래밍' }], status: 'active' });
+  await S('schools/SCH1', { name: 'S중' });
   await S('students/S1', { name: '김하늘', schoolName: 'S중', grade: '1', class: '1', number: 1, registered: true });
   await S('students/S2', { name: '이도윤', schoolName: 'S중', grade: '1', class: '1', number: 2, registered: true });
   await S('students/S3', { name: '박새봄', schoolName: 'S중', grade: '1', class: '2', number: 1, registered: true });
@@ -193,6 +194,26 @@ try {
   const pa = await (async () => { const t = Date.now(); while (Date.now() - t < 8000) { const x = (await assessments()).find(a => a.plan?.areaId === 'ar1'); if (x) return x; await new Promise(r => setTimeout(r, 200)); } })();
   ok('계획 영역에서 만든 평가: 계획 기준 + 고른 출처(work)', pa?.maxScore === 20 && pa.criteria?.[0]?.label === '프로그램 정확도' && pa.sources?.[0]?.type === 'work' && pa.sources[0].blockId === 'wr1', JSON.stringify(pa)?.slice(0, 300));
   ok('영역에 평가가 이어짐(scoreId)', (await readDoc('assess_plans/C1')).areas[0].scoreId === pa.id);
+  // ── AI 실험실 배정 화면: 배정하면서 평가에도 올리기 ──
+  await page.goto('http://localhost:8094/k/ailab.html'); 
+  await page.waitForSelector('[data-ai="openForm"], #aiT_title', { timeout: 20000 });
+  if (!(await page.$('#aiT_title'))) await page.click('[data-ai="openForm"]');
+  await page.waitForSelector('#aiT_asmt');
+  ok('배정 화면: [평가에도 올리기] 칸(기본 꺼짐)', !(await page.isChecked('#aiT_asmt')));
+  const asgBefore = (await assessments()).length;
+  await page.fill('#aiT_title', '숫자 인식 모델'); await page.selectOption('#aiT_school', 'S중'); await page.selectOption('#aiT_grade', '1'); await page.selectOption('#aiT_class', '3');
+  await page.check('input[name="aiT_src"][value="draw"]');
+  await page.click('#aiT_go');
+  await page.waitForTimeout(1500);
+  ok('평가에도 안 올림(꺼짐): 평가 수 그대로', (await assessments()).length === asgBefore);
+  await page.check('#aiT_asmt'); await page.selectOption('#aiT_class', '4');
+  await page.click('#aiT_go');
+  const joined = await (async () => { const t = Date.now(); while (Date.now() - t < 10000) { const x = (await assessments()).find(a => a.id === na.id); if (x && x.classKeys.includes('S중__g1__c4')) return x; await new Promise(r => setTimeout(r, 300)); } })();
+  ok('같은 제목 배정 → 기존 평가에 반(4반)·배정 id를 더함', !!joined && joined.sources[0].asIds.length === 3 && (await assessments()).length === asgBefore, JSON.stringify(joined?.sources));
+  await page.fill('#aiT_title', '새 과제'); await page.selectOption('#aiT_class', '1'); await page.fill('#aiT_amax', '30');
+  await page.click('#aiT_go');
+  const made = await (async () => { const t = Date.now(); while (Date.now() - t < 10000) { const x = (await assessments()).find(a => a.title === '새 과제'); if (x) return x; await new Promise(r => setTimeout(r, 300)); } })();
+  ok('새 제목 배정 → 과목(정보)의 새 평가: 만점 30·기본 기준 3요소·1반', made?.subject === '정보' && made.term === '2026-2' && made.maxScore === 30 && made.criteria.length === 3 && made.classKeys.join() === 'S중__g1__c1' && made.sources[0].type === 'ailab' && made.sources[0].asIds.length === 1, JSON.stringify(made)?.slice(0, 250));
   // ── 수업 작품(스크래치) 어댑터 + AI 실험실 관리 링크의 과목 머리 ──
   await page.goto('http://localhost:8094/k/course.html?id=C1#list'); await page.reload();
   await page.waitForSelector('#b-work', { timeout: 15000 });
