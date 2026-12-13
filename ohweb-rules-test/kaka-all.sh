@@ -10,6 +10,7 @@ node lesson-slides.test.mjs >/dev/null && echo "✅ lesson-slides" || { echo "�
 node import-plan.test.mjs >/dev/null && echo "✅ import-plan" || { echo "❌ import-plan"; fail=1; }
 node db-channel.test.mjs >/dev/null && echo "✅ db-channel" || { echo "❌ db-channel"; fail=1; }
 node teacher-link.test.mjs >/dev/null && echo "✅ teacher-link" || { echo "❌ teacher-link"; fail=1; }
+node drive-store.test.mjs >/dev/null && echo "✅ drive-store" || { echo "❌ drive-store"; fail=1; }
 for t in teacher-api; do
   out=$(npx firebase emulators:exec --only firestore,auth --project ohweb-93062 "node $t.test.mjs" 2>&1)
   if grep -qE "^❌" <<<"$out"; then fail=1; echo "❌ $t"; grep -E "^❌" <<<"$out" | sed 's/^/   /'; else echo "✅ $t — $(grep -c '^✅' <<<"$out") checks"; fi
