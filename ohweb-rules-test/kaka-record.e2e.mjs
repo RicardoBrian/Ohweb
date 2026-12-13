@@ -164,7 +164,7 @@ try {
   // ⑥ 기록장·세특·관찰은 과목 [기록] 탭 안쪽 탭으로
   await page.goto('http://localhost:8094/k/record.html?course=C1');
   await page.waitForSelector('.ch-sub a[data-sub="setuk"]', { timeout: 15000 });
-  ok('기록 안쪽 탭: 세특·관찰 기록·기록장 주소', (await page.getAttribute('.ch-sub a[data-sub="setuk"]', 'href')) === 'setuk.html?course=C1' && (await page.getAttribute('.ch-sub a[data-sub="obs"]', 'href')) === 'obs.html?course=C1');
+  ok('기록 안쪽 탭: 세특·관찰 기록·기록장 주소', (await page.getAttribute('.ch-sub a[data-sub="setuk"]', 'href')) === 'course.html?id=C1#setuk' && (await page.getAttribute('.ch-sub a[data-sub="obs"]', 'href')) === 'course.html?id=C1#obs');
   ok('오류 없음', !errors.length, errors.join(' / '));
 } catch (e) { fails++; console.log('❌ 진행 중 오류 — ' + e.message + ' / 화면: ' + (await page.textContent('body').catch(() => '')).slice(0, 400) + ' / ' + errors.join(' / ')); if (SHOT) await page.screenshot({ path: SHOT + '/k-record-error.png' }); }
 await browser.close(); srv.close(); await env.cleanup();

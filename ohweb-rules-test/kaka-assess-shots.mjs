@@ -122,6 +122,9 @@ const pages = [
   ['exam', 'course.html?id=C1#exam', '#examMg, .em-row, section'],
   ['grade', 'course.html?id=C1#grade=E1', 'section, table'],
   ['examscore', 'course.html?id=C1#score=SA2&c=' + encodeURIComponent(CK1), '#tb tr[data-sid="S1"]'],
+  ['setuk', 'course.html?id=C1#setuk', '#list'],
+  ['obs', 'course.html?id=C1#obs', '#board'],
+  ['rec', 'course.html?id=C1#rec', '#list'],
 ];
 const checks = `(() => { const out = { emoji: [], blue: [], bigBox: [], small: [] }; const W = innerWidth;
   const vis = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };

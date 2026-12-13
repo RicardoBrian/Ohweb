@@ -10,9 +10,9 @@ const q = id => encodeURIComponent(id);
 export const SUB = {
   assess: [['grade', '채점', id => `course.html?id=${q(id)}#assess`], ['exam', '시험', id => `course.html?id=${q(id)}#exam`],
     ['sem', '학기 성적', id => `course.html?id=${q(id)}#sem`], ['plan', '평가 계획', id => `course.html?id=${q(id)}#plan`]],
-  record: [['setuk', '세특', id => `setuk.html?course=${q(id)}`], ['obs', '관찰 기록', id => `obs.html?course=${q(id)}`], ['rec', '학생 기록장', id => `record.html?course=${q(id)}`]],
+  record: [['setuk', '세특', id => `course.html?id=${q(id)}#setuk`], ['obs', '관찰 기록', id => `course.html?id=${q(id)}#obs`], ['rec', '학생 기록장', id => `course.html?id=${q(id)}#rec`]],
 };
-const mainHref = (id, k) => k === 'record' ? SUB.record[0][2](id) : `course.html?id=${q(id)}#${k}`;
+const mainHref = (id, k) => `course.html?id=${q(id)}#${k}`;
 const at = (base, p) => !base ? p : p.startsWith('../') ? p.slice(3) : base + p;
 
 const CSS = `.ch-tabs { max-width: 640px; }
@@ -33,5 +33,5 @@ export function courseHead(course, main, sub = '', { base = '', counts = {} } = 
   const subs = SUB[main] || [];
   return `<div class="k-page__head"><span class="k-page__eyebrow">${esc(termLabel(course))} · ${esc(course.schoolName || '')}${course.status === 'archived' ? ' · 지난 과목' : ''}</span><h1 class="t-display">${esc(courseLabel(course))}</h1></div>
     <nav class="k-tabs ch-tabs" aria-label="과목"${subs.length ? '' : ' style="margin-bottom:20px"'}>${MAIN.map(([k, n]) => `<a class="k-tab" href="${at(base, mainHref(id, k))}" data-tab="${k}" aria-selected="${k === main}"${k === main ? ' aria-current="page"' : ''}>${n}${counts[k] ? ` <span class="k-count">${counts[k]}</span>` : ''}</a>`).join('')}</nav>
-    ${subs.length ? `<nav class="ch-sub" aria-label="${main === 'assess' ? '평가' : '기록'}">${subs.map(([k, n, h]) => `<a href="${at(base, h(id))}" data-sub="${k}"${k === 'grade' || k === 'plan' || k === 'exam' || k === 'sem' ? ` data-view="${k}"` : ''}${k === sub ? ' aria-current="page"' : ''}>${n}</a>`).join('')}</nav>` : ''}`;
+    ${subs.length ? `<nav class="ch-sub" aria-label="${main === 'assess' ? '평가' : '기록'}">${subs.map(([k, n, h]) => `<a href="${at(base, h(id))}" data-sub="${k}"${k === 'grade' || k === 'plan' || k === 'exam' || k === 'sem' ? ` data-view="${k}"` : ''}${main === 'record' ? ` data-rec="${k}"` : ''}${k === sub ? ' aria-current="page"' : ''}>${n}</a>`).join('')}</nav>` : ''}`;
 }
