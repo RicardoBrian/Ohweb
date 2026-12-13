@@ -6,7 +6,7 @@ import { ST } from './admin-state.js?v=20261213a';
 import { showLoading, toast } from './admin-core.js?v=20261213a';
 import { gtranslate } from './admin-legacy.js?v=20261213a';
 import { attachAnswers } from './admin-exam.js?v=20261213a';
-import { qgAuto, qgNeeds, progOf, isDone, classKey, byClassNum, withStudentId, saveScoreDoc, publishTargets, publishStudents, aiCanGrade, saveRubric, saveMinScore, saveExamRubric, requestAiJob } from './k/exam-grade-core.js?v=1220';
+import { qgAuto, qgNeeds, progOf, isDone, classKey, byClassNum, withStudentId, saveScoreDoc, publishTargets, publishStudents, aiCanGrade, saveRubric, saveMinScore, saveExamRubric, requestAiJob } from './k/exam-grade-core.js?v=1221';
 
   // ── 학생 답 한국어 번역 ──
   // 영어·중국어·러시아어로 시험을 본 학생의 단답형·서술형 답을 채점 화면(문항별 채점,

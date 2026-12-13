@@ -6,7 +6,8 @@ import { ST } from './admin-state.js?v=20261213a';
 import { confirmDialog, showLoading, toast, translateTexts } from './admin-core.js?v=20261213a';
 import { isGarbled } from './admin-people.js?v=20261213a';
 import { asOpen } from './admin-legacy.js?v=20261213a';
-import { attachAnswersFrom } from './k/exam-grade-core.js?v=1220';
+import { attachAnswersFrom } from './k/exam-grade-core.js?v=1221';
+import { saveQuestionDoc as sqd, deleteQuestionDoc as dqd, addQuestionTranslations, examFormsOf as formsOf } from './k/exam-question-core.js?v=1221';
 import { fillAsPeriods, loadAssignList, loadAssignSelect, renderAssignList } from './admin-assign.js?v=20261213a';
 import { escHtml, jsArg } from './admin-grade.js?v=20261213a';
 
@@ -180,7 +181,7 @@ import { escHtml, jsArg } from './admin-grade.js?v=20261213a';
   // 'A' 등) 또는 학생별(formMode 'student', formByStudent에 학생별 유형). 실제
   // 시험지를 만들고 채점하는 건 ohinfo의 /api/exam(paperFor·pickForm)이다.
   const FORM_LETTERS = ['A','B','C','D'];
-  export const examFormsOf = e => (Array.isArray(e?.forms) ? e.forms : []).filter(f => FORM_LETTERS.includes(f));
+  export const examFormsOf = formsOf;
   export const examById = id => ST.exams.find(e => e.id === id);
 
   async function populateExamSelects() {
@@ -275,48 +276,8 @@ import { escHtml, jsArg } from './admin-grade.js?v=20261213a';
   // attachAnswers()로 다시 합쳐서 예전과 똑같이 보여준다.
   const ANSWER_KEYS = ['answer', 'testCases', 'rubric', 'minScore'];
 
-  export async function saveQuestionDoc(docId, data, extraOnCreate) {
-    const qFields = { ...data };
-    const key = {};
-    ANSWER_KEYS.forEach(k => { if (k in qFields) { key[k] = qFields[k]; delete qFields[k]; } });
-
-    let id = docId;
-    if (id) {
-      // 예전 문항에 남아있는 평문 정답 필드도 이 참에 지운다.
-      const strip = {};
-      ANSWER_KEYS.forEach(k => { strip[k] = deleteField(); });
-      await updateDoc(doc(db, 'exam_questions', id), { ...qFields, ...strip });
-    } else {
-      id = (await addDoc(collection(db, 'exam_questions'), { ...qFields, ...(extraOnCreate || {}) })).id;
-    }
-    // merge를 쓰지 않는다 — 문항 유형을 바꿨을 때(예: 코딩→객관식) 이전
-    // 유형의 testCases가 남아 채점에 끼어드는 걸 막으려면 매번 통째로 덮어써야 한다.
-    // 채점 기준(rubric, AI 채점용): 넘어오면 그 값, 안 넘어오면(예전 CSV 등) 있던 값을 남긴다.
-    // minScore: 빈 답·의미 없는 답에 주는 점수(AI 채점이 AI 없이 바로 제안)
-    let rubric = 'rubric' in key ? String(key.rubric || '').trim() : '';
-    let minScore = 'minScore' in key ? key.minScore : null;
-    if (!('rubric' in key) || !('minScore' in key)) {
-      try {
-        const old = await getDoc(doc(db, 'exam_answers', id));
-        const o = old.exists() ? old.data() : {};
-        if (!('rubric' in key)) rubric = o.rubric || '';
-        if (!('minScore' in key)) minScore = o.minScore ?? null;
-      } catch (e) { /* 새 문항 */ }
-    }
-    await setDoc(doc(db, 'exam_answers', id), {
-      examId: data.examId || '',
-      answer: key.answer ?? '',
-      testCases: key.testCases ?? [],
-      ...(rubric ? { rubric } : {}),
-      ...(Number.isFinite(Number(minScore)) && minScore !== null && minScore !== '' ? { minScore: Number(minScore) } : {}),
-    });
-    return id;
-  }
-
-  export async function deleteQuestionDoc(id) {
-    await deleteDoc(doc(db, 'exam_questions', id));
-    try { await deleteDoc(doc(db, 'exam_answers', id)); } catch (e) { /* 정답 문서가 없을 수도 있다 */ }
-  }
+  export const saveQuestionDoc = (docId, data, extra) => sqd(db, docId, data, extra);
+  export const deleteQuestionDoc = id => dqd(db, id);
 
   export const attachAnswers = questions => attachAnswersFrom(db, questions);
 
@@ -522,24 +483,8 @@ import { escHtml, jsArg } from './admin-grade.js?v=20261213a';
       data.boilerplate = document.getElementById('q_boilerplate').value;
       data.testCases = _testCases.slice();
     }
-    // 자동번역
-    if (!data.titleZh) {
-      try {
-        const toTr = [data.title, data.content].filter(Boolean);
-        const optsKo = type === 'mc' ? (data.options || []) : [];
-        const allTexts = [...toTr, ...optsKo];
-        if (allTexts.length) {
-          const langCodes = [['zh-cn','Zh'],['ru','Ru'],['en','En']];
-          await Promise.all(langCodes.map(async ([code, cap]) => {
-            const res = await translateTexts(allTexts, code);
-            let i = 0;
-            if (data.title) data['title'+cap] = res[i++] || '';
-            if (data.content) data['content'+cap] = res[i++] || '';
-            if (optsKo.length) data['options'+cap] = res.slice(i);
-          }));
-        }
-      } catch(e) { console.error('auto-translate question:', e); }
-    }
+    // 자동번역(제목·내용·선택지 → 중·러·영)
+    await addQuestionTranslations(data);
     showLoading(true);
     try {
       await saveQuestionDoc(docId, data, { createdAt: serverTimestamp() });

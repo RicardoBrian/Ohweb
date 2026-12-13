@@ -50,7 +50,7 @@ function examItem(e, courseId, fold) {
   const id = q(e.id), eid = esc(e.id);
   return `<section class="as-item em-x" data-exam="${eid}"><h3>${esc(e.title)} ${liveN ? chip('live', `진행 중 ${liveN}`) : ''}${e.pending ? chip('warn', `채점 대기 ${e.pending}`) : ''}</h3>
     <p class="k-muted t-small as-sub">${meta}</p>
-    <div class="em-act">${fold ? `<button type="button" class="k-btn k-btn--sm" data-em-set="${eid}">이 과목에 추가</button>` : ''}${link(courseId, '문제', `open=${id}&tab=questions`)}<button type="button" class="k-btn k-btn--sm k-btn--ghost" data-em-assign="${eid}">반에 내기</button><button type="button" class="k-btn k-btn--sm k-btn--ghost" data-em-result="${eid}">결과</button><button type="button" class="k-btn k-btn--sm k-btn--ghost" data-em-grade="${eid}">채점${e.pending ? ` <span class="k-muted">${e.pending}</span>` : ''}</button>
+    <div class="em-act">${fold ? `<button type="button" class="k-btn k-btn--sm" data-em-set="${eid}">이 과목에 추가</button>` : ''}<button type="button" class="k-btn k-btn--sm k-btn--ghost" data-em-ques="${eid}">문제</button><button type="button" class="k-btn k-btn--sm k-btn--ghost" data-em-assign="${eid}">반에 내기</button><button type="button" class="k-btn k-btn--sm k-btn--ghost" data-em-result="${eid}">결과</button><button type="button" class="k-btn k-btn--sm k-btn--ghost" data-em-grade="${eid}">채점${e.pending ? ` <span class="k-muted">${e.pending}</span>` : ''}</button>
       ${more([mi(`data-em-edit="${eid}"`, '이름·설명·유형 수정'), fold ? '' : mi(`data-em-unset="${eid}"`, '이 과목에서 빼기'), mi(`data-em-del="${eid}"`, '시험 삭제', true)])}</div>
     ${e.assigns.length ? `<ul class="em-as">${e.assigns.map(asRow).join('')}</ul>` : ''}</section>`;
 }
@@ -95,8 +95,9 @@ async function examDialog(e) {
 }
 
 // 단추(과목 지정·빼기·끝내기). 처리했으면 true. state = loadExamManage 결과(그 자리에서 고친다).
-export async function onExamClick(b, { course, state, render, openResult, openGrade }) {
+export async function onExamClick(b, { course, state, render, openResult, openGrade, openQues }) {
   const d = b.dataset;
+  if (d.emQues) { openQues(d.emQues); return true; }
   if (d.emGrade) { openGrade(d.emGrade); return true; }
   if (d.emResult) { openResult(d.emResult); return true; }
   const find = id => [...state.mine, ...state.rest].find(e => e.id === id);
