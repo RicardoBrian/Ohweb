@@ -117,8 +117,11 @@ const waitDoc = async (p, f, ms = 8000) => { const t = Date.now(); let d; while 
 const assessments = async () => { let out = []; await env.withSecurityRulesDisabled(async c => { out = (await getDocs(collection(c.firestore(), 'score_assessments'))).docs.map(d => ({ id: d.id, ...d.data() })); }); return out; };
 try {
   await page.goto('http://localhost:8094/k/course.html?id=C1#list');
-  await page.waitForSelector('#b-ailab', { timeout: 15000 });
-  ok('목록: [AI 실험실에서 가져오기] 단추(시험에서 가져오기 옆)', await page.isVisible('#b-exam') && await page.isVisible('#b-ailab'));
+  await page.waitForSelector('#b-imp', { timeout: 15000 });
+  ok('목록: 단추 하나 [가져오기] — 누르면 시험·AI 실험실·수업 작품 메뉴', await page.isVisible('#b-imp') && !(await page.isVisible('#b-exam')) && (await page.click('#b-imp'), (await page.isVisible('#b-exam')) && await page.isVisible('#b-ailab') && await page.isVisible('#b-work')));
+  await page.keyboard.press('Escape');
+  ok('Esc 로 메뉴가 닫힘', !(await page.isVisible('#b-exam')));
+  await page.click('#b-imp');
   await page.click('#b-ailab');
   await page.waitForSelector('.g-modal #ti-ok');
   const opts = await page.$$eval('.g-modal #ti-c option', o => o.map(x => x.textContent));
@@ -152,7 +155,7 @@ try {
   await page.waitForSelector(`#gs-body tr[data-aid="${na.id}"]`, { timeout: 15000 });
   ok('목록: 새 평가 줄에 [AI 실험실] 표시', /AI 실험실/.test(await page.textContent(`#gs-body tr[data-aid="${na.id}"]`)) && (await page.locator('#gs-body tr[data-aid]').count()) === 1);
   // 이어 쓰기: 같은 과제를 또 가져오면 새로 안 만들고 그 평가로
-  await page.click('#b-ailab'); await page.waitForSelector('.g-modal #ti-ok');
+  await page.click('#b-imp'); await page.click('#b-ailab'); await page.waitForSelector('.g-modal #ti-ok');
   const opts2 = await page.$$eval('.g-modal #ti-c option', o => o.map(x => x.textContent));
   ok('이미 만든 과제는 "(이미 있음)"', opts2.filter(t => /이미 있음/.test(t)).length === 1 && /숫자 인식/.test(opts2.find(t => /이미 있음/.test(t))), JSON.stringify(opts2));
   await page.selectOption('.g-modal #ti-c', { label: opts2.find(t => /이미 있음/.test(t)) });
@@ -169,7 +172,7 @@ try {
   // 미응시: 모둠에 프로젝트가 없는 학생(박새봄)은 미응시로 잡힘
   // ── 기본 평가 기준(AI 실험실): 3요소 + 수준 → 자동 확인이 수준 제안 ──
   await page.goto('http://localhost:8094/k/course.html?id=C1#list'); await page.reload();
-  await page.waitForSelector('#b-ailab'); await page.click('#b-ailab'); await page.waitForSelector('.g-modal #ti-ok');
+  await page.waitForSelector('#b-imp'); await page.click('#b-imp'); await page.click('#b-ailab'); await page.waitForSelector('.g-modal #ti-ok');
   const ropts = await page.$$eval('.g-modal #ti-c option', o => o.map(x => x.textContent));
   await page.selectOption('.g-modal #ti-c', { label: ropts.find(t => /좋아요 싫어요/.test(t)) });
   await page.fill('.g-modal #ti-m', '25'); await page.click('.g-modal #ti-ok');
@@ -216,8 +219,8 @@ try {
   ok('새 제목 배정 → 과목(정보)의 새 평가: 만점 30·기본 기준 3요소·1반', made?.subject === '정보' && made.term === '2026-2' && made.maxScore === 30 && made.criteria.length === 3 && made.classKeys.join() === 'S중__g1__c1' && made.sources[0].type === 'ailab' && made.sources[0].asIds.length === 1, JSON.stringify(made)?.slice(0, 250));
   // ── 수업 작품(스크래치) 어댑터 + AI 실험실 관리 링크의 과목 머리 ──
   await page.goto('http://localhost:8094/k/course.html?id=C1#list'); await page.reload();
-  await page.waitForSelector('#b-work', { timeout: 15000 });
-  await page.click('#b-work'); await page.waitForSelector('.g-modal #ti-ok');
+  await page.waitForSelector('#b-imp', { timeout: 15000 });
+  await page.click('#b-imp'); await page.click('#b-work'); await page.waitForSelector('.g-modal #ti-ok');
   const wopts = await page.$$eval('.g-modal #ti-c option', o => o.map(x => x.textContent));
   ok('수업 작품 후보: 도구 칸만(스크래치·글쓰기), 안내 문단은 빠짐', wopts.length === 2 && wopts.some(t => /게임 만들기.*스크래치/.test(t)) && wopts.some(t => /글쓰기/.test(t)), JSON.stringify(wopts));
   await page.selectOption('.g-modal #ti-c', { label: wopts.find(t => /스크래치/.test(t)) });
