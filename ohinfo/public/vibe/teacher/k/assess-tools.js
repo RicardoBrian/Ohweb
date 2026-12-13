@@ -107,3 +107,17 @@ export async function importFromTool(adapter, { course, assessments, term, clsLa
     };
   } catch (err) { m.body.innerHTML = `<p class="g-err">${esc(err.message)}</p>`; }
 }
+
+// 평가 계획 영역 [채점 시작]에서 쓰는 "제출물 출처(선택)" 목록: 모든 어댑터의 후보 + 이미 다른 평가가 쓰는 것은 제외.
+// 돌려줌: [{ i, label, source }] — 고른 번호(i)로 source 를 찾는다. 못 읽으면 빈 목록(출처 없이 시작)
+export async function sourceChoices(course, assessments = []) {
+  const out = [];
+  for (const ad of ADAPTERS) {
+    let cs = []; try { cs = await ad.candidates({ course }); } catch { /* 도구 목록을 못 읽어도 채점 시작은 된다 */ }
+    for (const c of cs) {
+      if (assessments.some(a => (a.sources || []).some(s => ad.matches(s, c)))) continue;
+      out.push({ i: out.length, label: `${ad.name} · ${c.title} (${c.meta})`, source: c.source });
+    }
+  }
+  return out;
+}

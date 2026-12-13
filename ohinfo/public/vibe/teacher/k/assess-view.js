@@ -2,6 +2,7 @@
 // 계산(기본점수·나올 수 있는 점수·논술형)은 assess-plan.js — 저장하지 않는다.
 import { esc, chip, dialog, toast, newId, nv, classLabel, db, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, collection, query, where, serverTimestamp } from './k.js?v=1203';
 import { classKey } from '../score-core.js?v=1201';
+import { sourceChoices } from './assess-tools.js?v=3';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import { subsOf, leavesOf, areaBase, essayPoints, itemPoints, possibleScores, planSummary, planIssues, levelsText, parseLevels, weekLabel, parseStds } from './assess-plan.js?v=1201';
 
@@ -269,11 +270,12 @@ export async function onPlanClick(b, ctx) {
     const criteria = subsOf(a).flatMap(s => (s.items || []).flatMap(it => it.parts?.length
       ? it.parts.map(p => ({ label: `${it.name} · ${p.name}`, max: Number(p.points) || 0, levels: (p.levels || []).map(v => ({ score: v.score, desc: v.text })) }))
       : [{ label: it.name, max: Number(it.points) || 0, levels: (it.levels || []).map(v => ({ score: v.score, desc: v.text })) }]));
-    const v = await dialog({ title: '채점 시작', ok: '평가 만들기', body: `시험 점수 확인에 "${esc(a.name)}" 평가를 만듭니다 — 만점 ${a.max}점, 미제출 기본점수 ${areaBase(a)}점, 평가 요소 ${criteria.length}개(수행 수준 그대로), 대상 ${c.classes.map(classLabel).join(' ')}. 학생 공개는 채점 화면에서 반별로 합니다.`,
+    const choices = await sourceChoices(c, ctx.status()?.all || []);
+    const v = await dialog({ title: '채점 시작', ok: '평가 만들기', extra: choices.length ? `<label class="k-field"><span class="k-label">제출물 출처 (선택)</span><select class="k-select" name="src"><option value="">없음 — 점수만 넣음</option>${choices.map(x => `<option value="${x.i}">${esc(x.label)}</option>`).join('')}</select><span class="k-hint">AI 실험실 과제·차시의 스크래치 등 칸을 고르면 채점 화면에서 학생 작품을 바로 봅니다.</span></label>` : '', body: `시험 점수 확인에 "${esc(a.name)}" 평가를 만듭니다 — 만점 ${a.max}점, 미제출 기본점수 ${areaBase(a)}점, 평가 요소 ${criteria.length}개(수행 수준 그대로), 대상 ${c.classes.map(classLabel).join(' ')}. 학생 공개는 채점 화면에서 반별로 합니다.`,
       fields: [{ key: 'title', label: '평가 이름', value: a.name }] });
     if (!v) return true;
     const ref = await addDoc(collection(db, 'score_assessments'), { title: v.title.trim() || a.name, subject: c.name, term: termOf(c), maxScore: Number(a.max), baseScore: areaBase(a), criteria,
-      classKeys: c.classes.map(k => classKey(c.schoolName, c.grade, k)), publishedClasses: [], plan: { courseId: ctx.courseId, areaId: a.id }, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+      classKeys: c.classes.map(k => classKey(c.schoolName, c.grade, k)), publishedClasses: [], plan: { courseId: ctx.courseId, areaId: a.id }, ...(v.src !== '' && v.src != null && choices[Number(v.src)] ? { sources: [choices[Number(v.src)].source] } : {}), createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
     ctx.dropStatus();
     await save({ areas: putArea({ ...a, scoreId: ref.id }) });
     toast('평가를 만들었습니다. 반 이름을 누르면 채점 화면이 열립니다.'); return true;
