@@ -5,7 +5,7 @@ import { init } from './admin-people.js?v=20261213a';
 import './admin-legacy.js?v=20261213a';
 import './admin-exam.js?v=20261213a';
 import './admin-assign.js?v=20261213a';
-import './admin-live.js?v=20261213a';
+import './admin-live.js?v=20261213b';
 import './admin-grade.js?v=20261213a';
 
 await window.AdminAuth.ready;
