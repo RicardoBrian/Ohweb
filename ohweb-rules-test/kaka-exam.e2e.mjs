@@ -194,8 +194,16 @@ try {
   await p.waitForSelector('.em-x', { timeout: 15000 });
   ok('머리의 [시험 관리]로 같은 과목 [평가] › 시험 관리에 돌아옴', await p.evaluate(() => location.pathname.endsWith('/k/course.html') && location.search.includes('id=C1') && location.hash === '#exam'));
   // 채점 링크는 과목 머리를 단 채로 열고 안쪽 탭은 [채점]
-  await p.goto(B + '/admin.html?course=C1#grade=EXA');
+  await p.goto(B + '/admin.html?course=C1&legacy=1#grade=EXA');
   ok('문항별 채점 화면: 안쪽 탭 [채점] 현재', await p.waitForSelector('#kCourseHead a[data-sub="grade"][aria-current="page"]', { timeout: 20000 }).then(() => true).catch(() => false));
+  // ── 옛 주소(admin.html?course=)는 과목 화면으로 (조각 16) ──
+  const via = async url => { await p.goto(B + url); await p.waitForURL(/\/k\/course\.html/, { timeout: 15000 }); return new URL(p.url()).hash + '|' + new URL(p.url()).searchParams.get('id'); };
+  ok('옛 주소 #open=…&tab=results → 과목 화면 #result=', await via('/admin.html?course=C1#open=EXA&tab=results') === '#result=EXA|C1');
+  ok('옛 주소 #open=…&tab=questions → #questions=', await via('/admin.html?course=C1#open=EXA&tab=questions') === '#questions=EXA|C1');
+  ok('옛 주소 #grade=…&as=… → 같은 채점 주소', await via('/admin.html?course=C1#grade=EXA&as=ASA1') === '#grade=EXA&as=ASA1|C1');
+  ok('옛 주소 ?course= 만 → #exam', await via('/admin.html?course=C1') === '#exam|C1');
+  await p.goto(B + '/admin.html?course=C1&legacy=1#open=EXA&tab=questions'); await p.waitForTimeout(1500);
+  ok('legacy=1 이면 admin.html 에 그대로(그림 올리기용)', new URL(p.url()).pathname.endsWith('/admin.html'));
   ok('화면 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (e) { fails++; console.log('❌ 예외: ' + e.message.split('\n')[0], JSON.stringify(errors).slice(0, 600)); }
 await browser.close(); sv.close(); await env.cleanup();
