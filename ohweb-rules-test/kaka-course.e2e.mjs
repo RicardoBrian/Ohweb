@@ -163,11 +163,11 @@ try {
   ok('과목 탭: 수업·평가·기록·설정', (await page.$$eval('.ch-tabs .k-tab', l => l.map(x => x.textContent.replace(/\d+/g, '').trim()))).join() === '수업,평가,기록,설정');
   const cid = new URL(page.url()).searchParams.get('id');
   await page.click('.ch-tabs [data-tab="record"]');
-  await page.waitForURL(/setuk\.html\?course=/);
+  await page.waitForFunction(() => location.hash.startsWith('#setuk') && document.querySelector('#rcRoot .st-bar'));
   await page.waitForSelector('.ch-sub [aria-current="page"]');
   ok('기록 탭 → 세특(과목 머리·기록 안쪽 탭)', (await page.textContent('.ch-sub [aria-current="page"]')) === '세특' && (await page.textContent('h1')).includes('정보') && (await page.$$eval('.ch-sub a', l => l.map(x => x.textContent))).join() === '세특,관찰 기록,학생 기록장');
   await page.click('.ch-sub a[data-sub="rec"]');
-  await page.waitForURL(/record\.html\?course=/);
+  await page.waitForFunction(() => location.hash.startsWith('#rec') && document.querySelector('#rcRoot .rc-cols'));
   await page.waitForSelector('.ch-sub [aria-current="page"]');
   ok('기록 › 학생 기록장도 같은 머리', (await page.textContent('.ch-sub [aria-current="page"]')) === '학생 기록장' && await page.isHidden('#course'));
   await page.goto(`http://localhost:8098/k/course.html?id=${cid}#lessons`);
@@ -245,18 +245,9 @@ try {
     await setDoc(doc(db, 'docs/keep'), { kind: 'lesson', blocks: [{ id: 'k1', type: 'paragraph', data: { text: '선생님이 고친 글' } }], tr: {} });
   });
   await page.goto('http://localhost:8098/k/course.html?id=mig');
-  await page.waitForSelector('text=노션에서 옮길 차시 1개');
-  await page.click('#nt-all');
-  await page.waitForSelector('text=1개 차시를 옮겼습니다');
   const rd = async p => { let v; await env.withSecurityRulesDisabled(async c => { v = (await getDoc(doc(c.firestore(), p))).data(); }); return v; };
-  const l1 = await rd('course_lessons/nt-p1'), d1 = await rd('docs/nt-p1'), c1 = await rd('courses/mig');
-  ok('가져오기: 나눠 읽기까지 노션 페이지 ID로', noteCalls.length === 2 && noteCalls.every(p => p === 'p1'), JSON.stringify(noteCalls));
-  ok('가져오기: 문서 ID = 차시 ID, 차시에 docId', l1.docId === 'nt-p1' && d1?.lessonId === 'nt-p1' && d1.courseId === 'mig');
-  ok('가져오기: 노션 블록 + 계획의 게시판 블록, 블록마다 ID(안쪽 포함)', d1.blocks.length === 4 && d1.blocks.every(b => b.id) && d1.blocks[2].data.blocks[0].id && d1.blocks[3].type === 'tool' && d1.blocks[3].data.boards['1'].name === 'B', JSON.stringify(d1.blocks));
-  ok('가져오기: 세 언어 번역 초안(안쪽 글까지)', ['zh', 'ru', 'en'].every(k => Object.keys(d1.tr[k] || {}).length === 4) && d1.tr.en[d1.blocks[2].id].data.blocks[0].data.text === '[en] 안쪽 글', JSON.stringify(d1.tr.en));
-  ok('가져오기: 차시·단원·과목 이름 번역', l1.i18n.en === '[en] 폭탄 돌리기' && c1.units[0].i18n.en === '[en] 폭탄 앱' && c1.i18n.en === '[en] 앱 프로그래밍');
-  ok('가져오기: 이미 옮긴 차시(문서 있음)는 건드리지 않음', (await rd('docs/keep')).blocks[0].data.text === '선생님이 고친 글');
-  ok('가져오기: 다 옮기면 버튼이 없어짐', !(await page.$('#nt-all')));
+  await page.goto('http://localhost:8098/k/course.html?id=mig'); await page.waitForTimeout(800);
+  ok('노션에서 옮길 차시 안내는 없어짐(가져오기 기능 뺌)', !(await page.$('#nt-all')) && !(await page.$('#nt-box')));
 
   // 시험 시간을 교시로(§8.37): 시간표가 있으면 "시간표대로" — 1학년 1반은 그날 1교시, 수업 없는 1학년 2반은 뺌
   await env.withSecurityRulesDisabled(async c => { const db = c.firestore();

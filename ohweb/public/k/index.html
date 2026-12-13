@@ -39,7 +39,6 @@ import {
   $, esc, header, toast, dialog, requireAdmin, translateName, loadCourses, loadLessons, orderLessons, nextFor, lastOpenFor, loadClassLogs, lastLogFor, loadToday, hm,
   courseLabel, classLabel, nv, db, collection, getDocs, getDoc, addDoc, doc, updateDoc, query, where, serverTimestamp,
 } from './k.js?v=1203';
-import { pendingNotion, importAll } from './notion-batch.js?v=1210';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import { classKey } from '../score-core.js';
 
@@ -52,7 +51,6 @@ async function load() {
   const all = await Promise.all(active.map(c => loadLessons(c.id)));
   lessonsBy = Object.fromEntries(active.map((c, i) => [c.id, orderLessons(c, all[i])]));
   render();
-  autoImport();
   // 수업일지(오범석 계정) — 반마다 마지막 일지, 오늘 시간표(§8.26). 확인할 것은 따로 늦게 와도 된다.
   loadChecks().then(c => { checks = c; render(); });
   [classLogs, todayList] = await Promise.all([loadClassLogs(), loadToday(active)]);
@@ -74,24 +72,6 @@ async function loadChecks() {
 }
 const names = (list, key = 'name', n = 3) => { const ns = list.map(x => x[key]).filter(Boolean); return ns.slice(0, n).join(', ') + (ns.length > n ? ` 외 ${ns.length - n}명` : ''); };
 function lessonById(id) { for (const c of courses) { const l = (lessonsBy[c.id] || []).find(x => x.id === id); if (l) return { c, l }; } return null; }
-
-// 노션에서 옮기는 중인 차시(옛 tools/kaka-migrate, 2026-12-12 지움 — git 기록)의 본문을 선생님이 들어올 때 저절로 가져온다(PLATFORM-DESIGN §8.18)
-let importing = false;
-async function autoImport() {
-  const todo = courses.filter(c => c.status !== 'archived' && pendingNotion(lessonsBy[c.id] || []).length);
-  if (importing || !todo.length) return;
-  importing = true;
-  const total = todo.reduce((n, c) => n + pendingNotion(lessonsBy[c.id]).length, 0);
-  let k = 0, last = null, ok = 0, bad = [];
-  const say = t => { let el = $('#nt-auto'); if (!el) { el = document.createElement('p'); el.id = 'nt-auto'; el.className = 'k-muted t-small'; el.style.margin = 'var(--space-2) 0 0'; $('.k-page__head')?.append(el); } el.textContent = t; };
-  for (const c of todo) {
-    const r = await importAll(c, lessonsBy[c.id], (l, t) => { if (l !== last) { last = l; k++; } say(`노션 수업 자료를 옮기는 중 ${k}/${total} — 「${l.name}」 ${t}. 이 화면을 닫지 마세요.`); });
-    ok += r.done.length; bad.push(...r.errors.map(x => `${x.l.name}(${x.msg})`));
-  }
-  importing = false;
-  render();
-  toast(`노션 차시 ${ok}개를 옮겼습니다.${bad.length ? ' 못 옮긴 차시: ' + bad.join(', ') + ' — 다시 들어오면 또 시도합니다.' : ''}`);
-}
 
 function render() {
   const active = courses.filter(c => c.status !== 'archived');
