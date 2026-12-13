@@ -67,6 +67,7 @@ import { AudTune, AUD_CSS } from './aud-tune.js?v=1230';
 import { Answer, Check, SHEET_BLOCK_CSS } from './sheet-blocks.js?v=1230';
 import { mountSlideCards, CARDS_CSS } from './slide-cards.js?v=1230';
 import { importPages, canImport } from './import-pages.js?v=1231';
+import { installDriveStore } from './drive-store.js?v=1232';
 import { auth } from '../firebase-config.js';
 import { runTransaction } from '/vibe/shared/fake-firebase/firebase-firestore.js';
 
@@ -315,6 +316,7 @@ async function runImport(files) {
   } catch (err) { status(isDirty ? '바뀐 내용 저장 전' : '저장됨', isDirty); toast('가져오지 못했습니다(문서는 그대로입니다): ' + err.message); }
   finally { $('#import-pages').disabled = false; $('#import-file').value = ''; }
 }
+installDriveStore(auth); // 그림은 내 구글 드라이브 `kakainfo/` 폴더에(§9.7). 처음 한 번 연결 필요
 if (canImport() && !note) $('#import-pages').hidden = false;
 $('#import-file').addEventListener('change', e => runImport([...e.target.files]));
 $('#import-undo').addEventListener('click', async () => { if (!importUndo) return; const b = importUndo; importUndo = null; $('#import-undo').hidden = true; await applySlides(b, 0, ''); toast('가져오기를 취소했습니다.'); });
@@ -379,7 +381,13 @@ document.addEventListener('click', async e => {
   }
   if (b.dataset.ins) return insertBlock(PALETTE[b.dataset.ins]);
   if (b.id === 'notion') return importNotion();
-  if (b.id === 'import-pages') return $('#import-file').click();
+  if (b.id === 'import-pages') {
+    if (!window.kImageStore.ready()) { // 팝업은 눌렀을 때만 열려서, 연결하고 한 번 더 누르게 한다
+      try { const who = await window.kImageStore.connect(); return toast(`드라이브에 연결했습니다(${who}). 한 번 더 눌러 파일을 고르세요.`); }
+      catch (err) { return toast('드라이브에 연결하지 못했습니다: ' + (err.code || err.message)); }
+    }
+    return $('#import-file').click();
+  }
   if (b.id === 'note-set') return noteSettings();
   if (b.id === 'present') {
     if (isDirty || saving) { clearTimeout(saveT); await save(); }
