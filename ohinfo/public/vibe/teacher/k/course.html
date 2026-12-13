@@ -188,7 +188,7 @@ async function loadExams() {
   try { exams = await examGradeRows(course); } catch (err) { exams = []; toast('시험을 불러오지 못했습니다: ' + err.code); }
   render();
 }
-// 시험 관리(exam-manage.js): 목록·배정 상태·과목 지정·끝내기는 여기서, 문제·배정 만들기·결과는 admin.html?course= 로
+// 시험 관리(exam-manage.js): 목록·배정·시간·유형·공개·문제·결과·채점·현황 모두 이 화면 안. 그림 파일 올리기만 admin.html?legacy=1
 async function loadExamMg() {
   examMg = 'loading';
   try { examMg = await loadExamManage(course); } catch (err) { examMg = { mine: [], rest: [] }; toast('시험을 불러오지 못했습니다: ' + (err.code || err.message)); }

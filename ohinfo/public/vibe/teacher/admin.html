@@ -5,6 +5,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
 <script>/* 학교·학생·앱 공개 = kaká 관리, 정보 게시판·AI 실험실 = kaká 화면(PLATFORM-DESIGN 8.19) */ if (/^#(schools|students|apps)$/.test(location.hash)) location.replace('k/manage.html' + location.hash); else if (location.hash === '#paddlet') location.replace('k/boards.html'); else if (location.hash === '#ailab') location.replace('k/ailab.html');</script>
+<script>/* 시험 관리는 과목 화면(k/course.html)이 맡는다(PLATFORM-DESIGN §8.54): ?course= 로 온 옛 주소는 거기로 넘긴다. 그림 파일 올리기처럼 아직 여기서만 되는 일은 legacy=1 로 이 화면을 연다 */
+(function () { var q = new URLSearchParams(location.search), c = q.get('course'); if (!c || q.get('legacy')) return;
+  var h = location.hash, m, to = '#exam';
+  if ((m = h.match(/^#open=([^&]+)&tab=(questions|assign|results)/))) to = m[2] === 'questions' ? '#questions=' + m[1] : m[2] === 'results' ? '#result=' + m[1] : '#exam';
+  else if ((m = h.match(/^#grade=([^&]+)(&as=[^&]+)?/))) to = '#grade=' + m[1] + (m[2] || '');
+  location.replace('k/course.html?id=' + encodeURIComponent(c) + to); })();</script>
   <title>시험 관리 · kaká</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">

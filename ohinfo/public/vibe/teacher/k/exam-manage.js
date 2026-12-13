@@ -42,7 +42,6 @@ const asRow = (a, e) => {
     <span class="t-small k-muted">${note}${a.revealAnswers ? ' · 정답 공개' : ''}</span>
     <span class="em-end">${st === 'live' || st === 'wait' ? `<button type="button" class="k-btn k-btn--sm k-btn--ghost" data-em-live="${id}">현황</button>` : ''}${st === 'live' ? `<button type="button" class="k-btn k-btn--sm k-btn--ghost" data-em-end="${id}">시험 종료</button>` : `<button type="button" class="k-btn k-btn--sm k-btn--ghost" data-em-lock="${id}">${st === 'none' ? '시간 설정' : '시간 변경'}</button>`}${more([st !== 'live' ? mi(`data-em-open="${id}"`, '지금 바로 열기') : '', (Array.isArray(e.forms) && e.forms.length) ? mi(`data-em-form="${id}"`, '시험지 유형 정하기') : '', mi(`data-em-reveal="${id}"`, a.revealAnswers ? '정답 공개 끄기' : '정답 공개하기'), mi(`data-em-asdel="${id}"`, '이 반에서 시험 빼기', true)].filter(Boolean))}</span></li>`;
 };
-const link = (courseId, text, hash, extra = '') => `<a class="k-btn k-btn--sm k-btn--ghost" href="../admin.html?course=${q(courseId)}#${hash}">${text}${extra}</a>`;
 function examItem(e, courseId, fold) {
   const liveN = e.assigns.filter(asOpen).length;
   const forms = (Array.isArray(e.forms) ? e.forms : []).filter(f => 'ABCD'.includes(f));

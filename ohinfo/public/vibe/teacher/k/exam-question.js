@@ -67,7 +67,7 @@ export function questionView(st, course) {
     <div class="eq-bar"><button type="button" class="k-btn k-btn--sm k-btn--primary" data-eq-new>${icon('plus', 14)} 문제 추가</button>
       <button type="button" class="k-btn k-btn--sm k-btn--ghost" data-eq-csvget title="엑셀에서 고쳐 다시 올릴 수 있어요. 정답이 들어 있어요.">${icon('download', 14)} CSV 받기</button>
       <button type="button" class="k-btn k-btn--sm k-btn--ghost" data-eq-csvput title="올린 CSV가 곧 이 시험의 문항 목록이 돼요">${icon('upload', 14)} CSV 올리기</button>
-      <a class="k-btn k-btn--sm k-btn--ghost" href="../admin.html?course=${q(course.id)}#open=${q(st.examId)}&tab=questions">그림 파일 올리기</a></div>
+      <a class="k-btn k-btn--sm k-btn--ghost" href="../admin.html?course=${q(course.id)}&legacy=1#open=${q(st.examId)}&tab=questions">그림 파일 올리기</a></div>
     ${st.csvFail ? `<section class="eq-csv"><b class="eg-err">${st.csvFail.length}건을 저장하지 못했어요</b> <button type="button" class="k-btn k-btn--sm k-btn--ghost" data-eq-csvcancel>닫기</button><div class="k-muted t-small">${st.csvFail.map(esc).join('<br>')}</div></section>` : ''}
     ${csvPreview(st)}
     ${st.edit ? formView(st) : ''}
