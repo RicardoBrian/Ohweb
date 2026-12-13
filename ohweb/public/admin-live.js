@@ -4,7 +4,7 @@ import { collection, getDocs, doc, query, where, orderBy, getDoc, onSnapshot } f
 import { seatLayout } from './k/obs-core.js';
 import { ST } from './admin-state.js?v=20261213a';
 import { appKey, showLoading, toast } from './admin-core.js?v=20261213a';
-import { attachAnswers, examFormsOf } from './admin-exam.js?v=20261213a';
+import { attachAnswers, examFormsOf } from './admin-exam.js?v=20261213b';
 import { elapsedOf, fmtElapsed, fmtTs, normGC, tsMs } from './admin-assign.js?v=20261213a';
 import { csvText, sortProgs } from './k/exam-result-core.js?v=1218';
 import { exportResultsPdf } from './k/exam-pdf.js?v=1229';

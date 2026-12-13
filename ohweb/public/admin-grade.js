@@ -5,7 +5,7 @@ import { syncExamToScore, examWarn } from './exam-score-sync.js?v=20261127a';
 import { ST } from './admin-state.js?v=20261213a';
 import { showLoading, toast } from './admin-core.js?v=20261213a';
 import { gtranslate } from './admin-legacy.js?v=20261213a';
-import { attachAnswers } from './admin-exam.js?v=20261213a';
+import { attachAnswers } from './admin-exam.js?v=20261213b';
 import { qgAuto, qgNeeds, progOf, isDone, classKey, byClassNum, withStudentId, saveScoreDoc, publishTargets, publishStudents, aiCanGrade, needsKo, ensureAnswerKo as ensureAnswerKoCore, saveRubric, saveMinScore, saveExamRubric, requestAiJob } from './k/exam-grade-core.js?v=1225';
 
   // ── 학생 답 한국어 번역 ──
