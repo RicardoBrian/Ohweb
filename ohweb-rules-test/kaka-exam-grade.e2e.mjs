@@ -181,6 +181,20 @@ try {
   await p.click('[data-er-stu="AS3_S2"]');
   await p.waitForSelector('select[data-eg-stu]', { timeout: 15000 });
   ok('결과 표의 [채점] → 채점 화면이 그 학생의 학생별 보기로 열림', await p.evaluate(() => document.querySelector('select[data-eg-stu]').selectedOptions[0].textContent.includes('이도윤') && location.hash.startsWith('#grade=EX3')));
+  // ── 결과 PDF (조각 15): 고른 학생만 한 장씩 ──
+  await p.goto(B + '/k/course.html?id=C1#result=EX3'); await p.reload();
+  await p.waitForSelector('[data-er-pick="AS3_S1"]', { timeout: 15000 });
+  await p.check('[data-er-pick="AS3_S1"]');
+  const [pop] = await Promise.all([p.context().waitForEvent('page'), p.click('[data-er-pdf]')]);
+  await pop.waitForFunction(() => document.body.textContent.includes('획득 점수'), null, { timeout: 15000 });
+  const pdfTxt = await pop.evaluate(() => document.body.textContent);
+  ok('PDF: 고른 학생(김하늘)만 한 장 — 문제·학생 답·정답·획득 점수, 안 고른 이도윤은 없음', pdfTxt.includes('검토 시험') && pdfTxt.includes('김하늘') && pdfTxt.includes('값을 담는 이름표') && pdfTxt.includes('정답:') && !pdfTxt.includes('이도윤') && !pdfTxt.includes('Я не знаю') && (await pop.$$('h1')).length === 1);
+  await pop.close();
+  await p.uncheck('[data-er-pick="AS3_S1"]');
+  const [pop2] = await Promise.all([p.context().waitForEvent('page'), p.click('[data-er-pdf]')]);
+  await pop2.waitForFunction(() => document.querySelectorAll('h1').length === 2, null, { timeout: 15000 });
+  ok('아무도 안 고르면 제출한 모두(2장)', true);
+  await pop2.close();
   ok('화면 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (e) { fails++; console.log('❌ 예외: ' + e.message.split('\n')[0], JSON.stringify(errors).slice(0, 600)); }
 await browser.close(); sv.close(); await env.cleanup();

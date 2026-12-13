@@ -6,7 +6,7 @@ import { confirmDialog, nv, showLoading, toast, translateClassFields, translateT
 import { distinctSorted } from './admin-people.js?v=20261213a';
 import { deleteQuestionDoc, loadExamList, saveQuestionDoc } from './admin-exam.js?v=20261213a';
 import { tsMs } from './admin-assign.js?v=20261213a';
-import { live } from './admin-live.js?v=20261213a';
+import { live } from './admin-live.js?v=20261213b';
 import { escHtml, jsArg } from './admin-grade.js?v=20261213a';
 
   // ── 패들릿 수업 관리 ──
