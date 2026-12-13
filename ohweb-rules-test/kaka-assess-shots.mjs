@@ -21,6 +21,9 @@ const CK1 = 'S중__g1__c1', CK2 = 'S중__g1__c2';
 await env.withSecurityRulesDisabled(async c => {
   const db = c.firestore(), S = (p, d) => setDoc(doc(db, p), d);
   await S('courses/C1', { name: '정보', year: 2026, semester: 2, schoolName: 'S중', grade: '1', classes: ['1', '2'], units: [{ id: 'u1', name: '프로그래밍' }], status: 'active' });
+  await S('course_lessons/L1', { courseId: 'C1', unitId: 'u1', order: 1, name: '반복문', i18n: {}, docId: null, openTo: ['1'], standards: ['9정04-02'] });
+  await S('course_lessons/L2', { courseId: 'C1', unitId: 'u1', order: 2, name: '조건 고르기', i18n: {}, docId: null, openTo: [], standards: [] });
+  await S('course_lessons/L3', { courseId: 'C1', unitId: 'u1', order: 3, name: '변수', i18n: {}, docId: null, openTo: ['1', '2'], standards: ['9정04-03'] });
   await S('students/S1', { name: '김하늘', schoolName: 'S중', grade: '1', class: '1', number: 1, registered: true });
   await S('students/S2', { name: '이도윤', schoolName: 'S중', grade: '1', class: '1', number: 2, registered: true });
   await S('students/S3', { name: '박새봄', schoolName: 'S중', grade: '1', class: '2', number: 1, registered: true });
@@ -122,6 +125,7 @@ const pages = [
   ['exam', 'course.html?id=C1#exam', '#examMg, .em-row, section'],
   ['grade', 'course.html?id=C1#grade=E1', 'section, table'],
   ['examscore', 'course.html?id=C1#score=SA2&c=' + encodeURIComponent(CK1), '#tb tr[data-sid="S1"]'],
+  ['lessons', 'course.html?id=C1#lessons', '.k-lesson__title'],
   ['setuk', 'course.html?id=C1#setuk', '#list'],
   ['obs', 'course.html?id=C1#obs', '#board'],
   ['rec', 'course.html?id=C1#rec', '#list'],
