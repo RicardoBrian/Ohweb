@@ -8,6 +8,8 @@ import {
   serverTimestamp, writeBatch,
 } from '/vibe/shared/fake-firebase/firebase-firestore.js';
 // 표 데이터(CSV) 공용 로직 — ohinfo/public/ai-table-core.js와 똑같은 파일(tests/ai-table-core.test.mjs가 확인)
+import * as SC from './score-core.js';
+import { ailabRubric } from './k/assess-rubric.js?v=1';
 import { makeDataset, validateDataset, CSV_MAX_BYTES } from './ai-table-core.js?v=20261018a';
 
 const OHINFO = 'https://kakainfo.com';
@@ -226,6 +228,7 @@ function assignHtml() {
         ${[['class', '반별로 나누기', '같은 반 학생 글만 보입니다'], ['all', '모든 반 함께', '이 게시판을 쓰는 모든 반 글이 보입니다']].map(([v, l, h]) =>
           `<label class="ai-opt"><input type="radio" name="aiT_scope" value="${v}" ${(ed.boardScope || 'class') === v ? 'checked' : ''}><span><b>${l}</b><small>${h}</small></span></label>`).join('')}
       </div></div>
+    ${editing ? '' : `<div class="ai-sec"><label class="ai-sub ai-camup"><input type="checkbox" id="aiT_asmt" ${S.asmt?.on ? 'checked' : ''}> 평가에도 올리기 — 점수 확인용 평가가 만들어지고(같은 제목이면 한 평가에 반을 더함), 채점은 과목 [평가]에서 합니다. 만점 <input class="inp" id="aiT_amax" type="number" min="1" max="1000" value="${E(S.asmt?.max || 20)}" style="width:72px"></label></div>`}
     <div class="ai-foot">
       <button class="btn accent" data-ai="saveAsg" id="aiT_go">${editing ? '저장' : '배정하기'}</button>
       ${editing ? '<button class="btn ghost" data-ai="cancelEdit">취소</button>' : ''}
@@ -477,6 +480,27 @@ function tableProjectHtml(p, pair, names, app, hidden, evalHtml) {
 }
 
 // ── 동작 ──
+// 배정하면서 평가에도 올리기(PLATFORM-DESIGN §8.55 조각 6): 같은 제목·학교의 배정이 이미 어떤 평가의 AI 실험실 출처면 그 평가에 이 반을 더하고,
+// 없으면 이 반이 속한 과목(있으면)으로 새 평가를 만든다(기본 평가 기준). 점수·공개는 과목 [평가]에서. 실패해도 배정은 이미 됐다.
+async function linkAssessment(asId, f, max) {
+  const ck = SC.classKey(f.schoolName, f.grade, f.class);
+  const sameIds = new Set(S.asgs.filter(a => a.title === f.title && a.schoolName === f.schoolName).map(a => a.id));
+  const all = (await getDocs(collection(db, 'score_assessments'))).docs.map(d => ({ id: d.id, ...d.data() }));
+  const ex = all.find(a => (a.sources || []).some(x => x.type === 'ailab' && (x.asIds || []).some(i => sameIds.has(i))));
+  if (ex) {
+    const sources = ex.sources.map(x => x.type === 'ailab' && (x.asIds || []).some(i => sameIds.has(i)) ? { ...x, asIds: [...new Set([...(x.asIds || []), asId])] } : x);
+    await updateDoc(doc(db, 'score_assessments', ex.id), { sources, classKeys: [...new Set([...(ex.classKeys || []), ck])], updatedAt: serverTimestamp() });
+    return `기존 평가 "${ex.title}"에 이 반을 더했습니다.`;
+  }
+  const cs = (await getDocs(query(collection(db, 'courses'), where('schoolName', '==', f.schoolName)))).docs.map(d => ({ id: d.id, ...d.data() }))
+    .filter(c => nv(c.grade) === nv(f.grade) && (c.classes || []).map(nv).includes(nv(f.class)) && c.status !== 'archived');
+  const c = cs.sort((a, b) => (b.year * 10 + b.semester) - (a.year * 10 + a.semester))[0];
+  const d = new Date(), term = c ? `${c.year}-${c.semester}` : `${d.getFullYear()}-${d.getMonth() + 1 >= 8 ? 2 : 1}`;
+  await addDoc(collection(db, 'score_assessments'), { title: f.title, subject: c?.name || '', term, maxScore: max, baseScore: null, criteria: ailabRubric(max), classKeys: [ck], publishedClasses: [],
+    sources: [{ type: 'ailab', asIds: [asId], label: 'AI 실험실' }], createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+  return `평가 "${f.title}"도 만들었습니다${c ? ` (${c.name})` : ''}.`;
+}
+
 function readForm() {
   const v = id => $(id).value;
   const board = S.boards.find(b => b.id === v('aiT_board'));
@@ -570,8 +594,10 @@ const actions = {
       } else {
         if (S.asgs.some(a => a.title === f.title && a.schoolName === f.schoolName && classKey(a) === classKey(f))
           && !confirm(`${f.grade}학년 ${f.class}반에 같은 제목으로 이미 배정했습니다.\n그래도 새로 배정할까요?`)) return;
-        await addDoc(collection(db, 'ai_assignments'), { ...f, status: 'ON', createdAt: serverTimestamp() });
+        const newRef = await addDoc(collection(db, 'ai_assignments'), { ...f, status: 'ON', createdAt: serverTimestamp() });
         toast(`${f.grade}학년 ${f.class}반에 배정했습니다.`, 'ok');
+        S.asmt = { on: !!($('aiT_asmt') && $('aiT_asmt').checked), max: Math.max(1, Number($('aiT_amax')?.value) || 20) };
+        if (S.asmt.on) { try { toast(await linkAssessment(newRef.id, f, S.asmt.max), 'ok'); } catch (e) { toast('배정은 됐지만 평가로 올리지 못했습니다: ' + e.message, 'err'); } }
         // 내용은 그대로 두고 반만 다음 반으로 넘겨 둔다(여러 반에 연달아 배정하기 쉽게).
         S.draft = { ...f, class: String(Math.min(15, Number(f.class) + 1)) };
         S.kindDraft = f.kind;

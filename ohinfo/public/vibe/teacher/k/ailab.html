@@ -115,7 +115,7 @@ document.body.insertAdjacentHTML('beforeend', header(course ? 'course' : 'tools'
   <div id="aiPane">${skel(4)}</div></div></main>`);
 document.body.prepend(svg);
 window.AdminAuth = { ready: Promise.resolve(), isValid: () => true };   // 옛 파일이 기다리는 관리자 확인 — 위 requireAdmin이 이미 했다
-await import('../admin-ailab.js?v=20261129');
+await import('../admin-ailab.js?v=20261213');
 await window.AiAdmin.show();
 </script>
 </body>
