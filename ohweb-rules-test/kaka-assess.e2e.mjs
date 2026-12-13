@@ -171,7 +171,7 @@ try {
   ok('채점 잇기: 이 학기 평가만', opts.includes('SA1') && !opts.includes('SA0'), opts.join());
   await page.selectOption('.k-dialog select[name="aid"]', 'SA1');
   await page.click('.k-dialog .k-dialog__actions button:last-child');
-  await page.waitForSelector('[data-area="a1"] a[href*="grade.html?a=SA1"]');
+  await page.waitForSelector('[data-area="a1"] a[href*="#score=SA1"]');
   const line = (await page.textContent('[data-area="a1"]')).replace(/\s+/g, ' ');
   ok('채점 현황: 반별 채점 수·남음', /1반\s*2\/3명 채점/.test(line) && /남음 1/.test(line), line.slice(0, 300));
   const side = (await page.textContent('aside.side')).replace(/\s+/g, ' ');
@@ -180,12 +180,12 @@ try {
   ok('채점 현황: 계획과 다른 기본점수 알림', /계획과 다름: 기본점수 12/.test(line));
   ok('채점 잇기: DB', (await readDoc('assess_plans/BWlWY7L3740zvSTOFYHB')).areas[0].scoreId === 'SA1');
   const href = await page.getAttribute('[data-area="a1"] a[href*="&c="]', 'href');
-  ok('반 이름 = 그 반 채점 화면', href === 'grade.html?a=SA1&c=' + encodeURIComponent('S중__g1__c1'), href);
+  ok('반 이름 = 같은 화면 안 그 반 채점(#score=)', href === 'course.html?id=BWlWY7L3740zvSTOFYHB#score=SA1&c=' + encodeURIComponent('S중__g1__c1'), href);
   if (hasTxt) {
     await page.click('[data-pstart="a2"]');
     await page.waitForSelector('.k-dialog [name="title"]');
     await page.click('.k-dialog .k-dialog__actions button:last-child');
-    await page.waitForSelector('[data-area="a2"] a[href*="grade.html?a="]');
+    await page.waitForSelector('[data-area="a2"] a[href*="#score="]');
     const p2 = await readDoc('assess_plans/BWlWY7L3740zvSTOFYHB');
     const sa = await readDoc('score_assessments/' + p2.areas[1].scoreId);
     ok('채점 시작: 계획대로 평가 만듦', sa && sa.maxScore === 30 && sa.baseScore === 10 && sa.criteria.length === 3 && sa.criteria[0].levels.length === 5 && sa.criteria[0].levels[0].desc && sa.classKeys.join() === 'S중__g1__c1' && sa.plan.areaId === 'a2' && sa.term === '2026-2', JSON.stringify(sa).slice(0, 200));
@@ -207,6 +207,23 @@ try {
   await page.waitForSelector('.g-modal', { timeout: 15000 });
   ok('[새 평가]는 평가 목록 위에서 바로 새 평가 창', await page.evaluate(() => location.hash === '#list' && !!document.querySelector('.g-modal')));
   await page.keyboard.press('Escape');
+  // ④ 반별 채점 화면도 과목 화면 안에서(§8.54 조각 10): 반 이름 → #score= → 표·점수·돌아가기
+  await page.goto('http://localhost:8097/k/course.html?id=BWlWY7L3740zvSTOFYHB#assess'); await page.reload();
+  await page.waitForSelector('[data-area="a1"] a[href*="#score=SA1"]'); await page.evaluate(() => { window.__same = 1; });
+  await page.click('[data-area="a1"] a[href*="&c="]');
+  await page.waitForSelector('#gdRoot .g-tbl tbody tr[data-sid]', { timeout: 15000 });
+  ok('반 이름 → 페이지 이동 없이 과목 화면 안 채점 표(#score=)', await page.evaluate(() => window.__same === 1 && location.hash.startsWith('#score=SA1') && !!document.querySelector('.ch-sub') && document.querySelectorAll('#gdRoot .g-tbl tbody tr[data-sid]').length === 3));
+  await page.click('#gdRoot .g-tbl tbody tr[data-sid="S2"]');
+  await page.waitForSelector('#side .g-save, #side #b-save', { timeout: 10000 });
+  ok('학생을 고르면 오른쪽 채점 칸 + 주소에 학생(s=)', await page.evaluate(() => location.hash.includes('&s=S2') && !!document.querySelector('#side #b-save')));
+  await page.keyboard.press('ArrowLeft');
+  await page.waitForFunction(() => location.hash.includes('&s=S1'), null, { timeout: 5000 });
+  ok('← 키로 앞 학생(단축키 살아 있음)', true);
+  await page.click('#gdRoot .g-crumb a[data-gs="list"]');
+  await page.waitForSelector('#gsRoot #gs-body', { timeout: 15000 });
+  await page.evaluate(() => { window.__k = 0; });
+  await page.keyboard.press('ArrowRight');
+  ok('돌아간 뒤에는 채점 단축키가 풀림(목록 화면 주소 #list 유지)', await page.evaluate(() => location.hash === '#list' && window.__same === 1));
   // 옛 score.html#a=…&c=… → kaká 채점 화면 그 반(§8.39)
   await page.goto('http://localhost:8097/score.html#a=SA1&c=' + encodeURIComponent('S중__g1__c1'));
   await page.waitForURL(/\/k\/grade\.html\?a=SA1&c=/, { timeout: 15000 });

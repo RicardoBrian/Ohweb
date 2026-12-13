@@ -120,8 +120,8 @@ try {
   await page.goto('http://localhost:8094/k/course.html?id=C1#assess');
   await page.waitForSelector('[data-area="a1"] a[href*="&c="]', { timeout: 15000 });
   const href = await page.getAttribute('[data-area="a1"] a[href*="&c="]', 'href');
-  ok('평가 탭: 반 이름 = 새 채점 화면', href === 'grade.html?a=SA1&c=' + encodeURIComponent(CK1), href);
-  await page.goto('http://localhost:8094/k/' + href);
+  ok('평가 탭: 반 이름 = 같은 화면 안 채점(#score=)', href === 'course.html?id=C1#score=SA1&c=' + encodeURIComponent(CK1), href);
+  await page.goto('http://localhost:8094/k/' + href); await page.reload();
   await page.waitForSelector('#tb tr[data-sid="S1"]', { timeout: 15000 });
   ok('표: 이 반 학생·요소 칸', (await page.locator('#tb tr[data-sid]').count()) === 2 && (await cell('S1', 0)).trim() === '10' && (await cell('S1', 1)).trim() === '8');
   ok('표: 빈 칸에 AI 제안(점선)', await page.isVisible('#tb tr[data-sid="S2"] td.c.sug') && (await cell('S2', 0)).trim() === '6');
