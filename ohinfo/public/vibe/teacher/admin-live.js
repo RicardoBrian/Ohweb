@@ -7,33 +7,18 @@ import { appKey, showLoading, toast } from './admin-core.js?v=20261213a';
 import { attachAnswers, examFormsOf } from './admin-exam.js?v=20261213a';
 import { elapsedOf, fmtElapsed, fmtTs, normGC, tsMs } from './admin-assign.js?v=20261213a';
 import { csvText, sortProgs } from './k/exam-result-core.js?v=1218';
+import { LIVE_OFFLINE_MS, newLive, loadLiveContext, applyProgSnapshot, stopLiveState, liveRows, liveCardHtml, liveLegendHtml, liveBodyHtml, peekBodyHtml, peekMeta } from './k/exam-live-core.js?v=1222';
 import { ensureAnswerKo, escHtml, jsArg, loadQGrade } from './admin-grade.js?v=20261213a';
 
   // ── 실시간 현황판 ──
   // exam_progress(asId==선택 배정)를 onSnapshot으로 구독해 학생 카드로 보여준다.
   // 배정 대상 학생 중 기록이 없으면 미입장. 현황판이 화면에서 사라지면
   // (다른 탭·메뉴로 이동, 결과 표로 전환, 배정 변경) 구독을 끊는다.
-  const LIVE_OFFLINE_MS = 90 * 1000;
-    export const live = { asId: '', unsub: null, ticker: null, progs: new Map(), targets: [], assignment: null, qTitles: {}, qOrder: [], qForm: {}, forms: [], plan: null, prevAlert: new Map(), blinkUntil: new Map(), peekId: '' };
+  export const live = newLive();
   // 자리판 보는 방향: 기본 = 교사 시점(교탁이 아래, 좌우 반대 — 앞에 서서 보는 모양). 자리 배치 화면의 flip 과 같은 뜻
   let liveFlip = true; try { const v = localStorage.getItem('live_flip'); if (v != null) liveFlip = v === '1'; } catch (e) {}
   window.toggleLiveFlip = () => { liveFlip = !liveFlip; try { localStorage.setItem('live_flip', liveFlip ? '1' : '0'); } catch (e) {} renderLive(); };
-  // 이 학생 시험지(A·B·C형)의 문항 수 — 형이 있는 시험은 공통 문항 + 그 형 문항만 센다
-  function liveTotal(sid, p) {
-    if (!live.forms.length) return live.qOrder.length;
-    const a = live.assignment || {};
-    const f = [p?.form, a.formMode, a.formByStudent?.[sid]].find(x => live.forms.includes(x));
-    if (!f) return live.qOrder.filter(id => !live.qForm[id]).length || live.qOrder.length;
-    return live.qOrder.filter(id => !live.qForm[id] || live.qForm[id] === f).length;
-  }
-  function stopLive() {
-    if (live.unsub) { try { live.unsub(); } catch (e) {} }
-    clearInterval(live.ticker);
-    live.unsub = null; live.ticker = null; live.asId = '';
-    live.progs = new Map(); live.prevAlert = new Map(); live.blinkUntil = new Map();
-    document.getElementById('livePeekModal')?.remove();
-    live.peekId = '';
-  }
+  function stopLive() { stopLiveState(live); document.getElementById('livePeekModal')?.remove(); }
   window.setResultMode = (mode) => {
     ST._resultMode = mode === 'live' || mode === 'grade' ? mode : 'table';
     document.getElementById('resModeTable').className = 'btn sm' + (ST._resultMode === 'table' ? '' : ' ghost');
@@ -52,46 +37,16 @@ import { ensureAnswerKo, escHtml, jsArg, loadQGrade } from './admin-grade.js?v=2
     live.asId = asId;
     el.innerHTML = '<div class="empty-state">불러오는 중…</div>';
     try {
-      const aSnap = await getDoc(doc(db, 'exam_assignments', asId));
-      const a = aSnap.exists() ? aSnap.data() : {};
-      const key = a.schoolName && a.grade && a.class ? appKey(a.schoolName, a.grade, a.class) : '';
-      const [stSnap, qSnap, eSnap, pSnap] = await Promise.all([
-        getDocs(collection(db, 'students')),
-        a.examId ? getDocs(query(collection(db, 'exam_questions'), where('examId', '==', a.examId))) : Promise.resolve({ docs: [] }),
-        a.examId ? getDoc(doc(db, 'exams', a.examId)) : Promise.resolve(null),
-        key ? getDocs(query(collection(db, 'seat_plans'), where('classKey', '==', key))).catch(() => ({ docs: [] })) : Promise.resolve({ docs: [] }),
-      ]);
+      const ctx = await loadLiveContext(db, asId);
       if (live.asId !== asId) return;
-      live.assignment = a;
-      live.targets = stSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(st => !st.isMaster
-        && (!a.grade || normGC(a.grade) === normGC(st.grade))
-        && (!a.class || normGC(a.class) === normGC(st.class))
-        && (!a.schoolName || a.schoolName === (st.schoolName || '')));
-      const qs = qSnap.docs.map(d => ({ id: d.id, ...d.data() }))
-        .sort((x, y) => (x.order || 0) - (y.order || 0) || String(x.createdAt || '').localeCompare(String(y.createdAt || '')));
-      live.qOrder = qs.map(q => q.id);
-      live.qForm = Object.fromEntries(qs.map(q => [q.id, q.form || '']));
-      live.forms = examFormsOf(eSnap?.exists?.() ? eSnap.data() : null);
-      // 자리판: 그 반의 마지막 컴퓨터실 자리 배치(교실 이름·제목에 '컴'), 없으면 마지막 자리 배치, 없으면 번호 순
-      const ms = v => v?.toMillis?.() ?? (typeof v === 'number' ? v : 0);
-      const plans = pSnap.docs.map(d => d.data()).filter(x => x.room?.cells).sort((x, y) => ms(y.createdAt) - ms(x.createdAt));
-      live.plan = plans.find(x => /컴/.test(`${x.room?.name || ''} ${x.title || ''}`)) || plans[0] || null;
-      live.qTitles = Object.fromEntries(qs.map((q, i) => [q.id, `Q${i + 1}. ${q.title || ''}`]));
+      Object.assign(live, ctx);
     } catch (e) {
       if (live.asId === asId) el.innerHTML = '<div style="color:#ef4444;padding:20px;">오류: ' + escHtml(e.message) + '</div>';
       return;
     }
     let first = true;
     live.unsub = onSnapshot(query(collection(db, 'exam_progress'), where('asId', '==', asId)), snap => {
-      snap.docs.forEach(d => {
-        const p = { id: d.id, ...d.data() };
-        p._studentId = p.studentId || d.id.slice(asId.length + 1);
-        const prev = live.prevAlert.get(p._studentId);
-        if (!first && prev !== undefined && (p.alertCount || 0) > prev) live.blinkUntil.set(p._studentId, Date.now() + 6000);
-        live.prevAlert.set(p._studentId, p.alertCount || 0);
-        live.progs.set(p._studentId, p);
-      });
-      snap.docChanges().forEach(c => { if (c.type === 'removed') live.progs.delete(c.doc.data().studentId || c.doc.id.slice(asId.length + 1)); });
+      applyProgSnapshot(live, asId, snap, first);
       first = false;
       renderLive();
       if (live.peekId) renderPeek();
@@ -102,82 +57,15 @@ import { ensureAnswerKo, escHtml, jsArg, loadQGrade } from './admin-grade.js?v=2
       renderLive();
     }, 5000);
   }
-  function liveState(p) {
-    if (!p || (!p.startTime && p.status !== 'submitted')) return 'none';
-    if (p.status === 'submitted') return 'done';
-    if (p.pendingAnswers) return 'fail';
-    return 'doing';
-  }
   function renderLive() {
     const el = document.getElementById('liveBoard');
     if (!live.asId) return;
-    const a = live.assignment || {};
     const now = Date.now();
-    // 대상 학생 + 대상 밖이지만 기록이 있는 학생(마스터 등)
-    const ids = new Set(live.targets.map(t => t.id));
-    const rows = live.targets.map(t => ({ id: t.id, t, p: live.progs.get(t.id) }));
-    live.progs.forEach((p, id) => { if (!ids.has(id)) rows.push({ id, t: null, p }); });
-    rows.forEach(r => {
-      const src = r.p || r.t || {};
-      r.name = src.name || r.t?.name || '-';
-      r.num = src.num ?? r.t?.num ?? r.t?.number ?? ''; // 미입장 학생은 학생 문서(number)에서
-      r.cls = src.class ?? r.t?.class ?? '';
-      r.state = liveState(r.p);
-    });
-    rows.sort((x, y) => String(x.cls).localeCompare(String(y.cls), 'ko', { numeric: true }) || (parseInt(x.num) || 0) - (parseInt(y.num) || 0));
-    const cnt = { none: 0, doing: 0, done: 0, fail: 0 };
-    rows.forEach(r => cnt[r.state]++);
-    const dur = Number(a.duration) || 0;
-    const card = r => {
-      const p = r.p || {};
-      const label = { none: '미입장', doing: '푸는 중', done: '제출', fail: '제출 실패' }[r.state];
-      let lines = '';
-      if (r.state !== 'none') {
-        const answered = typeof p.answeredCount === 'number' ? p.answeredCount : null;
-        const total = liveTotal(r.id, p);
-        lines += `<div>답 ${answered == null ? '-' : answered}${total ? '/' + total : ''}문항${p.form ? ` · ${escHtml(p.form)}형` : ''}</div>`;
-        if (r.state === 'doing' || r.state === 'fail') {
-          if (dur > 0) {
-            const st = tsMs(p.startTime);
-            const left = Number.isNaN(st) ? null : Math.max(0, Math.round((st + dur * 60000 - now) / 1000));
-            lines += `<div>남은 시간 ${left == null ? '-' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}</div>`;
-          }
-          const seen = tsMs(p.lastSeenAt);
-          if (!Number.isNaN(seen) && now - seen > LIVE_OFFLINE_MS) lines += `<div><span class="lc-off">연결 끊김</span></div>`;
-        }
-        lines += `<div class="${(p.alertCount || 0) > 0 ? 'lc-warn' : ''}">이탈 ${p.alertCount || 0} · <span class="${(p.pasteBlockCount || 0) > 0 ? 'lc-warn' : ''}">붙여넣기 ${p.pasteBlockCount || 0}</span></div>`;
-      }
-      const blink = (live.blinkUntil.get(r.id) || 0) > now;
-      const click = r.state === 'none' ? '' : ` onclick="openLivePeek(${jsArg(r.id)})"`;
-      return `<div class="live-card st-${r.state}${blink ? ' blink' : ''}" data-sid="${escHtml(r.id)}"${click}>
-        <div class="lc-name">${escHtml(r.num !== '' ? r.num + '. ' : '')}${escHtml(r.name)}</div>
-        <div class="lc-sub">${label}</div>${lines}</div>`;
-    };
-    el.innerHTML = `<div class="live-legend">
-        <span><i style="background:rgba(148,163,184,0.6)"></i>미입장 ${cnt.none}</span>
-        <span><i style="background:#3b82f6"></i>푸는 중 ${cnt.doing}</span>
-        <span><i style="background:#22c55e"></i>제출 ${cnt.done}</span>
-        <span><i style="background:#ef4444"></i>제출 실패 ${cnt.fail}</span>
-        <span>· 카드를 누르면 현재 답을 봅니다 · ${Math.round(LIVE_OFFLINE_MS / 1000)}초 넘게 소식이 없으면 '연결 끊김'</span>
-      </div>
-      ${rows.length ? liveBody(rows, card) : '<div class="empty-state">대상 학생이 없습니다.</div>'}`;
+    const { rows, cnt } = liveRows(live);
+    const card = r => liveCardHtml(r, live, now, r => ` onclick="openLivePeek(${jsArg(r.id)})"`);
+    el.innerHTML = liveLegendHtml(cnt)
+      + (rows.length ? liveBodyHtml(rows, live, liveFlip, card, f => `<button class="btn ghost sm" onclick="toggleLiveFlip()">${f ? '학생 시점으로' : '교사 시점으로'}</button>`) : '<div class="empty-state">대상 학생이 없습니다.</div>');
     live.blinkUntil.forEach((t, id) => { if (t <= now) live.blinkUntil.delete(id); });
-  }
-  // 자리판 모양으로(자리 배치가 있으면) — 자리에 없는 학생은 아래에 번호 순
-  function liveBody(rows, card) {
-    const byId = new Map(rows.map(r => [r.id, r]));
-    const lay = live.plan ? seatLayout(live.plan, rows.map(r => r.id)) : { cols: 0 };
-    if (!lay.cols || lay.cells.every(x => !x?.sid)) return `<div class="live-grid">${rows.map(card).join('')}</div>`;
-    const nRows = lay.cells.length / lay.cols, cells = [];
-    for (let dr = 0; dr < nRows; dr++) for (let dc = 0; dc < lay.cols; dc++) {
-      const r = liveFlip ? nRows - 1 - dr : dr, c = liveFlip ? lay.cols - 1 - dc : dc, x = lay.cells[r * lay.cols + c];
-      cells.push(!x ? '<div class="live-gap"></div>' : x.sid ? card(byId.get(x.sid)) : '<div class="live-seat-empty"></div>');
-    }
-    const front = '<div class="live-front">칠판 · 교탁</div>';
-    const rest = rows.filter(r => lay.rest.includes(r.id));
-    return `<div class="live-bar"><span>자리: ${escHtml(live.plan.title || '자리 배치')} · ${liveFlip ? '교사 시점' : '학생 시점'}</span><button class="btn ghost sm" onclick="toggleLiveFlip()">${liveFlip ? '학생 시점으로' : '교사 시점으로'}</button></div>`
-      + `<div class="live-seatwrap">${liveFlip ? '' : front}<div class="live-grid is-seats" style="--cols:${lay.cols}">${cells.join('')}</div>${liveFlip ? front : ''}</div>`
-      + (rest.length ? `<div class="live-bar"><span>자리 배치에 없는 학생</span></div><div class="live-grid">${rest.map(card).join('')}</div>` : '');
   }
   // 다른 화면에 갔다가 돌아와 현황판이 다시 보이면 구독을 다시 연다.
   new IntersectionObserver(ents => {
@@ -201,19 +89,14 @@ import { ensureAnswerKo, escHtml, jsArg, loadQGrade } from './admin-grade.js?v=2
     const m = document.getElementById('livePeekModal');
     if (!m) return;
     const p = live.progs.get(live.peekId) || {};
-    const la = p.liveAnswers || {};
-    const keys = [...live.qOrder.filter(k => k in la), ...Object.keys(la).filter(k => !live.qOrder.includes(k))];
-    const body = keys.length ? keys.map((k, i) => `<div style="margin-bottom:12px;">
-        <div style="font-weight:700;font-size:0.82rem;margin-bottom:4px;">${escHtml(live.qTitles[k] || `Q${i + 1}`)}</div>
-        <pre style="white-space:pre-wrap;word-break:break-word;margin:0;padding:8px 10px;border-radius:8px;background:rgba(148,163,184,0.12);font-size:0.8rem;min-height:1.6em;">${la[k] ? escHtml(la[k]) : '<span style="color:var(--sub)">(아직 답 없음)</span>'}</pre></div>`).join('')
-      : '<div class="empty-state">아직 받은 답이 없습니다. (학생 화면이 30초마다 보냅니다)</div>';
+    const body = peekBodyHtml(live, p);
     const scroll = m.querySelector('.lp-body')?.scrollTop || 0;
     m.innerHTML = `<div class="card" style="max-width:720px;width:100%;margin:auto;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px;">
         <b>${escHtml(p.num ? p.num + '. ' : '')}${escHtml(p.name || '')} — 현재 답 (읽기 전용, 실시간)</b>
         <button class="btn ghost sm" onclick="closeLivePeek()">닫기</button>
       </div>
-      <div style="font-size:0.75rem;color:var(--sub);margin-bottom:10px;">마지막 수신 ${escHtml(fmtTs(p.lastSeenAt) || '-')}${p.status === 'submitted' ? ' · 제출함' : ''}</div>
+      <div style="font-size:0.75rem;color:var(--sub);margin-bottom:10px;">${peekMeta(p)}</div>
       <div class="lp-body" style="max-height:70vh;overflow-y:auto;">${body}</div>
     </div>`;
     const b = m.querySelector('.lp-body'); if (b) b.scrollTop = scroll;
