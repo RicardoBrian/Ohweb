@@ -51,7 +51,7 @@ export const GRADES_CSS = `
 ` + BOX_CSS;
 let cssIn = false;
 // root 안에 그린다. embedded: 과목 화면 안(머리·'모든 과목 보기' 줄은 호출한 쪽 몫). syncUrl(tab, term, course): 주소 맞추기(호출한 쪽이 정함)
-export async function mountGrades(root, { courseId = '', tab: tab0 = 'list', term: term0 = '', embedded = false, syncUrl = () => {}, autoNew = false, goScore = aid => { location.href = 'grade.html?a=' + encodeURIComponent(aid); } } = {}) {
+export async function mountGrades(root, { courseId = '', tab: tab0 = 'list', term: term0 = '', embedded = false, syncUrl = () => {}, autoNew = false, scoreHref = (aid, key) => `grade.html?a=${encodeURIComponent(aid)}${key ? '&c=' + encodeURIComponent(key) : ''}`, goScore = aid => { location.href = 'grade.html?a=' + encodeURIComponent(aid); } } = {}) {
   // 과목 화면(course.html)에는 이미 #body 가 있어서 붙여 쓸 때만 다른 id 를 쓴다
   const BODY = embedded ? '#gs-body' : '#body';
   if (!cssIn) { document.head.insertAdjacentHTML('beforeend', `<style>${GRADES_CSS}</style>`); cssIn = true; }
@@ -101,7 +101,7 @@ function paintList() {
   const list = assessments.filter(a => (a.term || '') === term && inCourse(a));
   $(BODY).innerHTML = list.length ? `<table class="k-table gs-tbl"><thead><tr><th>평가</th><th>과목</th><th class="num">만점</th><th>반</th><th></th></tr></thead><tbody>${list.map(a => {
     const ks = a.classKeys || [], pub = (a.publishedClasses || []).filter(k => ks.includes(k)).length;
-    return `<tr data-aid="${esc(a.id)}"><td><a href="grade.html?a=${encodeURIComponent(a.id)}">${esc(a.title)}</a>${a.source?.type === 'exam' ? ' <span class="gs-meta">시험</span>' : ''}</td>
+    return `<tr data-aid="${esc(a.id)}"><td><a href="${scoreHref(a.id)}">${esc(a.title)}</a>${a.source?.type === 'exam' ? ' <span class="gs-meta">시험</span>' : ''}</td>
       <td>${esc(a.subject || '—')}</td><td class="num">${esc(a.maxScore ?? '–')}</td><td class="gs-meta">${ks.map(clsLabel).map(esc).join(', ') || '없음'}</td>
       <td>${disputes[a.id] ? chip('warn', `이의신청 ${disputes[a.id]}`) : ''} ${pub ? chip(pub === ks.length ? 'done' : '', pub === ks.length ? '공개' : `공개 ${pub}/${ks.length}`) : ''}</td></tr>`;
   }).join('')}</tbody></table>` : `<p class="k-muted">${esc(termLabel(term))} 평가가 없습니다. [새 평가]로 만들거나 과목 평가 계획에서 잇습니다.</p>`;
@@ -275,7 +275,7 @@ function semCsv() {
 // ── 미응시 모아 보기 — 이 학기 모든 평가(평가 계획과 이어지지 않은 것도) × 대상 반. 판단은 과목 [평가] 탭과 같다(assess-view.js submittedIds) ──
 //  반마다 [진행 중] 표시(score_assessments.ongoingClasses) — 켜면 흐리게, [끝난 평가만]이면 숨김. 응시 0명 반은 '아직 안 봄'으로 접는다.
 const ab = { doneOnly: (() => { try { return localStorage.getItem('kakaAbsDoneOnly') === '1'; } catch { return false; } })(), sub: {} };
-const abHref = (aid, key) => `grade.html?a=${encodeURIComponent(aid)}${key ? '&c=' + encodeURIComponent(key) : ''}`;
+const abHref = scoreHref;
 const studentsByKey = Object.fromEntries(Object.entries(classByKey).map(([k, c]) => [k, c.students]));
 async function paintAbs() {
   const el = $(BODY);

@@ -76,7 +76,11 @@ export async function loadScoreStatus(course, plan) {
   return { all: all.filter(a => a.term === termOf(course)), byId, mine };
 }
 // 채점은 kaká 채점 화면(k/grade.html, §8.31)으로. 옛 화면(score.html)은 거기서 링크.
-export const scoreHref = (aid, key) => `grade.html?a=${encodeURIComponent(aid)}${key ? '&c=' + encodeURIComponent(key) : ''}`;
+// 과목 화면 안에서 쓸 때는 setScoreBase(과목ID)를 불러 두면 같은 자리(course.html#score=)로 열린다
+let scoreBase = '';
+export const setScoreBase = id => { scoreBase = id || ''; };
+export const scoreHref = (aid, key) => scoreBase ? `course.html?id=${encodeURIComponent(scoreBase)}#score=${encodeURIComponent(aid)}${key ? '&c=' + encodeURIComponent(key) : ''}`
+  : `grade.html?a=${encodeURIComponent(aid)}${key ? '&c=' + encodeURIComponent(key) : ''}`;
 function scoreLine(a, st) {
   if (!a.scoreId) return `<p class="pa-meta">${chip('', '채점 연결 없음')} <button type="button" class="k-btn k-btn--sm" data-pstart="${a.id}">채점 시작</button> <button type="button" class="k-btn k-btn--sm k-btn--ghost" data-plink="${a.id}">있는 평가와 잇기</button></p>`;
   const s = st.byId[a.scoreId];
