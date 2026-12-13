@@ -62,7 +62,7 @@ const p = await ctx.newPage();
 p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/ERR_FAILED|Failed to load resource|net::/.test(m.text())) errors.push(m.text()); });
 const titles = sel => p.$$eval(sel + ' .ag-name', els => els.map(e => e.textContent));
 try {
-  await p.goto('http://localhost:8098/admin.html?course=C1#exam');
+  await p.goto('http://localhost:8098/admin.html?course=C1&legacy=1#exam');
   await p.waitForFunction(() => document.getElementById('examList')?.textContent.includes('가 시험'), null, { timeout: 20000 });
   ok('?course= : 그 과목 시험만 본문에', (await titles('#examList > .ag-list')).join() === '가 시험(정보 지정)', (await titles('#examList > .ag-list')).join());
   ok('?course= : 미지정 시험은 접힌 구역(2개)', !(await p.$eval('#examUnassigned', d => d.open)) && (await p.textContent('#examUnassigned summary')).includes('2개'));

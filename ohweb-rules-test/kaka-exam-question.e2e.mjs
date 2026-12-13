@@ -72,7 +72,7 @@ const B = 'http://localhost:8098';
 const prog = async id => readDoc('exam_progress/' + id);
 try {
   // ── 기준선: admin.html 문제 관리(같은 core 로 저장) ──
-  await p.goto(B + '/admin.html?course=C1#open=EX2&tab=questions');
+  await p.goto(B + '/admin.html?course=C1&legacy=1#open=EX2&tab=questions');
   await p.waitForSelector('#q_title', { timeout: 20000 });
   await p.waitForFunction(() => document.getElementById('q_examId')?.value === 'EX2', null, { timeout: 15000 });
   await p.selectOption('#q_type', 'sa'); await p.evaluate(() => window.toggleQTypeFields());

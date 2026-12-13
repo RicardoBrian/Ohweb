@@ -139,7 +139,7 @@ try {
   const j2 = (await readDoc('exams/EX2')).aiJob;
   ok('[시험 전체 AI 채점] + 다시 채점: 서술 문항만·redo true', j2.status === 'queued' && j2.redo === true && j2.questionIds.join() === 'EX2Q2');
   // ── 기준선: admin.html 문항별 채점 (점수 저장·공개) ──
-  await p.goto(B + '/admin.html?course=C1#grade=EX2');
+  await p.goto(B + '/admin.html?course=C1&legacy=1#grade=EX2');
   await p.waitForFunction(() => document.getElementById('qGradeBoard')?.textContent.includes('값을 담는 이름표'), null, { timeout: 25000 });
   await p.evaluate(() => window.qgScore('AS2_S1_Q2', 8));
   await new Promise(r => setTimeout(r, 800));
