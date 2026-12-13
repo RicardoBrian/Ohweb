@@ -27,6 +27,8 @@
   .ls .k-lesson__title { color: var(--ink); text-decoration: none; font: 500 15px/24px var(--font-sans); }
   .ls .k-lesson__title:hover { text-decoration: underline; text-underline-offset: 3px; }
   .ls .k-lesson__meta { display: block; margin: 0; }
+  .k-lesson__none { font: 400 12px/24px var(--font-sans); color: var(--ink-3); margin-left: 6px; }
+  .unit__cap { margin-left: auto; padding-right: 90px; font: 500 12px/24px var(--font-sans); color: var(--ink-3); }
   .ls__end { display: flex; align-items: center; gap: 2px; }
   .ls__end .k-ibtn { width: 26px; height: 26px; }
   .ls__end .k-ibtn svg { width: 15px; height: 15px; }
@@ -163,7 +165,7 @@ const bt = (attrs, ic, tip, cls = '') => `<button type="button" class="k-ibtn ${
 // ── 수업 탭: 단원이 단으로 나란히 → 차시 한 줄(번호 · 이름 · 반 공개 · 고치기). 옆 패널 = 반 ──
 function vLessons() {
   const lessonRow = l => `<li><span class="k-lesson__no">${l.no}</span>
-    <span><a class="k-lesson__title" href="lesson.html?id=${l.id}">${esc(l.name)}</a>${l.docId ? '' : ' ' + chip('', '문서 없음')}
+    <span><a class="k-lesson__title" href="lesson.html?id=${l.id}">${esc(l.name)}</a>${l.docId ? '' : ' <span class="k-lesson__none">문서 없음</span>'}
     ${l.standards?.length || l.weekId ? `<span class="k-lesson__meta">${[weekOf(l.weekId), ...(l.standards || [])].filter(Boolean).map(esc).join(', ')}</span>` : ''}</span>
     <span class="ls__end"><span class="opens" role="group" aria-label="${l.no} 공개할 반">${course.classes.map(c => {
       const on = (l.openTo || []).includes(c);
@@ -172,7 +174,7 @@ function vLessons() {
   const units = course.units.map((u, i) => {
     const ls = lessons.filter(l => l.unitId === u.id);
     return `<section class="unit"><div class="unit__head"><h2 class="t-heading">${i + 1}. ${esc(u.name)}</h2>
-      ${bt(`data-urename="${u.id}"`, 'pencil', '단원 이름 바꾸기')}${ls.length ? '' : bt(`data-udel="${u.id}"`, 'trash', '단원 지우기')}${bt(`data-umove="${u.id}" data-d="-1"`, 'up', '단원 위로', 'mv')}${bt(`data-umove="${u.id}" data-d="1"`, 'down', '단원 아래로', 'mv')}</div>
+      ${bt(`data-urename="${u.id}"`, 'pencil', '단원 이름 바꾸기')}${ls.length ? '' : bt(`data-udel="${u.id}"`, 'trash', '단원 지우기')}${bt(`data-umove="${u.id}" data-d="-1"`, 'up', '단원 위로', 'mv')}${bt(`data-umove="${u.id}" data-d="1"`, 'down', '단원 아래로', 'mv')}${ls.length ? '<span class="unit__cap">공개 반</span>' : ''}</div>
       ${ls.length ? `<ol class="ls">${ls.map(lessonRow).join('')}</ol>` : '<p class="k-muted t-small" style="margin:0 0 4px 42px">차시가 없습니다.</p>'}
       <button type="button" class="k-btn k-btn--sm k-btn--ghost add-l" data-ladd="${u.id}">${icon('plus', 14)} 차시 넣기</button></section>`;
   }).join('');
