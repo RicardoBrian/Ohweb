@@ -24,6 +24,7 @@
     "test:kaka-python": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node kaka-python.e2e.mjs\"",
     "test:db-channel": "node db-channel.test.mjs",
     "test:teacher-link": "node teacher-link.test.mjs",
+    "test:drive-store": "node drive-store.test.mjs",
     "test:ohdlet": "node build-fbcdn.mjs && firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node ohdlet.e2e.mjs\"",
     "test:teacher-rules": "firebase emulators:exec --only firestore --project teacher-x \"node teacher-rules.test.mjs\"",
     "test:teacher-api": "firebase emulators:exec --only firestore,auth --project ohweb-93062 \"node teacher-api.test.mjs\"",
