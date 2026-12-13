@@ -3,7 +3,7 @@
 // CSV 받기·올리기와 그림 올리기는 아직 admin.html.
 import { esc, chip, db, collection, getDocs, doc, getDoc, query, where, writeBatch, toast } from './k.js?v=1203';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
-import { attachAnswersFrom } from './exam-grade-core.js?v=1221';
+import { attachAnswersFrom } from './exam-grade-core.js?v=1225';
 import { saveQuestionDoc, deleteQuestionDoc, addQuestionTranslations, sortQuestions, nextOrder, examFormsOf } from './exam-question-core.js?v=1221';
 import { deleteField, serverTimestamp } from '/vibe/shared/fake-firebase/firebase-firestore.js';
 

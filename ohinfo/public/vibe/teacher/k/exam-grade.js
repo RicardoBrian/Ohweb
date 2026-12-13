@@ -1,10 +1,10 @@
 // 과목 [평가] › 시험 › 채점(PLATFORM-DESIGN §8.54 조각 5): 문항별 채점을 과목 화면 안에서 — 문항 고르기 · 학생 답에 점수·사유 · AI 제안 [적용] · 반별 [공개].
 // 저장·공개 계산은 admin.html 문항별 채점과 같은 k/exam-grade-core.js(exam_results 임시 저장 → 반 공개로 needsManual 해제). 점수는 [공개]해야 학생에게 보인다.
-// AI 채점 요청·채점 기준 쓰기·학생 답 번역 만들기·학생별 채점 창은 아직 admin.html.
+// 학생별 채점 창은 아직 admin.html.
 import { esc, chip, db, collection, getDocs, doc, getDoc, query, where, toast } from './k.js?v=1203';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import { examWarn } from '../exam-score-sync.js?v=20261127a';
-import { qgAuto, qgNeeds, progOf, isDone, classKey, byClassNum, withStudentId, saveScoreDoc, publishTargets, publishStudents, attachAnswersFrom, aiCanGrade, aiBusy, saveRubric, saveMinScore, saveExamRubric, requestAiJob } from './exam-grade-core.js?v=1221';
+import { qgAuto, qgNeeds, progOf, isDone, classKey, byClassNum, withStudentId, saveScoreDoc, publishTargets, publishStudents, attachAnswersFrom, needsKo, ensureAnswerKo, aiCanGrade, aiBusy, saveRubric, saveMinScore, saveExamRubric, requestAiJob } from './exam-grade-core.js?v=1225';
 
 const q = encodeURIComponent;
 const TYPE = { mc: '객관식', sa: '단답형', essay: '서술형', code: '코딩' };
@@ -102,7 +102,7 @@ export function gradeView(st, course) {
   }
   return `${head}<p class="k-muted t-small" style="max-width:640px">점수·사유는 바로 저장되지만 학생에게는 [공개하기]를 누른 반만 보여요. 공개하면 '시험 점수 확인'에 이 시험 평가가 만들어집니다.</p>
     <div class="eg-pubs">${pub}</div>${aiExamBar(st)}<div class="er-cls">${chips}</div>${body}
-    <p class="k-muted t-small" style="margin-top:var(--space-5)">학생 답 번역·학생별 채점 창은 <a href="../admin.html?course=${q(course.id)}#grade=${q(st.examId)}">시험 관리 화면</a>에서 해요.</p>`;
+    <p class="k-muted t-small" style="margin-top:var(--space-5)">학생별 채점 창은 <a href="../admin.html?course=${q(course.id)}#grade=${q(st.examId)}">시험 관리 화면</a>에서 해요.</p>`;
 }
 export const GRADE_CSS = `.eg-pubs { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 var(--space-4); }
   .eg-pub { display: flex; align-items: center; gap: var(--space-2); padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
@@ -208,6 +208,7 @@ export function watchAiJob(st, { render, isCurrent, course }) {
         const fresh = await loadGrade(course, st.examId, st.asId);
         if (!isCurrent()) return;
         Object.assign(st, { progs: fresh.progs, results: fresh.results, questions: fresh.questions, exam: fresh.exam, worker: fresh.worker });
+        translateMissing(st, { render, isCurrent });
         render(); toast(status === 'done' ? `AI 채점 끝 — ${st.exam.aiJob.message || ''}` : 'AI 채점에 실패했어요.');
         return;
       }
@@ -215,4 +216,13 @@ export function watchAiJob(st, { render, isCurrent, course }) {
     } catch (err) { /* 다음 번에 다시 */ }
     watchAiJob(st, { render, isCurrent, course });
   }, 4000);
+}
+
+// 외국어 답 번역을 아직 안 한 게 있으면 만들고 다시 그린다(처음 열 때·AI 채점 뒤)
+export async function translateMissing(st, { render, isCurrent }) {
+  if (!st.results.some(r => needsKo(r) && !r.valueKo)) return;
+  let failed = '';
+  await ensureAnswerKo(db, st.results, { onError: m => { failed = m; } });
+  if (failed) toast('학생 답 번역을 하지 못했어요: ' + failed);
+  if (isCurrent()) render();
 }
