@@ -12,9 +12,11 @@
   /* 오늘(PLATFORM-DESIGN §7.2·§8.46): 왼쪽 = 오늘 시간표 한 줄씩, 오른쪽 = 확인할 것(문장). 카드·숫자 타일 없음 */
   .td { display: grid; grid-template-columns: minmax(0, 640px) minmax(0, 380px); column-gap: var(--space-8, 56px); align-items: start; }
   @media (max-width: 1060px) { .td { grid-template-columns: minmax(0, 640px); } }
+  .k-page__head { margin-bottom: var(--space-4); }
+  .k-page__head .t-display { margin: 0; }
   .td h2 { font: 600 13px/20px var(--font-sans); color: var(--ink-3); margin: 0 0 var(--space-2); letter-spacing: .02em; }
   .td-list { list-style: none; margin: 0 0 var(--space-6); padding: 0; }
-  .td-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: var(--space-3); align-items: start; padding: 10px 8px; border-radius: var(--radius-md); }
+  .td-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: var(--space-3); align-items: start; padding: 12px 8px; border-radius: var(--radius-md); }
   .td-row + .td-row { border-top: 1px solid var(--line); }
   .td-row.is-now { background: var(--accent-soft, #e8f5ee); border-top-color: transparent; box-shadow: inset 3px 0 0 var(--accent); }
   .td-row.is-now + .td-row { border-top-color: transparent; }
