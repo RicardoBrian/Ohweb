@@ -1,10 +1,11 @@
 // 과목 [평가] › 시험 › 문제(PLATFORM-DESIGN §8.54 조각 7): 문제 목록·추가·고치기·지우기·순서 바꾸기를 과목 화면 안에서.
 // 저장은 admin.html 문제 관리와 같은 k/exam-question-core.js(정답은 exam_answers 에 따로, 제목·선택지는 중·러·영 자동 번역).
-// CSV 받기·올리기와 그림 올리기는 아직 admin.html.
+// CSV 받기·올리기(k/exam-qcsv-ui.js)도 여기서. 그림 파일 올리기만 아직 admin.html(올리기 창구 비밀값이 그쪽에 있음).
 import { esc, chip, db, collection, getDocs, doc, getDoc, query, where, writeBatch, toast } from './k.js?v=1203';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import { attachAnswersFrom } from './exam-grade-core.js?v=1225';
 import { saveQuestionDoc, deleteQuestionDoc, addQuestionTranslations, sortQuestions, nextOrder, examFormsOf } from './exam-question-core.js?v=1221';
+import { downloadCsv, pickCsv, csvPreview, applyCsv } from './exam-qcsv-ui.js?v=1228';
 import { deleteField, serverTimestamp } from '/vibe/shared/fake-firebase/firebase-firestore.js';
 
 const q = encodeURIComponent;
@@ -64,12 +65,17 @@ export function questionView(st, course) {
     <h2 class="t-h2" style="margin:var(--space-3) 0 var(--space-1)">${esc(st.exam.title || st.examId)} — 문제</h2>
     <p class="k-muted t-small" style="margin:0 0 var(--space-3)">${qs.length}문항 · ${total}점. 순서는 ↑↓로 바꿔요. 학생에게 보이는 순서와 채점 순서가 같아요.</p>
     <div class="eq-bar"><button type="button" class="k-btn k-btn--sm k-btn--primary" data-eq-new>${icon('plus', 14)} 문제 추가</button>
-      <a class="k-btn k-btn--sm k-btn--ghost" href="../admin.html?course=${q(course.id)}#open=${q(st.examId)}&tab=questions">CSV로 한꺼번에 · 그림 올리기</a></div>
+      <button type="button" class="k-btn k-btn--sm k-btn--ghost" data-eq-csvget title="엑셀에서 고쳐 다시 올릴 수 있어요. 정답이 들어 있어요.">${icon('download', 14)} CSV 받기</button>
+      <button type="button" class="k-btn k-btn--sm k-btn--ghost" data-eq-csvput title="올린 CSV가 곧 이 시험의 문항 목록이 돼요">${icon('upload', 14)} CSV 올리기</button>
+      <a class="k-btn k-btn--sm k-btn--ghost" href="../admin.html?course=${q(course.id)}#open=${q(st.examId)}&tab=questions">그림 파일 올리기</a></div>
+    ${st.csvFail ? `<section class="eq-csv"><b class="eg-err">${st.csvFail.length}건을 저장하지 못했어요</b> <button type="button" class="k-btn k-btn--sm k-btn--ghost" data-eq-csvcancel>닫기</button><div class="k-muted t-small">${st.csvFail.map(esc).join('<br>')}</div></section>` : ''}
+    ${csvPreview(st)}
     ${st.edit ? formView(st) : ''}
     ${qs.length ? `<ol class="eq-list">${rows}</ol>` : '<p class="k-muted">아직 문제가 없어요. [문제 추가]로 시작하세요.</p>'}`;
 }
 
-export const QUESTION_CSS = `.eq-bar { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 var(--space-3); }
+export const QUESTION_CSS = `.eq-csv { max-width: 760px; margin: 0 0 var(--space-3); padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .eq-bar { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 var(--space-3); }
   .eq-list { list-style: none; margin: 0; padding: 0; max-width: 760px; }
   .eq-item { display: flex; align-items: center; gap: var(--space-3); padding: 10px 0; border-bottom: 1px solid var(--line); }
   .eq-item.on { background: var(--surface-2, transparent); }
@@ -114,6 +120,10 @@ async function reload(st) { const fresh = await loadQuestions({ id: st.courseId 
 export async function onQuestionClick(b, { st, render, back }) {
   const d = b.dataset;
   if ('eqBack' in d) { back(); return true; }
+  if ('eqCsvget' in d) { downloadCsv(st); return true; }
+  if ('eqCsvput' in d) { pickCsv(st, { render }); return true; }
+  if ('eqCsvcancel' in d) { st.csv = null; st.csvFail = null; render(); return true; }
+  if ('eqCsvapply' in d) { b.disabled = true; applyCsv(st, { render, reload }).finally(() => { b.disabled = false; }); return true; }
   if ('eqNew' in d) { st.edit = { q: null, type: 'mc', tcs: [] }; render(); document.querySelector('.eq-form [data-eq="title"]')?.focus(); return true; }
   if (d.eqEdit) { const x = st.questions.find(y => y.id === d.eqEdit); if (x) { st.edit = { q: x, type: x.type, tcs: (x.testCases || []).slice() }; render(); document.querySelector('.eq-form')?.scrollIntoView({ block: 'start' }); } return true; }
   if ('eqCancel' in d) { st.edit = null; render(); return true; }
