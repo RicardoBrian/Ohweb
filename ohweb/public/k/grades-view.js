@@ -14,6 +14,7 @@ export const GRADES_CSS = `
   .k-page.wide { max-width: 1200px; }
   .gs-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-3) 0 var(--space-4); }
   .gs-bar .sp { flex: 1; }
+  .k-menu[hidden] { display: none; }
   .k-page__head a { color: inherit; }
   input[type=checkbox] { accent-color: var(--accent); }
   .gs-bar .k-tabs { border-bottom: 0; }
@@ -93,7 +94,8 @@ function paint() {
   $('#acts').innerHTML = tab === 'ded' ? `<button class="k-btn k-btn--ghost" id="b-tform">${icon('download', 16)} 양식 내려받기</button> <label class="k-btn k-btn--primary">${icon('upload', 16)} 파일 올리기<input type="file" id="b-tup" accept=".csv,.xlsx,.xls,text/csv" hidden></label>`
     : tab === 'abs' ? `<label class="gs-meta" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="ab-done" ${ab.doneOnly ? 'checked' : ''}> 끝난 평가만</label>`
     : tab === 'list'
-    ? `<button class="k-btn k-btn--ghost" id="b-exam">${icon('import', 16)} 시험에서 가져오기</button> <button class="k-btn k-btn--ghost" id="b-ailab">${icon('ai', 16)} AI 실험실에서 가져오기</button> ${course ? `<button class="k-btn k-btn--ghost" id="b-work">${icon('code', 16)} 수업 작품에서 가져오기</button> ` : ''}<button class="k-btn k-btn--primary" id="b-new">${icon('plus', 16)} 새 평가</button>`
+    ? `<span style="position:relative;display:inline-block"><button class="k-btn k-btn--ghost" id="b-imp" aria-haspopup="menu" aria-expanded="false">${icon('import', 16)} 가져오기</button>
+        <div class="k-menu" id="imp-menu" role="menu" hidden style="position:absolute;right:0;top:calc(100% + 4px);z-index:20;white-space:nowrap"><button type="button" role="menuitem" id="b-exam">시험에서</button><button type="button" role="menuitem" id="b-ailab">AI 실험실에서</button>${course ? '<button type="button" role="menuitem" id="b-work">수업 작품(스크래치 등)에서</button>' : ''}</div></span> <button class="k-btn k-btn--primary" id="b-new">${icon('plus', 16)} 새 평가</button>`
     : `<button class="k-btn" id="b-semcsv">${icon('download', 16)} 성적 내려받기</button>`;
   syncUrl(tab, term, course);
   if (tab === 'list') paintList(); else if (tab === 'ded') paintDed(); else if (tab === 'abs') paintAbs(); else paintSem();
@@ -110,8 +112,13 @@ function paintList() {
 $('#tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; paint(); } };
 $('#term').onchange = e => { term = e.target.value; sem.subject = ''; sem.gk = ''; paint(); };
 $(BODY).addEventListener('click', e => { const tr = e.target.closest('tr[data-aid]'); if (tr && !e.target.closest('a')) goScore(tr.dataset.aid); });
+const impMenu = open => { const m = $('#imp-menu'); if (!m) return; m.hidden = !open; $('#b-imp')?.setAttribute('aria-expanded', String(open)); };
+document.addEventListener('click', e => { if (!e.target.closest('#imp-menu, #b-imp')) impMenu(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') impMenu(false); });
 $('#acts').onclick = async e => {
   const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'b-imp') { impMenu($('#imp-menu')?.hidden !== false); return; }
+  if (b.closest('#imp-menu')) impMenu(false);
   if (b.id === 'b-new') { const r = await assessForm(null, { classes, subjects }); if (r) goScore(r.id); }
   if (b.id === 'b-exam') fromExam();
   if (b.id === 'b-work') importFromTool(work, { course, assessments, term, clsLabel, onDone: id => goScore(id) });

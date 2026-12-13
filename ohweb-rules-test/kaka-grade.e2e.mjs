@@ -320,8 +320,8 @@ try {
     await setDoc(doc(db, 'exams/E2'), { title: '2반 퀴즈' });
     await setDoc(doc(db, 'exam_questions/Q3'), { examId: 'E2', order: 1, type: 'mc', points: 5, title: '정보란', options: ['가', '나'] });
     await setDoc(doc(db, 'exam_assignments/AS2'), { examId: 'E2', schoolName: 'S중', grade: '1', class: '2' }); });
-  await page.reload(); await page.waitForSelector('#b-exam');
-  await page.click('#b-exam');
+  await page.reload(); await page.waitForSelector('#b-imp');
+  await page.click('#b-imp'); await page.click('#b-exam');
   await page.waitForSelector('.g-modal #fe-ok');
   ok('시험에서 가져오기: 이미 있는 시험은 못 고름', (await page.getAttribute('.g-modal #fe option[value="E1"]', 'disabled')) !== null);
   await page.selectOption('.g-modal #fe', 'E2'); await page.click('.g-modal #fe-ok');
