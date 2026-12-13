@@ -35,7 +35,7 @@ function formView(st) {
       ${forms.length ? field('받는 시험지', `<select class="k-input" data-eq="form"><option value="">모든 유형</option>${forms.map(f => `<option value="${f}"${x.form === f ? ' selected' : ''}>${f}형</option>`).join('')}</select>`) : ''}</div>
     ${field('문제', ta('title', x.title, 2, '문제 제목'))}
     ${field('내용(선택)', ta('content', x.content, 3, '문제 본문, 보기 등'))}
-    ${field('그림(선택)', `<input class="k-input" data-eq="imageUrl" value="${esc(x.imageUrl || '')}" placeholder="그림 주소·드라이브 링크">`, '그림 파일을 올리려면 <a href="../admin.html?course=' + q(st.courseId) + '#open=' + q(st.examId) + '&tab=questions">시험 관리 화면</a>에서 올린 뒤 주소가 들어가요.')}
+    ${field('그림(선택)', `<input class="k-input" data-eq="imageUrl" value="${esc(x.imageUrl || '')}" placeholder="그림 주소·드라이브 링크">`, '그림 파일을 올리려면 <a href="../admin.html?course=' + q(st.courseId) + '&legacy=1#open=' + q(st.examId) + '&tab=questions">시험 관리 화면</a>에서 올린 뒤 주소가 들어가요.')}
     <div class="eq-t eq-mc">${field('선택지(한 줄에 하나)', ta('options', opts.join('\n'), 5, '1번 선택지\n2번 선택지\n3번 선택지'))}${field('정답', `<select class="k-input" data-eq="answerMc">${mcAnswerOptions(opts, x.answer || 0)}</select>`)}</div>
     <div class="eq-t eq-sa">${field('정답', ta('answerSa', x.type === 'sa' ? x.answer : '', 2, '정답 텍스트'), '대소문자는 구분하지 않아요.')}</div>
     <div class="eq-t eq-essay"><p class="k-muted t-small" style="margin:0 0 var(--space-2)">서술형은 자동 채점하지 않아요. 채점 기준을 써 두면 시험 뒤 [채점]에서 AI 제안을 바로 받을 수 있어요.</p>
