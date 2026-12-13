@@ -39,6 +39,7 @@ await env.withSecurityRulesDisabled(async c => {
     { id: 'wr1', type: 'tool', data: { tool: 'write', title: '', desc: '' } },
     { id: 'p1', type: 'paragraph', data: { text: '안내' } } ], tr: {} });
   await S('work/S1_L1_sc1', { studentId: 'S1', lessonId: 'L1', blockId: 'sc1', tool: 'scratch', blocks: 12 });
+  await S('assess_plans/C1', { courseId: 'C1', cut: [90, 80, 70, 60], standards: [], weeks: [], affective: [], areas: [{ id: 'ar1', name: '모델 만들기', max: 20, standards: [], items: [{ id: 'i1', name: '프로그램 정확도', points: 20, levels: [{ score: 20, text: '정확도 80% 이상' }, { score: 10, text: '정확도 80% 미만' }] }] }] });
   await S('score_assessments/OLD', { title: '지난 학기', subject: '정보', term: '2026-1', maxScore: 10, classKeys: [CK1], publishedClasses: [] });
 });
 const signUp = async (email, password) => {
@@ -180,6 +181,18 @@ try {
   await page.waitForSelector('#side .g-lv');
   const sugs = await page.$$eval('#side .g-lv button.sug', b => b.map(x => x.dataset.lv));
   ok('[자동 확인]: 정확도 70%·레이블 2개(기준 3개) → 데이터 수집 두 번째 수준, 프로그램 두 번째 수준', sugs.includes('0:1') && sugs.includes('2:1'), JSON.stringify(sugs));
+  // ── 평가 계획 영역 [채점 시작] + 제출물 출처 고르기 ──
+  await page.goto('http://localhost:8094/k/course.html?id=C1#assess'); await page.reload();
+  await page.waitForSelector('[data-pstart="ar1"]', { timeout: 15000 });
+  await page.click('[data-pstart="ar1"]');
+  await page.waitForSelector('.k-dialog select[name="src"]');
+  const sopts = await page.$$eval('.k-dialog select[name="src"] option', o => o.map(x => x.textContent));
+  ok('채점 시작: 출처 목록 = 수업 작품 두 칸(AI 실험실 과제는 이미 평가가 있어 빠짐)', sopts.length === 3 && sopts.filter(t => /수업 작품/.test(t)).length === 2 && !sopts.some(t => /AI 실험실 ·/.test(t)), JSON.stringify(sopts));
+  await page.selectOption('.k-dialog select[name="src"]', { label: sopts.find(t => /글쓰기\)/.test(t)) });
+  await page.click('.k-dialog button.k-btn--primary');
+  const pa = await (async () => { const t = Date.now(); while (Date.now() - t < 8000) { const x = (await assessments()).find(a => a.plan?.areaId === 'ar1'); if (x) return x; await new Promise(r => setTimeout(r, 200)); } })();
+  ok('계획 영역에서 만든 평가: 계획 기준 + 고른 출처(work)', pa?.maxScore === 20 && pa.criteria?.[0]?.label === '프로그램 정확도' && pa.sources?.[0]?.type === 'work' && pa.sources[0].blockId === 'wr1', JSON.stringify(pa)?.slice(0, 300));
+  ok('영역에 평가가 이어짐(scoreId)', (await readDoc('assess_plans/C1')).areas[0].scoreId === pa.id);
   // ── 수업 작품(스크래치) 어댑터 + AI 실험실 관리 링크의 과목 머리 ──
   await page.goto('http://localhost:8094/k/course.html?id=C1#list'); await page.reload();
   await page.waitForSelector('#b-work', { timeout: 15000 });
@@ -189,7 +202,7 @@ try {
   await page.selectOption('.g-modal #ti-c', { label: wopts.find(t => /스크래치/.test(t)) });
   await page.fill('.g-modal #ti-m', '30'); await page.click('.g-modal #ti-ok');
   await page.waitForSelector('#tb tr[data-sid="S1"]', { timeout: 15000 });
-  const wa = (await assessments()).find(a => a.sources?.[0]?.type === 'work');
+  const wa = (await assessments()).find(a => a.sources?.[0]?.blockId === 'sc1');
   ok('수업 작품 → 평가: work 출처·과목·반', wa?.title === '게임 만들기' && wa.subject === '정보' && wa.maxScore === 30 && wa.classKeys.length === 2
     && JSON.stringify(wa.sources) === JSON.stringify([{ type: 'work', lessonId: 'L1', blockId: 'sc1', label: '게임 만들기' }]), JSON.stringify(wa));
   await page.click('#tb tr[data-sid="S1"]');
