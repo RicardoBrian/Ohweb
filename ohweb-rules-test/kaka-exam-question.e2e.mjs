@@ -157,6 +157,33 @@ try {
   await p.goto(B + '/k/course.html?id=C1#questions=EX2'); await p.reload();
   ok('#questions=시험 주소로 바로 열기', await p.waitForSelector('.eq-item', { timeout: 15000 }).then(() => true).catch(() => false));
   ok('[admin] 로 만든 문항도 보임(단답형·3점)', await p.evaluate(() => document.querySelector('#body').textContent.includes('admin 단답')));
+  // ── CSV 받기·올리기 (조각 14) ──
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-eq-csvget]')]);
+  ok('[CSV 받기]: 파일 이름이 문항_시험제목.csv', dl.suggestedFilename() === '문항_수행 시험.csv');
+  const csvPath = '/tmp/kaka-q-up.csv';
+  const { buildCsv } = await import('../ohweb/public/exam-qcsv.js');
+  const { writeFileSync } = await import('node:fs');
+  writeFileSync(csvPath, buildCsv([
+    { id: 'EX2Q1', type: 'mc', points: 4, title: '1+1?', options: ['1', '2', '3'], answer: '0' },
+    { id: 'EX2Q2', type: 'essay', points: 10, title: '변수란 무엇인가(수정)' },
+    { type: 'sa', points: 3, title: 'CSV 새 단답', answer: '정답' }]));
+  const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('[data-eq-csvput]')]);
+  await fc.setFiles(csvPath);
+  await p.waitForSelector('.eq-csv', { timeout: 10000 });
+  const pv = await p.textContent('.eq-csv'), csvBefore = (await readDoc('exam_questions/EX2Q2')).title;
+  if (!(pv.includes('추가 1') && pv.includes('수정 2') && pv.includes('삭제 1'))) console.log('  미리보기:', pv.replace(/\s+/g, ' ').slice(0, 300));
+  ok('[CSV 올리기] 미리보기: 추가 1·수정 2·삭제(admin 단답) 1 — 아직 반영 전', pv.includes('추가 1') && pv.includes('수정 2') && pv.includes('삭제 1') && csvBefore !== '변수란 무엇인가(수정)');
+  await p.click('[data-eq-csvcancel]');
+  ok('취소하면 미리보기가 닫히고 아무것도 안 바뀜', !(await p.$('.eq-csv')) && (await readDoc('exam_questions/EX2Q2')).title === csvBefore);
+  const [fc2] = await Promise.all([p.waitForEvent('filechooser'), p.click('[data-eq-csvput]')]);
+  await fc2.setFiles(csvPath);
+  await p.waitForSelector('[data-eq-csvapply]:not([disabled])', { timeout: 10000 });
+  await p.click('[data-eq-csvapply]');
+  await p.waitForFunction(() => !document.querySelector('.eq-csv') && document.querySelector('#body').textContent.includes('CSV 새 단답'), null, { timeout: 20000 });
+  let qq; await env.withSecurityRulesDisabled(async c => { const q = await c.firestore().collection('exam_questions').where('examId', '==', 'EX2').get(); qq = q.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.order - b.order); });
+  const nw = qq.find(x => x.title === 'CSV 새 단답');
+  ok('반영: 수정(Q2 제목)·추가(새 단답 3점, 순서 3번째)·삭제(admin 단답)·행 순서', qq.length === 3 && qq[1].id === 'EX2Q2' && qq[1].title === '변수란 무엇인가(수정)' && !!nw && nw.order === 3 && nw.points === 3 && !qq.some(x => x.title === 'admin 단답'));
+  ok('새 문항의 정답은 exam_answers 에만(exam_questions 에 없음)', (await readDoc('exam_answers/' + nw.id)).answer === '정답' && !('answer' in nw));
   ok('화면 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (e) { fails++; console.log('❌ 예외: ' + e.message.split('\n')[0], JSON.stringify(errors).slice(0, 600)); }
 await browser.close(); sv.close(); await env.cleanup();
