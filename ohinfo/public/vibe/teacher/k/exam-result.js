@@ -1,5 +1,5 @@
 // 과목 [평가] › 시험 › 결과(PLATFORM-DESIGN §8.54 조각 4): 한 시험의 학생별 결과를 과목 화면 안에서 읽는다 — 요약·반별 보기·표·CSV.
-// 문항별 채점·PDF 내보내기·실시간 현황·보관 답안 반영은 아직 admin.html(시험 관리 › 결과). 읽기만 하므로 쓰기는 없다.
+// (학생 한 명 채점은 줄의 [채점]) PDF 내보내기·실시간 현황·보관 답안 반영은 아직 admin.html(시험 관리 › 결과). 읽기만 하므로 쓰기는 없다.
 import { esc, chip, db, collection, getDocs, doc, getDoc, query, where, toast } from './k.js?v=1203';
 import { fmtTs, elapsedOf, fmtElapsed, sortProgs, summarize, csvText } from './exam-result-core.js?v=1218';
 
@@ -24,12 +24,12 @@ export function resultView(st, course) {
   const rows = shown.map(p => `<tr><td>${esc(p.class || '-')}반 ${esc(p.num || '-')}번</td><td><b>${esc(p.name || '-')}</b></td><td>${p.form ? esc(p.form) + '형' : ''}</td>
     <td class="num">${p.status === 'submitted' && p.needsManual ? '<span class="k-muted">채점 전</span>' : `${esc(p.totalScore ?? '-')}${p.totalPoints ? '/' + esc(p.totalPoints) : ''}`}</td>
     <td class="k-muted t-small">${esc(fmtTs(p.submitTime))}</td><td class="num t-small">${esc(fmtElapsed(elapsedOf(p)))}${p.late ? ' ' + chip('warn', '시간 초과') : ''}</td>
-    <td class="num t-small${(p.alertCount || 0) > 3 ? ' er-warn' : ''}">${esc(p.alertCount || 0)}</td><td>${stateOf(p)}</td></tr>`).join('');
+    <td class="num t-small${(p.alertCount || 0) > 3 ? ' er-warn' : ''}">${esc(p.alertCount || 0)}</td><td>${stateOf(p)}</td><td>${p.status === 'submitted' ? `<button type="button" class="k-btn k-btn--sm k-btn--ghost" data-er-stu="${esc(p.id)}">채점</button>` : ''}</td></tr>`).join('');
   return `<div class="as-head"><button type="button" class="k-btn k-btn--sm k-btn--ghost" data-er-back>← 시험 목록</button></div>
     <h2 class="t-heading" style="margin:0 0 var(--space-3)">${esc(st.title)} — 결과</h2>
     ${cl.length > 1 ? `<div class="er-cls" role="group" aria-label="반">${[['', '전체'], ...cl.map(c => [c, c + '반'])].map(([k, n]) => `<button type="button" class="k-chip er-chip" data-er-cls="${esc(k)}" aria-pressed="${k === st.cls}">${esc(n)}</button>`).join('')}</div>` : ''}
     <div class="er-stats">${stat(`${sm.submitted}/${sm.total}`, '제출')}${stat(sm.pending, '채점 전')}${stat(num(sm.avg), '평균')}${stat(sm.max == null ? '-' : `${num(sm.max)} / ${num(sm.min)}`, '최고 / 최저')}</div>
-    ${shown.length ? `<table class="k-table er-table"><thead><tr><th>반·번호</th><th>이름</th><th>유형</th><th>점수</th><th>제출</th><th>소요</th><th title="화면 이탈 횟수(경고용)">이탈</th><th>상태</th></tr></thead><tbody>${rows}</tbody></table>`
+    ${shown.length ? `<table class="k-table er-table"><thead><tr><th>반·번호</th><th>이름</th><th>유형</th><th>점수</th><th>제출</th><th>소요</th><th title="화면 이탈 횟수(경고용)">이탈</th><th>상태</th><th></th></tr></thead><tbody>${rows}</tbody></table>`
       : '<p class="k-muted">아직 결과가 없어요. 학생이 시험에 들어오면 여기에 나타납니다.</p>'}
     <div class="row" style="margin-top:var(--space-4)"><button type="button" class="k-btn k-btn--sm" data-er-csv${shown.length ? '' : ' disabled'}>엑셀(CSV)로 내려받기</button>
       <button type="button" class="k-btn k-btn--sm k-btn--ghost" data-er-grade>문항별 채점</button>
@@ -44,6 +44,7 @@ export const RESULT_CSS = `.er-cls { display: flex; flex-wrap: wrap; gap: var(--
   .er-table { max-width: 860px; } .er-warn { color: var(--danger); }`;
 export function onResultClick(b, { st, render, back, openGrade }) {
   const d = b.dataset;
+  if (d.erStu) { openGrade(st.examId, '', d.erStu); return true; }
   if ('erGrade' in d) { openGrade(st.examId); return true; }
   if ('erBack' in d) { back(); return true; }
   if (d.erCls !== undefined) { st.cls = d.erCls; render(); return true; }

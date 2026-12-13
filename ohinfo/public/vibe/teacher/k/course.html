@@ -76,12 +76,12 @@ import { loadPlan, planView, openAreas, onPlanClick, weekSelect, loadScoreStatus
 import { weekLabel, areaBase } from './assess-plan.js?v=1201';
 import { courseHead } from './course-head.js?v=1223';
 import { loadExamManage, examManageView, onExamClick, EXAM_CSS } from './exam-manage.js?v=1226';
-import { loadResult, resultView, onResultClick, RESULT_CSS } from './exam-result.js?v=1219';
+import { loadResult, resultView, onResultClick, RESULT_CSS } from './exam-result.js?v=1227';
 import { mountGrades } from './grades-view.js?v=1224';
 import { mountGrade, unmountGrade } from './grade-view.js?v=1224';
 import { newLiveState, liveView, startLive, stopLive, onLiveClick, LIVE_CSS } from './exam-live.js?v=1222';
 import { loadQuestions, questionView, onQuestionClick, onQuestionChange, QUESTION_CSS } from './exam-question.js?v=1221';
-import { loadGrade, gradeView, onGradeClick, onGradeChange, watchAiJob, translateMissing, GRADE_CSS } from './exam-grade.js?v=1225';
+import { loadGrade, gradeView, onGradeClick, onGradeChange, watchAiJob, translateMissing, pendingStudent, GRADE_CSS } from './exam-grade.js?v=1227';
 document.head.insertAdjacentHTML('beforeend', `<style>${PLAN_CSS}${EXAM_CSS}${RESULT_CSS}${GRADE_CSS}${QUESTION_CSS}${LIVE_CSS}</style>`);
 
 await requireAdmin();
@@ -217,7 +217,7 @@ async function loadGradeSt() {
   render();
   const st = gradeSt; if (st && st !== 'loading') translateMissing(st, { render, isCurrent: () => gradeSt === st });
 }
-const openGrade = (eid, as = '') => { gradeId = eid; gradeAs = as; gradeSt = null; examMode = true; resultId = ''; history.replaceState(null, '', '#grade=' + encodeURIComponent(eid) + (as ? '&as=' + encodeURIComponent(as) : '')); scrollTo(0, 0); render(); };
+const openGrade = (eid, as = '', stu = '') => { pendingStudent.id = stu; gradeId = eid; gradeAs = as; gradeSt = null; examMode = true; resultId = ''; history.replaceState(null, '', '#grade=' + encodeURIComponent(eid) + (as ? '&as=' + encodeURIComponent(as) : '')); scrollTo(0, 0); render(); };
 const closeGrade = () => { gradeId = ''; gradeAs = ''; gradeSt = null; examMode = true; history.replaceState(null, '', '#exam'); scrollTo(0, 0); render(); };
 // 평가 탭 채점 표의 연필 링크(#grade=…)는 같은 화면 안에서 연다
 addEventListener('hashchange', () => { const m = location.hash.slice(1).match(/^score=([^&]+)(?:&c=([^&]+))?(?:&s=(.+))?$/); if (!m) return; const nid = decodeURIComponent(m[1]), nc = m[2] ? decodeURIComponent(m[2]) : '';
