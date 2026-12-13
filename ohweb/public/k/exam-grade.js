@@ -4,7 +4,7 @@
 import { esc, chip, db, collection, getDocs, doc, getDoc, query, where, toast } from './k.js?v=1203';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import { examWarn } from '../exam-score-sync.js?v=20261127a';
-import { qgAuto, qgNeeds, progOf, isDone, classKey, byClassNum, withStudentId, saveScoreDoc, publishTargets, publishStudents, attachAnswersFrom, aiCanGrade, aiBusy, saveRubric, saveMinScore, saveExamRubric, requestAiJob } from './exam-grade-core.js?v=1220';
+import { qgAuto, qgNeeds, progOf, isDone, classKey, byClassNum, withStudentId, saveScoreDoc, publishTargets, publishStudents, attachAnswersFrom, aiCanGrade, aiBusy, saveRubric, saveMinScore, saveExamRubric, requestAiJob } from './exam-grade-core.js?v=1221';
 
 const q = encodeURIComponent;
 const TYPE = { mc: '객관식', sa: '단답형', essay: '서술형', code: '코딩' };
