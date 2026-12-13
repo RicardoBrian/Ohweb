@@ -110,6 +110,29 @@ try {
   ok('← 시험 목록으로 돌아옴', await p.evaluate(() => location.hash === '#exam' && window.__same === 1));
   await p.goto(B + '/k/course.html?id=C1#grade=EX2&as=AS2'); await p.reload();
   ok('#grade=시험&as=배정 주소로 바로 열기(그 배정만)', await p.waitForSelector('.eg-card', { timeout: 15000 }).then(() => true).catch(() => false));
+  // ── AI 채점 기준·요청 (EX2/AS2, 맥 워커는 DB 쓰기로 흉내) ──
+  await p.click('#egAiPanel > summary');
+  await p.fill('[data-eg-rubric]', '사례 2가지 5점'); await p.press('[data-eg-rubric]', 'Tab');
+  await p.fill('[data-eg-min]', '2'); await p.press('[data-eg-min]', 'Tab');
+  await p.fill('[data-eg-examrubric]', '맞춤법 감점 없음'); await p.press('[data-eg-examrubric]', 'Tab');
+  await new Promise(r => setTimeout(r, 1000));
+  const ans = await readDoc('exam_answers/EX2Q2'), exd = await readDoc('exams/EX2');
+  ok('AI 기준 저장: 문항 기준·빈 답 점수(exam_answers)·시험 공통 기준(exams)', ans.rubric === '사례 2가지 5점' && ans.minScore === 2 && exd.aiRubric === '맞춤법 감점 없음');
+  ok('패널은 다시 그려져도 열린 채', await p.evaluate(() => document.getElementById('egAiPanel').open));
+  await p.click('[data-eg-airun="one"]');
+  await p.waitForFunction(() => document.querySelector('.eg-aibar')?.textContent.includes('요청했어요'), null, { timeout: 10000 });
+  const j1 = (await readDoc('exams/EX2')).aiJob;
+  ok('[이 문항만 AI 채점]: aiJob queued·sel=배정ID·문항 Q2만·redo false, 버튼 잠김', j1.status === 'queued' && j1.sel === 'AS2' && j1.questionIds.join() === 'EX2Q2' && j1.redo === false && await p.isDisabled('[data-eg-airun="all"]'));
+  await env.withSecurityRulesDisabled(async c => { const db = c.firestore();
+    await setDoc(doc(db, 'exam_results/AS2_S1_Q2'), { aiScore: 9, aiReason: '새 기준으로 제안' }, { merge: true });
+    await setDoc(doc(db, 'exams/EX2'), { aiJob: { ...j1, status: 'done', message: '1개 제안', finishedAt: new Date().toISOString() } }, { merge: true }); });
+  await p.waitForFunction(() => document.querySelector('#body')?.textContent.includes('새 기준으로 제안') && document.querySelector('.eg-aibar')?.textContent.includes('AI 채점 끝'), null, { timeout: 15000 });
+  ok('워커가 끝내면 4초 안에 답을 다시 읽어 AI 제안이 보임', true);
+  await p.check('[data-eg-redo]');
+  await p.click('[data-eg-airun="all"]');
+  await p.waitForFunction(() => document.querySelector('.eg-aibar')?.textContent.includes('요청했어요'), null, { timeout: 10000 });
+  const j2 = (await readDoc('exams/EX2')).aiJob;
+  ok('[시험 전체 AI 채점] + 다시 채점: 서술 문항만·redo true', j2.status === 'queued' && j2.redo === true && j2.questionIds.join() === 'EX2Q2');
   // ── 기준선: admin.html 문항별 채점 (점수 저장·공개) ──
   await p.goto(B + '/admin.html?course=C1#grade=EX2');
   await p.waitForFunction(() => document.getElementById('qGradeBoard')?.textContent.includes('값을 담는 이름표'), null, { timeout: 25000 });
