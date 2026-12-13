@@ -3,7 +3,7 @@ import { header, markCourse, requireAdmin, esc, toast, chip, nv, db, collection,
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import * as SC from '../score-core.js';
 import { loadPlan } from './assess-view.js?v=1205';
-import { buildEntries, groupByStandard, kindCounts, termRange, courseTerm, toMs } from './record-core.js?v=2';
+import { buildEntries, groupByStandard, kindCounts, termRange, courseTerm, toMs } from './record-core.js?v=3';
 
 const CSS = `.rc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-5); }
   .rc-bar .k-select { height: var(--control); font-size: 14px; }

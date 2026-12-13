@@ -103,7 +103,7 @@ try {
   ok('로고 커서가 계속 깜빡인다', await page.evaluate(() => getComputedStyle(document.querySelector('.k-logo .k-cursor')).animationIterationCount === 'infinite'));
   const raw = await (await fetch('http://localhost:8099/k/lesson.html')).text();
   ok('불러오는 동안 스켈레톤', raw.includes('class="sk ') && !raw.includes('불러오는 중입니다'));
-  ok('블록 넣기 막대가 보인다(16가지)', await page.locator('#palette [data-ins]').count() === 16 && await page.isVisible('#palette'));
+  ok('블록 넣기 막대가 보인다(18가지)', await page.locator('#palette [data-ins]').count() === 18 && await page.isVisible('#palette'));
 
   await page.click('.ce-paragraph');
   await page.keyboard.type('반복은 같은 일을 여러 번 하는 것입니다.');

@@ -69,6 +69,8 @@ export function buildEntries(src) {
     else if (w.tool === 'scratch') add({ ...base, kind: '작업', title: `스크래치 · ${where}`, text: `블록 ${w.blocks || 0}, 스프라이트 ${w.sprites || 0}, 저장 ${n}번` });
     else if (w.tool === 'appinventor') { const s = w.stats || {}; add({ ...base, kind: '작업', title: `앱 인벤터 · ${where}`, text: `화면 ${s.screens || 0}, 컴포넌트 ${s.components || 0}, 블록 ${s.blocks || 0}${(s.sensors || []).length ? `, 센서 ${s.sensors.join(', ')}` : ''}, 제출 ${n}번` }); }
     else if (w.tool === 'colab') add({ ...base, kind: '작업', title: `코랩 · ${where}`, text: `노트북 제출 ${n}번` });
+    else if (w.tool === 'answer') add({ ...base, kind: '학습지 답', title: where, text: cut(w.text, 160) });
+    else if (w.tool === 'check') add({ ...base, kind: '학습지 점검', title: where, text: `체크 ${(w.checked || []).length}개` });
     else add({ ...base, kind: '작업', title: where, text: `저장 ${n}번` });
   }
   for (const h of src.helps || []) {

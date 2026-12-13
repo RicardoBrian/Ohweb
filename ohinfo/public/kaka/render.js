@@ -203,6 +203,8 @@ export function textsOf(b) {
     case 'table': return (d.content || []).flat();
     case 'tool': return [d.title ?? '', d.desc ?? '', ...(d.tool === 'quiz' ? quizTexts(d.questions || []) : [])];
     case 'timer': return [d.label ?? ''];
+    case 'answer': return [d.prompt ?? ''];
+    case 'check': return [d.title ?? '', ...(d.items || []).map(it => it.text ?? '')];
     case 'toggle': return [d.text ?? '', ...(d.blocks || []).flatMap(textsOf)];
     case 'columns': return (d.cols || []).flat().flatMap(textsOf);
     default: return [];
@@ -220,6 +222,8 @@ export function withTexts(b, texts) {
     case 'table': return { ...d, content: (d.content || []).map(r => r.map(() => q.shift() ?? '')) };
     case 'tool': { const out = { ...d, title: q[0] ?? '', desc: q[1] ?? '' }; q.splice(0, 2); if (d.tool === 'quiz') out.questions = quizPut(d.questions || [], q); return out; }
     case 'timer': return { ...d, label: q[0] ?? '' };
+    case 'answer': return { ...d, prompt: q[0] ?? '' };
+    case 'check': return { ...d, title: q[0] ?? '', items: (d.items || []).map((it, i) => ({ ...it, text: q[i + 1] ?? '' })) };
     case 'toggle': { q.shift(); return { ...d, text: texts[0] ?? '', blocks: putInner(d.blocks || [], q) }; }
     case 'columns': return { ...d, cols: (d.cols || []).map(c => putInner(c, q)) };
     default: return d;
@@ -269,7 +273,29 @@ function runHtml(d) {
     <details class="kd-q__stdin"><summary data-kl="input">입력</summary><textarea class="k-input" rows="2" spellcheck="false"></textarea></details></div>
     <pre class="kd-q__out" hidden></pre></div>`;
 }
-export function blockHtml(b, { mode = 'read', act = false, lang = 'ko' } = {}) {
+// ── 학습지 전용 블록: 답 쓰는 칸(answer)·체크리스트(check). 학생 입력은 차시 화면(kaka/sheet.js)이 서버(/api/lesson sheet-save)에 저장한다. 발표에는 안 나온다(aud 기본 study). ──
+const ANS_PH = { ko: '여기에 답을 쓰세요', zh: '在这里写答案', ru: 'Напишите ответ здесь', en: 'Write your answer here' };
+function answerHtml(b, lang, preview) {
+  const d = b.data || {}, id = esc(b.id), long = d.size !== 'short', ph = esc(ANS_PH[lang] || ANS_PH.ko), off = preview ? ' disabled' : '';
+  return `<div class="kd-ans" data-block="${id}">${clean(d.prompt) ? `<label class="kd-ans__q" for="ans-${id}">${clean(d.prompt)}</label>` : ''}${long
+    ? `<textarea class="k-textarea kd-ans__in" id="ans-${id}" data-ans="${id}" rows="${Math.min(12, Math.max(3, Number(d.rows) || 4))}" maxlength="3000" placeholder="${ph}"${off}></textarea>`
+    : `<input class="k-input kd-ans__in" id="ans-${id}" data-ans="${id}" maxlength="300" autocomplete="off" placeholder="${ph}"${off}>`}<span class="kd-ans__st" aria-live="polite"></span></div>`;
+}
+function checkHtml(b, lang, preview) {
+  const d = b.data || {}, id = esc(b.id), off = preview ? ' disabled' : '';
+  const items = (d.items || []).filter(it => clean(it.text));
+  if (!items.length) return '';
+  return `<div class="kd-chk" data-block="${id}">${clean(d.title) ? `<p class="kd-chk__t">${clean(d.title)}</p>` : ''}<ul class="kd-chk__list">${items.map(it => `<li><label class="kd-chk__i"><input type="checkbox" data-chk="${id}" data-item="${esc(it.id)}"${off}><span>${clean(it.text)}</span></label></li>`).join('')}</ul></div>`;
+}
+
+// ── 보이는 곳(aud): 블록 속성 'both'(발표·학습지 모두, 기본) | 'slide'(발표에서만) | 'study'(학습지에서만).
+// 편집기의 블록 설정(tune)이 b.tunes.aud 에 적는다. 답 칸·체크리스트는 안 정하면 학습지에서만.
+export const audOf = b => {
+  const a = b?.tunes?.aud || b?.data?.aud || b?.aud || '';
+  return a === 'slide' || a === 'study' || a === 'both' ? a : (b?.type === 'answer' || b?.type === 'check') ? 'study' : 'both';
+};
+export const audShows = (b, mode) => { const a = audOf(b); return mode === 'slide' ? a !== 'study' : a !== 'slide'; };
+export function blockHtml(b, { mode = 'read', act = false, lang = 'ko', preview = false } = {}) {
   const d = b.data || {}, live = mode === 'read' || act;
   switch (b.type) {
     case 'header': { const lv = Math.min(3, Math.max(1, d.level || 2)); return `<h${lv + 1} class="kd-h kd-h${lv}">${clean(d.text)}</h${lv + 1}>`; }
@@ -292,11 +318,13 @@ export function blockHtml(b, { mode = 'read', act = false, lang = 'ko' } = {}) {
     case 'tool': return `<div class="k-tool kd-tool" data-block="${esc(b.id)}"><div class="k-tool__head"><span class="k-tag">${esc(TOOLS_TR[lang]?.[d.tool] || TOOLS[d.tool] || d.tool)}</span><span class="k-tool__name">${esc(d.title)}</span></div>${d.desc ? `<p class="k-tool__desc">${clean(d.desc)}</p>` : ''}${d.tool === 'quiz' ? quizHtml(b, live ? 'read' : mode) : ''}${live && (['python', 'scratch', 'colab', 'appinventor', 'makecode', 'write'].includes(d.tool)) ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="${d.tool}"></div>` : ''}${live && d.tool === 'board' && d.board?.name ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="board" data-href="${esc(boardHref(d.board))}" data-board="${esc(JSON.stringify(d.board))}"></div>` : ''}${live && d.tool === 'exam' ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="exam" data-href="/exam.html"></div>` : ''}${live && d.tool === 'consent' ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="consent" data-href="/k/consent.html"></div>` : ''}
       ${live && d.tool === 'survey' ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="survey" data-href="/k/survey.html?f=${surveyOf(d)}"></div>` : ''}${live && d.tool === 'report' && d.form?.id ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="report" data-href="/k/form.html?id=${encodeURIComponent(d.form.id)}"></div>` : ''}${live && d.tool === 'ailab' && d.lab?.id ? `<div class="k-tool__foot kd-tool__slot" data-block="${esc(b.id)}" data-tool="ailab" data-href="/ailab.html?as=${encodeURIComponent(d.lab.id)}"></div>` : ''}</div>`;
     case 'timer': return mode === 'slide' ? `<div class="kd-timer" data-min="${Number(d.minutes) || 5}"><button class="k-btn kd-timer__btn">${Number(d.minutes) || 5}분 타이머 시작</button><span class="kd-timer__label">${esc(d.label)}</span></div>` : '';
+    case 'answer': return mode === 'slide' ? '' : answerHtml(b, lang, preview);
+    case 'check': return mode === 'slide' ? '' : checkHtml(b, lang, preview);
     case 'note': case 'slide': return '';
     default: return '';
   }
 }
-export const renderBlocks = (blocks, opt) => blocks.map(b => {
+export const renderBlocks = (blocks, opt) => blocks.filter(b => audShows(b, opt?.mode)).map(b => {
   const h = blockHtml(b, opt);
   return h && (b.stale || b.missing) && opt?.marks ? `<div class="kd-mark" title="${b.stale ? '원문이 바뀌었습니다' : '번역이 없습니다'}">${h}</div>` : h;
 }).join('');
@@ -304,17 +332,24 @@ export const renderBlocks = (blocks, opt) => blocks.map(b => {
 // 발표: 장 나누기 — ohnotion 발표와 같은 규칙. ① 슬라이드 나눔마다 ② 제목1이 2개 이상이면 제목1마다, 아니면 제목2가 2개 이상일 때 제목2마다
 // (제목 모양 접기도 제목으로 센다). 빈 장(메모만 있는 장 포함)은 버린다.
 const headLv = b => (b.type === 'header' ? (b.data?.level || 2) : b.type === 'toggle' && b.data?.level ? b.data.level : 0);
-export function splitSlides(blocks) {
+// slideRanges: 문서 전체를 빠짐없이 이은 장 범위 [{ from, to, all, blocks }]. all = 구분선까지 든 블록, blocks = 구분선을 뺀 내용.
+// 슬라이드 나눔(구분선)은 다음 장 맨 앞에 붙는다. 발표·학습지 구역·편집기 장 카드가 모두 이 규칙 하나를 쓴다(장 번호가 어긋나지 않게).
+export function slideRanges(blocks) {
   const count = lv => blocks.filter(b => headLv(b) === lv).length;
   const split = count(1) >= 2 ? 1 : count(2) >= 2 ? 2 : 0;
-  const out = [[]];
-  for (const b of blocks) {
-    if (b.type === 'slide') { out.push([]); continue; }
-    const cur = out.at(-1); // 막 [3단 제목]만 놓인 장이면(발표 테마의 단계 알약) 그 뒤 2단 제목은 같은 장
-    if (split && headLv(b) === split && cur.length && !(split === 2 && cur.length === 1 && headLv(cur[0]) === 3)) out.push([]);
-    out.at(-1).push(b);
-  }
-  return out.filter(s => s.some(b => b.type !== 'note'));
+  const out = [{ from: 0, all: [], blocks: [] }];
+  blocks.forEach((b, i) => {
+    if (b.type === 'slide') { out.push({ from: i, all: [b], blocks: [] }); return; }
+    const cur = out.at(-1).blocks; // 막 [3단 제목]만 놓인 장이면(발표 테마의 단계 알약) 그 뒤 2단 제목은 같은 장
+    if (split && headLv(b) === split && cur.length && !(split === 2 && cur.length === 1 && headLv(cur[0]) === 3)) out.push({ from: i, all: [], blocks: [] });
+    const g = out.at(-1); g.all.push(b); g.blocks.push(b);
+  });
+  out.forEach((g, i) => { g.to = i + 1 < out.length ? out[i + 1].from : blocks.length; });
+  return out;
+}
+// mode: 'slide'(발표, 기본) | 'read'(학습지) — 그 쪽에 안 보이는 블록(aud)은 뺀다. 빈 장(메모만 있는 장 포함)은 버린다.
+export function splitSlides(blocks, mode = 'slide') {
+  return slideRanges(blocks).map(g => g.blocks.filter(b => audShows(b, mode))).filter(s => s.some(b => b.type !== 'note'));
 }
 
 // 발표 테마(ebs = PPT 모양: 파란 바탕·회색 카드·위쪽 창 막대). 장 맨 앞이 [3단 제목 + 2단 제목]이면 막대(단계 알약 + 제목)로 빼고,
