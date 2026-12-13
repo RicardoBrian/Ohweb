@@ -7,6 +7,7 @@ node notion-import.test.mjs >/dev/null && echo "✅ notion-import" || { echo "�
 node notion-redirect.test.mjs >/dev/null && echo "✅ notion-redirect" || { echo "❌ notion-redirect"; fail=1; }
 node notion-tools.test.mjs >/dev/null && echo "✅ notion-tools" || { echo "❌ notion-tools"; fail=1; }
 node lesson-slides.test.mjs >/dev/null && echo "✅ lesson-slides" || { echo "❌ lesson-slides"; fail=1; }
+node import-plan.test.mjs >/dev/null && echo "✅ import-plan" || { echo "❌ import-plan"; fail=1; }
 node db-channel.test.mjs >/dev/null && echo "✅ db-channel" || { echo "❌ db-channel"; fail=1; }
 node teacher-link.test.mjs >/dev/null && echo "✅ teacher-link" || { echo "❌ teacher-link"; fail=1; }
 for t in teacher-api; do

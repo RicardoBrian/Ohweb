@@ -23,6 +23,7 @@ await env.withSecurityRulesDisabled(async c => {
   await setDoc(doc(db, 'students/StuA'), { name: '김학생', schoolName: 'S중', grade: '1', class: '2', number: 3, registered: true });
   await setDoc(doc(db, 'students/StuB'), { name: '박학생', schoolName: 'S중', grade: '1', class: '3', number: 5, registered: true });
   await setDoc(doc(db, 'courses/C1'), { name: '정보', schoolName: 'S중', grade: '1', classes: ['2', '3'], units: [{ id: 'u1', name: '생각 나누기' }], status: 'active' });
+  await setDoc(doc(db, 'course_lessons/L3'), { courseId: 'C1', unitId: 'u1', order: 3, name: '가져오기 차시', docId: null, openTo: [], updatedAt: '2027-03-03' });
   await setDoc(doc(db, 'course_lessons/L1'), { courseId: 'C1', unitId: 'u1', order: 1, name: '학습지 차시', docId: 'D1', openTo: ['2'], updatedAt: '2027-03-02' });
   await setDoc(doc(db, 'docs/D1'), { kind: 'lesson', courseId: 'C1', lessonId: 'L1', rev: 'r0', tr: {}, blocks: [
     { id: 'h1', type: 'header', data: { text: '1단계 알아보기', level: 1 } },
@@ -79,10 +80,11 @@ await ctx.route('**/*', async route => {
     const res = await lessonApi({ request: new Request(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: route.request().postData() }), env: apiEnv });
     return route.fulfill({ status: res.status, contentType: 'application/json', body: await res.text() });
   }
-  if (u.startsWith('https://cdn.jsdelivr.net/npm/@editorjs/') || u.startsWith('http://localhost:') || u.startsWith('http://127.0.0.1')) return route.continue();
+  if (u.startsWith('https://cdn.jsdelivr.net/npm/@editorjs/') || u.startsWith('https://cdn.jsdelivr.net/npm/pdfjs-dist@') || u.startsWith('http://localhost:') || u.startsWith('http://127.0.0.1')) return route.continue();
   return route.abort();
 });
 await ctx.addInitScript(() => {
+  if (location.port === '8098' && location.search.includes('store=1')) window.kImageStore = { save: async (blob, name) => 'https://img.test/' + name };
   if (location.port === '8099' && !localStorage.getItem('ohinfo_student')) localStorage.setItem('ohinfo_student', JSON.stringify({ id: 'StuA', name: '김학생', schoolName: 'S중', grade: '1', class: '2', number: 3, _loginAt: Date.now(), _exp: Date.now() + 3600000 }));
 });
 const errors = [];
@@ -237,6 +239,26 @@ try {
   await until(async () => (await read('docs/D1')).blocks.some(b => b.type === 'check' && b.id !== 'ck1' && b.data.items?.length), 12000).catch(() => null);
   ok('팔레트: 체크리스트 블록이 들어감(항목 id 있음, 빈 항목은 저장 안 함)', await tp.locator('.kb-chk').count() === 2);
 
+  // ── 선생님: PDF·이미지 가져오기(그림 저장소가 있을 때만 단추) ──
+  const noStore = await ctx.newPage(); watchErr(noStore, '선생님(저장소 없음): ');
+  await noStore.goto('http://localhost:8098/k/lesson.html?id=L3'); await noStore.waitForSelector('.codex-editor', { timeout: 30000 });
+  ok('가져오기: 그림 저장소가 없으면 단추가 안 보임(죽은 단추 없음)', !(await noStore.isVisible('#import-pages')));
+  const ip = await ctx.newPage(); watchErr(ip, '선생님(가져오기): ');
+  await ip.goto('http://localhost:8098/k/lesson.html?id=L3&store=1'); await ip.waitForSelector('#import-pages', { state: 'visible', timeout: 30000 });
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  const pdf = Buffer.from('%PDF-1.1\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R 4 0 R]/Count 2>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]>>endobj\n4 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]>>endobj\ntrailer<</Root 1 0 R/Size 5>>\n');
+  await ip.setInputFiles('#import-file', [{ name: '자료.pdf', mimeType: 'application/pdf', buffer: pdf }, { name: '그림.png', mimeType: 'image/png', buffer: png }]);
+  const imp = await until(async () => { const ls = await read('course_lessons/L3'); const d = ls?.docId && await read('docs/' + ls.docId); return d?.blocks?.filter(b => b.type === 'image').length === 3 && d; }, 40000);
+  ok('가져오기: PDF 2쪽 + 이미지 1장 = 장 3개(그림 + 빈 학습지 설명), 구분선으로 나뉨', !!imp && imp.blocks.filter(b => b.type === 'slide').length === 2 && imp.blocks.filter(b => b.type === 'paragraph' && b.tunes?.aud === 'study').length === 3 && imp.blocks.every(b => b.type !== 'image' || /^https:\/\/img\.test\/.+\.jpg$/.test(b.data.url)), JSON.stringify(imp?.blocks?.map(b => b.type + ':' + (b.data?.url || ''))));
+  await ip.click('[data-mode="slides"]'); await ip.waitForSelector('.sc');
+  ok('가져오기: 장 탭에 3장', (await ip.locator('.sc').count()) === 3);
+  await ip.click('[data-mode="edit"]'); await ip.waitForSelector('#import-undo', { state: 'visible' });
+  await ip.click('#import-undo');
+  const undone = await until(async () => { const ls = await read('course_lessons/L3'); const d = await read('docs/' + ls.docId); return d.blocks.every(b => b.type !== 'image') && d; }, 15000);
+  ok('가져오기 취소: 한 번에 가져오기 전(빈 문서)으로', !!undone);
+  await ip.setInputFiles('#import-file', [{ name: '발표.pptx', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', buffer: Buffer.from('x') }]);
+  await ip.waitForTimeout(800);
+  ok('가져오기: PPTX 는 PDF 로 내보내라고 안내하고 문서는 그대로', /PDF/.test(await ip.textContent('body')) && (await read('docs/' + (await read('course_lessons/L3')).docId)).blocks.every(b => b.type !== 'image'));
   ok('화면 오류 없음', errors.length === 0, errors.join(' | '));
 } catch (e) { fails++; console.log('❌ 진행 중 오류 — ' + e.message.split('\n')[0]); }
 
