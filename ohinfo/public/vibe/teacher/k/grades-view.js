@@ -7,7 +7,7 @@ import * as SC from '../score-core.js';
 import { syncExamToScore } from '../exam-score-sync.js';
 import { submittedIds } from './assess-view.js?v=1203';
 import { absentRows, groupBySubject, visibleRows, absentCount } from './absent-core.js?v=1';
-import { ailab, importFromTool, toolNames } from './assess-tools.js?v=1';
+import { ailab, work, importFromTool, toolNames } from './assess-tools.js?v=2';
 import { box, BOX_CSS, assessForm, classesOf, currentTerm, download, readRows } from './assess-form.js?v=2';
 
 export const GRADES_CSS = `
@@ -93,7 +93,7 @@ function paint() {
   $('#acts').innerHTML = tab === 'ded' ? `<button class="k-btn k-btn--ghost" id="b-tform">${icon('download', 16)} 양식 내려받기</button> <label class="k-btn k-btn--primary">${icon('upload', 16)} 파일 올리기<input type="file" id="b-tup" accept=".csv,.xlsx,.xls,text/csv" hidden></label>`
     : tab === 'abs' ? `<label class="gs-meta" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="ab-done" ${ab.doneOnly ? 'checked' : ''}> 끝난 평가만</label>`
     : tab === 'list'
-    ? `<button class="k-btn k-btn--ghost" id="b-exam">${icon('import', 16)} 시험에서 가져오기</button> <button class="k-btn k-btn--ghost" id="b-ailab">${icon('ai', 16)} AI 실험실에서 가져오기</button> <button class="k-btn k-btn--primary" id="b-new">${icon('plus', 16)} 새 평가</button>`
+    ? `<button class="k-btn k-btn--ghost" id="b-exam">${icon('import', 16)} 시험에서 가져오기</button> <button class="k-btn k-btn--ghost" id="b-ailab">${icon('ai', 16)} AI 실험실에서 가져오기</button> ${course ? `<button class="k-btn k-btn--ghost" id="b-work">${icon('code', 16)} 수업 작품에서 가져오기</button> ` : ''}<button class="k-btn k-btn--primary" id="b-new">${icon('plus', 16)} 새 평가</button>`
     : `<button class="k-btn" id="b-semcsv">${icon('download', 16)} 성적 내려받기</button>`;
   syncUrl(tab, term, course);
   if (tab === 'list') paintList(); else if (tab === 'ded') paintDed(); else if (tab === 'abs') paintAbs(); else paintSem();
@@ -114,6 +114,7 @@ $('#acts').onclick = async e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'b-new') { const r = await assessForm(null, { classes, subjects }); if (r) goScore(r.id); }
   if (b.id === 'b-exam') fromExam();
+  if (b.id === 'b-work') importFromTool(work, { course, assessments, term, clsLabel, onDone: id => goScore(id) });
   if (b.id === 'b-ailab') importFromTool(ailab, { course, assessments, term, clsLabel, onDone: id => goScore(id) });
   if (b.id === 'b-semcsv') semCsv();
   if (b.id === 'b-tform') download('감점사유_양식.csv', SC.toCSV([SC.TEMPLATE_HEADER, ['정보', 'A1', '분량 미달'], ['정보', 'A2', '제출 기한 초과'], ['정보', 'A3', '형식 미준수']]));

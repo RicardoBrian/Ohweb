@@ -5,13 +5,15 @@
 //   matches(source, cand) → 이 평가의 출처가 그 묶음이면 true ("이미 있음", 이어 쓰기)
 //   (낸 학생 판정) = assess-view.js submittedIds   (제출물 보기) = score-sources.js 의 renderSource
 // 평가 만들기·채점·공개·이의신청·이력·학기 성적은 평가 단위 기존 기능을 그대로 쓴다 — 여기선 평가 문서만 만든다.
-import { db, collection, getDocs, addDoc, serverTimestamp, esc, toast } from './k.js?v=1203';
+import { db, collection, doc, getDoc, getDocs, addDoc, serverTimestamp, esc, toast, loadLessons, orderLessons } from './k.js?v=1203';
+import { fsDecode } from 'https://kakainfo.com/kaka/render.js?v=1210';
 import * as SC from '../score-core.js';
 import { box } from './assess-form.js?v=2';
 
 // AI 실험실: ai_assignments 는 반마다 한 문서라, 같은 제목·종류끼리 묶어 "과제 하나"로 보인다. 상태(ON/OFF)로 거르지 않는다(끝난 과제는 대부분 OFF).
 export const ailab = {
-  type: 'ailab', name: 'AI 실험실', label: 'AI 실험실',
+  type: 'ailab', name: 'AI 실험실', label: 'AI 실험실', empty: '배정한 AI 실험실 과제가 없습니다.',
+  note: '과제를 고르면 평가가 만들어지고, 모둠·학생 제출물은 채점 화면에서 이름을 눌러 봅니다.',
   async candidates({ course, classKeys }) {
     const rows = (await getDocs(collection(db, 'ai_assignments'))).docs.map(d => ({ id: d.id, ...d.data() }));
     const want = course ? new Set((course.classes || []).map(c => SC.classKey(course.schoolName, course.grade, c))) : null;
@@ -32,21 +34,47 @@ export const ailab = {
   },
   matches: (s, cand) => s?.type === 'ailab' && (s.asIds || []).some(id => cand.source.asIds.includes(id)),
 };
-export const ADAPTERS = [ailab];
+
+// 수업 칸(스크래치·앱 인벤터·파이썬·코랩·글쓰기): 차시 문서의 도구 칸 하나 = 평가 하나. 제출물은 work/{학생}_{차시}_{칸} 이고 이미 `work` 출처로 보기·미응시 계산·자동 확인이 된다
+// (스크래치 작품 = work.projectId → scratch_projects, 앱 인벤터 = work.file → scratch_assets). 그래서 새 type 을 만들지 않고 같은 `{type:'work', lessonId, blockId}` 를 쓴다.
+const WORK_TOOLS = { scratch: '스크래치', appinventor: '앱 인벤터', python: '파이썬', colab: '코랩', write: '글쓰기' };
+export const work = {
+  type: 'work', name: '수업 작품', label: '', tag: false, pick: '수업 칸', // tag:false = 목록 줄에 도구 이름을 따로 안 붙임(계획에서 이은 평가 대부분이 work 출처)
+  empty: '이 과목 차시에 스크래치·앱 인벤터·파이썬·코랩·글쓰기 칸이 없습니다.',
+  note: '차시의 도구 칸을 고르면 평가가 만들어지고, 학생 작품은 채점 화면에서 이름을 눌러 바로 실행해 봅니다.',
+  async candidates({ course }) {
+    if (!course) return [];
+    const lessons = orderLessons(course, await loadLessons(course.id)), out = [];
+    const classKeys = (course.classes || []).map(c => SC.classKey(course.schoolName, course.grade, c));
+    for (const l of lessons) {
+      if (!l.docId) continue;
+      const d = fsDecode((await getDoc(doc(db, 'docs', l.docId))).data() || {});
+      for (const b of d.blocks || []) {
+        if (b.type !== 'tool' || !WORK_TOOLS[b.data?.tool]) continue;
+        const name = String(b.data.title || '').trim() || String(l.name || '').trim() || WORK_TOOLS[b.data.tool];
+        out.push({ key: `${l.id}|${b.id}`, title: name, classKeys, meta: `${l.no} ${String(l.name || '').trim()} · ${WORK_TOOLS[b.data.tool]}${b.data.optional ? ' · 연습' : ''}`,
+          source: { type: 'work', lessonId: l.id, blockId: b.id, label: name } });
+      }
+    }
+    return out;
+  },
+  matches: (s, cand) => s?.type === 'work' && s.lessonId === cand.source.lessonId && s.blockId === cand.source.blockId,
+};
+export const ADAPTERS = [ailab, work];
 
 // 이 평가가 어떤 도구에서 왔나(목록 표시용): 맞는 어댑터 이름들
-export const toolNames = a => ADAPTERS.filter(ad => (a?.sources || []).some(s => s?.type === ad.type)).map(ad => ad.name);
+export const toolNames = a => ADAPTERS.filter(ad => ad.tag !== false && (a?.sources || []).some(s => s?.type === ad.type)).map(ad => ad.name);
 
 // 대화상자: 묶음을 고르면 평가를 만들어(이미 있으면 그 평가로) onDone(평가ID) 로 넘긴다.
 // assessments: 지금 있는 평가들, classByKey/labelOf: 반 이름, term/course: 새 평가에 넣을 학기·과목
 export async function importFromTool(adapter, { course, assessments, term, clsLabel, onDone }) {
-  const m = box(`${adapter.name}에서 가져오기`, '<p class="g-note">불러오는 중…</p>');
+  const m = box(`${adapter.title || adapter.name + '에서 가져오기'}`, '<p class="g-note">불러오는 중…</p>');
   try {
     const cands = await adapter.candidates({ course });
     const existing = c => assessments.find(a => (a.sources || []).some(s => adapter.matches(s, c)));
-    if (!cands.length) { m.body.innerHTML = `<p class="g-note">${course ? '이 과목 반에 ' : ''}배정한 ${esc(adapter.name)} 과제가 없습니다.</p>`; return; }
-    m.body.innerHTML = `<p class="g-note">과제를 고르면 평가가 만들어지고, 모둠·학생 제출물은 채점 화면에서 이름을 눌러 봅니다. 요소는 '결과물' 하나로 시작하고, 나누거나 수준(루브릭)을 넣는 건 채점 화면의 [평가 고치기]에서 합니다. 점수·공개는 다른 평가와 같습니다.</p>
-      <label class="k-field"><span class="k-label">과제</span><select class="k-select" id="ti-c">${cands.map((c, i) => `<option value="${i}">${esc(c.title)} — ${esc(c.meta)}${existing(c) ? ' (이미 있음)' : ''}</option>`).join('')}</select></label>
+    if (!cands.length) { m.body.innerHTML = `<p class="g-note">${esc(adapter.empty)}</p>`; return; }
+    m.body.innerHTML = `<p class="g-note">${esc(adapter.note)} 요소는 '결과물' 하나로 시작하고, 나누거나 수준(루브릭)을 넣는 건 채점 화면의 [평가 고치기]에서 합니다. 점수·공개는 다른 평가와 같습니다.</p>
+      <label class="k-field"><span class="k-label">${esc(adapter.pick || '과제')}</span><select class="k-select" id="ti-c">${cands.map((c, i) => `<option value="${i}">${esc(c.title)} — ${esc(c.meta)}${existing(c) ? ' (이미 있음)' : ''}</option>`).join('')}</select></label>
       <div class="af-grid" style="grid-template-columns:2fr 1fr"><label class="k-field"><span class="k-label">평가 이름</span><input class="k-input" id="ti-t"></label>
       <label class="k-field"><span class="k-label">만점</span><input class="k-input" id="ti-m" type="number" min="1" step="any" value="100"></label></div>
       <p class="g-note" id="ti-n"></p>`;

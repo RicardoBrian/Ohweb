@@ -14,7 +14,7 @@
 // 채점 화면(PLATFORM-DESIGN §8.31). 화면 본체는 grade-view.js(과목 화면 #score= 도 같은 것). 여기는 머리만 단다.
 // 옛 score.html 은 여기·grades.html 로 넘긴다(§8.39). admin.html 문항별 채점은 그대로. 목록·새 평가·학기 성적·감점 사유는 grades.html.
 import { header, requireAdmin, $, db, doc, getDoc } from './k.js?v=1203';
-import { mountGrade } from './grade-view.js?v=1224';
+import { mountGrade } from './grade-view.js?v=1225';
 
 await requireAdmin();
 const P = new URLSearchParams(location.search);
