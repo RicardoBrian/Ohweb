@@ -7,7 +7,7 @@ import * as SC from '../score-core.js';
 import { syncExamToScore } from '../exam-score-sync.js';
 import { submittedIds } from './assess-view.js?v=1203';
 import { absentRows, groupBySubject, visibleRows, absentCount } from './absent-core.js?v=1';
-import { ailab, work, importFromTool, toolNames } from './assess-tools.js?v=2';
+import { ailab, work, importFromTool, toolNames } from './assess-tools.js?v=3';
 import { box, BOX_CSS, assessForm, classesOf, currentTerm, download, readRows } from './assess-form.js?v=2';
 
 export const GRADES_CSS = `
