@@ -4,24 +4,57 @@
 import { esc, chip, db, collection, getDocs, doc, getDoc, query, where, toast } from './k.js?v=1203';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import { examWarn } from '../exam-score-sync.js?v=20261127a';
-import { qgAuto, qgNeeds, progOf, isDone, classKey, byClassNum, withStudentId, saveScoreDoc, publishTargets, publishStudents, attachAnswersFrom } from './exam-grade-core.js?v=1219';
+import { qgAuto, qgNeeds, progOf, isDone, classKey, byClassNum, withStudentId, saveScoreDoc, publishTargets, publishStudents, attachAnswersFrom, aiCanGrade, aiBusy, saveRubric, saveMinScore, saveExamRubric, requestAiJob } from './exam-grade-core.js?v=1220';
 
 const q = encodeURIComponent;
 const TYPE = { mc: '객관식', sa: '단답형', essay: '서술형', code: '코딩' };
 export async function loadGrade(course, examId, asId = '') {
-  const [pSnap, rSnap, qSnap, eSnap] = await Promise.all([
+  const [pSnap, rSnap, qSnap, eSnap, wSnap] = await Promise.all([
     getDocs(query(collection(db, 'exam_progress'), where('examId', '==', examId))),
     getDocs(query(collection(db, 'exam_results'), where('examId', '==', examId))),
     getDocs(query(collection(db, 'exam_questions'), where('examId', '==', examId))),
     getDoc(doc(db, 'exams', examId)),
+    getDoc(doc(db, 'appSettings', 'aiGradingWorker')).catch(() => null),
   ]);
   const progs = pSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(p => p.status === 'submitted' && (!asId || p.asId === asId)).map(withStudentId);
   const results = rSnap.docs.map(d => ({ docId: d.id, ...d.data() })).filter(r => !asId || r.asId === asId);
   const questions = await attachAnswersFrom(db, qSnap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.order || 0) - (b.order || 0)));
   const first = questions.find(x => results.some(r => r.questionId === x.id && !isDone(r, progs))) || questions[0];
-  return { examId, asId, title: eSnap.exists() ? eSnap.data().title || examId : examId, progs, results, questions, qId: first?.id || '', onlyTodo: false };
+  return { examId, asId, title: eSnap.exists() ? eSnap.data().title || examId : examId, exam: eSnap.exists() ? eSnap.data() : {}, worker: wSnap?.exists() ? wSnap.data() : null, progs, results, questions, qId: first?.id || '', onlyTodo: false, aiOpen: false, redo: false };
 }
 const done = (st, r) => isDone(r, st.progs);
+const tsOf = v => v?.toDate ? v.toDate() : (v ? new Date(v) : null);
+function workerLine(st) {
+  const t = tsOf(st.worker?.lastSeen);
+  if (!t) return '<span class="k-muted">맥 채점기가 아직 한 번도 연결되지 않았어요</span>';
+  const min = Math.round((Date.now() - t.getTime()) / 60000);
+  return min <= 2 ? chip('done', '맥 채점기 연결됨') : `<span class="k-muted">맥 채점기 ${min < 60 ? min + '분' : Math.round(min / 60) + '시간'} 전 마지막 연결 — 맥이 꺼져 있으면 켜질 때 처리돼요</span>`;
+}
+function jobLine(st) {
+  const j = st.exam.aiJob; if (!j) return '';
+  const p = j.progress ? ` ${j.progress.done}/${j.progress.total}` : '';
+  if (j.status === 'queued') return '요청했어요 — 맥 채점기를 기다리는 중';
+  if (j.status === 'running') return `AI 채점 중${p}`;
+  if (j.status === 'error') return `<span class="eg-err">AI 채점 실패: ${esc(j.message || '')}</span>`;
+  if (j.status === 'done') { const t = tsOf(j.finishedAt); return `AI 채점 끝 (${esc(j.message || '')}${t ? ' · ' + t.toLocaleString('ko-KR') : ''})`; }
+  return '';
+}
+function aiExamBar(st) {
+  const gradable = st.questions.filter(aiCanGrade); if (!gradable.length) return '';
+  const noRubric = gradable.filter(x => !String(x.rubric || '').trim()).length;
+  return `<div class="eg-aibar"><button type="button" class="k-btn k-btn--sm k-btn--ghost" data-eg-airun="all"${aiBusy(st.exam) ? ' disabled' : ''}>${icon('ai', 14)} 시험 전체 AI 채점</button>
+    <label class="t-small" title="기준을 고쳤을 때: 이미 점수를 매긴 답도 새 기준으로 다시 제안해요. 점수는 [적용]해야 바뀝니다."><input type="checkbox" data-eg-redo${st.redo ? ' checked' : ''}> 다시 채점(이미 매긴 답 포함)</label>
+    <span class="t-small">${jobLine(st) || `단답·서술 ${gradable.length}문항${noRubric ? ` · 기준 없는 문항 ${noRubric}개` : ''}`}</span><span class="eg-w t-small">${workerLine(st)}</span></div>`;
+}
+function aiPanel(st, qq) {
+  if (!aiCanGrade(qq)) return '';
+  return `<details id="egAiPanel" class="eg-aip"${st.aiOpen ? ' open' : ''}><summary>${icon('ai', 14)} 이 문항 AI 채점 기준${String(qq.rubric || '').trim() ? ' <span class="k-muted t-small">· 작성됨</span>' : ''}</summary>
+    <label class="k-field"><span class="k-label">이 문항 채점 기준</span><textarea class="k-input" rows="4" data-eg-rubric="${esc(qq.id)}" placeholder="점수 구간별로 써 주세요. 예: 사례를 들고 해결 방안 2가지 5점, 1가지 3점 …">${esc(qq.rubric || '')}</textarea><span class="k-hint">비우면 정답과 공통 기준으로만 판단하고, 애매한 답은 '확인 필요'로 표시해요.</span></label>
+    <label class="k-field"><span class="k-label">빈 답·의미 없는 답 점수</span><input class="k-input" style="width:90px" type="number" min="0" max="${Number(qq.points) || 0}" value="${esc(qq.minScore ?? '')}" placeholder="0" data-eg-min="${esc(qq.id)}"><span class="k-hint">"1."만 쓴 답, "모름" 등은 AI 없이 이 점수로 제안해요(확인 필요 없이 [모두 적용]에 들어가요).</span></label>
+    <label class="k-field"><span class="k-label">시험 공통 기준</span><textarea class="k-input" rows="2" data-eg-examrubric placeholder="모든 문항에. 예: 맞춤법은 감점하지 않는다">${esc(st.exam.aiRubric || '')}</textarea></label>
+    <p class="k-muted t-small" style="margin:0 0 var(--space-2)">학생 이름·학번은 보내지 않아요. 이미 직접 매긴 답은 점수 감각을 맞추는 예시로 같이 보내요.</p>
+    <button type="button" class="k-btn k-btn--sm k-btn--ghost" data-eg-airun="one"${aiBusy(st.exam) ? ' disabled' : ''}>이 문항만 AI 채점</button></details>`;
+}
 const rowsOf = (st, qq) => st.results.filter(r => r.questionId === qq.id && progOf(st.progs, r)).sort(byClassNum);
 function card(st, qq, r) {
   const max = Number(qq.points) || 0, p = progOf(st.progs, r), dn = done(st, r), published = p?.needsManual === false;
@@ -62,13 +95,14 @@ export function gradeView(st, course) {
     const key = qq.type === 'mc' ? (Array.isArray(qq.options) && qq.answer !== undefined ? `${parseInt(qq.answer) + 1}번. ${qq.options[parseInt(qq.answer)] ?? ''}` : '') : (qq.answer || '');
     const sugg = rowsOf(st, qq).filter(r => !done(st, r) && r.aiScore != null), safe = sugg.filter(r => !r.aiFlag);
     body = `<div class="eg-q"><b>${esc(qq.title || '')}</b>${qq.content ? `<details><summary class="k-muted t-small">문항 내용 보기</summary><div class="eg-ans" style="margin-top:6px">${esc(qq.content)}</div></details>` : ''}${key ? `<div class="t-small" style="margin-top:6px"><b>정답·기준:</b> ${esc(key)}</div>` : ''}</div>
+      ${aiPanel(st, qq)}
       ${sugg.length ? `<div class="eg-bar"><button type="button" class="k-btn k-btn--sm"${safe.length ? '' : ' disabled'} data-eg-aiall>AI 제안 모두 적용(${safe.length}명)</button><span class="k-muted t-small">'확인 필요' ${sugg.length - safe.length}명은 빼고 적용해요. [공개] 전까지 학생에게 안 보여요.</span></div>` : ''}
       <div class="eg-bar"><span><b>${total - todo}</b> / ${total}명 채점${todo ? ` · 남은 ${todo}명` : ' · 다 했어요'}</span><label class="t-small"><input type="checkbox" data-eg-todo${st.onlyTodo ? ' checked' : ''}> 채점 전만 보기</label></div>
       ${rs.length ? rs.map(r => card(st, qq, r)).join('') : '<p class="k-muted">보일 답이 없어요.</p>'}`;
   }
   return `${head}<p class="k-muted t-small" style="max-width:640px">점수·사유는 바로 저장되지만 학생에게는 [공개하기]를 누른 반만 보여요. 공개하면 '시험 점수 확인'에 이 시험 평가가 만들어집니다.</p>
-    <div class="eg-pubs">${pub}</div><div class="er-cls">${chips}</div>${body}
-    <p class="k-muted t-small" style="margin-top:var(--space-5)">AI 채점 요청·채점 기준 쓰기는 <a href="../admin.html?course=${q(course.id)}#grade=${q(st.examId)}">시험 관리 화면</a>에서 해요.</p>`;
+    <div class="eg-pubs">${pub}</div>${aiExamBar(st)}<div class="er-cls">${chips}</div>${body}
+    <p class="k-muted t-small" style="margin-top:var(--space-5)">학생 답 번역·학생별 채점 창은 <a href="../admin.html?course=${q(course.id)}#grade=${q(st.examId)}">시험 관리 화면</a>에서 해요.</p>`;
 }
 export const GRADE_CSS = `.eg-pubs { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 var(--space-4); }
   .eg-pub { display: flex; align-items: center; gap: var(--space-2); padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
@@ -81,6 +115,11 @@ export const GRADE_CSS = `.eg-pubs { display: flex; flex-wrap: wrap; gap: var(--
   .eg-ko { white-space: pre-wrap; margin-top: 6px; padding: 6px 12px; border-left: 3px solid var(--line-strong); font: 400 14px/1.5 var(--font-sans); }
   .eg-ai { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-2); margin-top: 8px; padding: 8px 10px; border-left: 2px solid var(--line-strong); font: 400 14px/1.5 var(--font-sans); }
   .eg-ai.is-flag { background: var(--surface-2); }
+  .eg-aibar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: 10px 0; margin: 0 0 var(--space-3); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); max-width: 760px; }
+  .eg-w { margin-left: auto; } .eg-err { color: var(--danger); }
+  .eg-aip { max-width: 760px; padding: 10px 0; margin: 0 0 var(--space-3); border-bottom: 1px solid var(--line); }
+  .eg-aip > summary { cursor: pointer; font: 600 14px/24px var(--font-sans); }
+  .eg-aip .k-field { margin-top: var(--space-3); display: grid; gap: 4px; } .eg-aip textarea { width: 100%; }
   .eg-in { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: 8px; }
   .eg-quick { display: inline-flex; flex-wrap: wrap; gap: 4px; } .eg-s { min-width: 34px; }
   .eg-score { width: 76px; } .eg-reason { flex: 1; min-width: 200px; }`;
@@ -107,6 +146,15 @@ async function setScore(st, docId, v, { fromAi = false, render }) {
 export function onGradeClick(b, { st, render, back, course }) {
   const d = b.dataset;
   if ('egBack' in d) { back(); return true; }
+  if (d.egAirun) { (async () => {
+    const qq = st.questions.find(x => x.id === st.qId);
+    const ids = d.egAirun === 'all' ? st.questions.filter(aiCanGrade).map(x => x.id) : [qq?.id].filter(Boolean);
+    if (!ids.length) return;
+    const noRubric = st.questions.filter(x => ids.includes(x.id) && !String(x.rubric || '').trim());
+    if (noRubric.length && !confirm(`채점 기준이 없는 문항이 ${noRubric.length}개 있어요. 정답만 보고 채점할까요?`)) return;
+    try { st.exam.aiJob = await requestAiJob(db, { examId: st.examId, sel: st.asId || 'exam:' + st.examId, questionIds: ids, redo: st.redo }); render(); toast('AI 채점을 요청했어요.'); }
+    catch (e) { toast('요청하지 못했어요: ' + e.message); }
+  })(); return true; }
   if (d.egQ) { st.qId = d.egQ; render(); scrollTo(0, 0); return true; }
   if (d.egScore) { setScore(st, d.egScore, d.v, { render }); return true; }
   if (d.egAi) { setScore(st, d.egAi, scoreOf(st, d.egAi).r?.aiScore, { fromAi: true, render }); return true; }
@@ -136,5 +184,35 @@ export function onGradeChange(el, { st, render }) {
   if (d.egInput) { setScore(st, d.egInput, el.value, { render }); return true; }
   if (d.egReason) { const r = st.results.find(x => x.docId === d.egReason); if (r && done(st, r)) save(st, d.egReason, { feedback: el.value.trim() || (qgAuto(r.feedback) ? r.feedback : '') }, render); return true; }
   if ('egTodo' in d) { st.onlyTodo = el.checked; render(); return true; }
+  if ('egRedo' in d) { st.redo = el.checked; return true; }
+  const fail = e => toast('저장하지 못했어요: ' + e.message);
+  if (d.egRubric) { saveRubric(db, d.egRubric, el.value).then(() => { const x = st.questions.find(y => y.id === d.egRubric); if (x) x.rubric = el.value.trim(); toast('채점 기준을 저장했어요.'); }).catch(fail); return true; }
+  if (d.egMin) { saveMinScore(db, d.egMin, el.value).then(n => { const x = st.questions.find(y => y.id === d.egMin); if (x) x.minScore = n ?? undefined; toast('빈 답 점수를 저장했어요.'); }).catch(fail); return true; }
+  if ('egExamrubric' in d) { saveExamRubric(db, st.examId, el.value).then(() => { st.exam.aiRubric = el.value.trim(); toast('공통 기준을 저장했어요.'); }).catch(fail); return true; }
   return false;
+}
+
+// AI 채점이 도는 동안 4초마다 확인하고, 끝나면 답을 다시 읽는다. 화면을 떠났으면(isCurrent 거짓) 멈춘다.
+let _timer = null;
+export function watchAiJob(st, { render, isCurrent, course }) {
+  clearTimeout(_timer);
+  if (!aiBusy(st.exam)) return;
+  _timer = setTimeout(async () => {
+    if (!isCurrent()) return;
+    try {
+      const [e, w] = await Promise.all([getDoc(doc(db, 'exams', st.examId)), getDoc(doc(db, 'appSettings', 'aiGradingWorker')).catch(() => null)]);
+      const before = JSON.stringify(st.exam.aiJob || {});
+      st.exam = e.exists() ? e.data() : {}; st.worker = w?.exists() ? w.data() : st.worker;
+      const status = st.exam.aiJob?.status;
+      if (status === 'done' || status === 'error') {
+        const fresh = await loadGrade(course, st.examId, st.asId);
+        if (!isCurrent()) return;
+        Object.assign(st, { progs: fresh.progs, results: fresh.results, questions: fresh.questions, exam: fresh.exam, worker: fresh.worker });
+        render(); toast(status === 'done' ? `AI 채점 끝 — ${st.exam.aiJob.message || ''}` : 'AI 채점에 실패했어요.');
+        return;
+      }
+      if (JSON.stringify(st.exam.aiJob || {}) !== before) render();
+    } catch (err) { /* 다음 번에 다시 */ }
+    watchAiJob(st, { render, isCurrent, course });
+  }, 4000);
 }

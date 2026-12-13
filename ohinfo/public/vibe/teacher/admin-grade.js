@@ -6,7 +6,7 @@ import { ST } from './admin-state.js?v=20261213a';
 import { showLoading, toast } from './admin-core.js?v=20261213a';
 import { gtranslate } from './admin-legacy.js?v=20261213a';
 import { attachAnswers } from './admin-exam.js?v=20261213a';
-import { qgAuto, qgNeeds, progOf, isDone, classKey, byClassNum, withStudentId, saveScoreDoc, publishTargets, publishStudents } from './k/exam-grade-core.js?v=1219';
+import { qgAuto, qgNeeds, progOf, isDone, classKey, byClassNum, withStudentId, saveScoreDoc, publishTargets, publishStudents, aiCanGrade, saveRubric, saveMinScore, saveExamRubric, requestAiJob } from './k/exam-grade-core.js?v=1220';
 
   // ── 학생 답 한국어 번역 ──
   // 영어·중국어·러시아어로 시험을 본 학생의 단답형·서술형 답을 채점 화면(문항별 채점,
@@ -225,7 +225,6 @@ import { qgAuto, qgNeeds, progOf, isDone, classKey, byClassNum, withStudentId, s
   // 적용해야 점수(임시 저장)가 된다 — 제안만으로는 아무것도 바뀌지 않는다.
   // 기준: 시험 공통 exams.aiRubric, 문항별 exam_answers.rubric (둘 다 관리자만 읽기).
   const aiTs = v => v?.toDate ? v.toDate() : (v ? new Date(v) : null);
-  const aiCanGrade = q => q && (q.type === 'sa' || q.type === 'essay');
   function aiWorkerLine() {
     const t = aiTs(qg.worker?.lastSeen);
     if (!t) return '<span style="color:#b45309;">맥 채점기가 아직 한 번도 연결되지 않았습니다</span>';
@@ -316,22 +315,21 @@ import { qgAuto, qgNeeds, progOf, isDone, classKey, byClassNum, withStudentId, s
   }
   window.aiSaveRubric = async (qId, v) => {
     try {
-      await setDoc(doc(db, 'exam_answers', qId), { rubric: String(v || '').trim() }, { merge: true });
+      await saveRubric(db, qId, v);
       const q = qg.questions.find(x => x.id === qId); if (q) q.rubric = String(v || '').trim();
       toast('채점 기준 저장', 'success');
     } catch (e) { toast('저장 오류: ' + e.message, 'error'); }
   };
   window.aiSaveMin = async (qId, v) => {
-    const n = String(v).trim() === '' ? null : Math.max(0, parseInt(v, 10) || 0);
     try {
-      await setDoc(doc(db, 'exam_answers', qId), { minScore: n === null ? deleteField() : n }, { merge: true });
+      const n = await saveMinScore(db, qId, v);
       const q = qg.questions.find(x => x.id === qId); if (q) q.minScore = n ?? undefined;
       toast('빈 답 점수 저장', 'success');
     } catch (e) { toast('저장 오류: ' + e.message, 'error'); }
   };
   window.aiSaveExamRubric = async (v) => {
     try {
-      await updateDoc(doc(db, 'exams', qg.examId), { aiRubric: String(v || '').trim() });
+      await saveExamRubric(db, qg.examId, v);
       qg.exam.aiRubric = String(v || '').trim();
       toast('공통 기준 저장', 'success');
     } catch (e) { toast('저장 오류: ' + e.message, 'error'); }
@@ -342,9 +340,8 @@ import { qgAuto, qgNeeds, progOf, isDone, classKey, byClassNum, withStudentId, s
     if (!questionIds.length) return;
     const noRubric = qg.questions.filter(x => questionIds.includes(x.id) && !String(x.rubric || '').trim());
     if (noRubric.length && !confirm(`채점 기준이 없는 문항이 ${noRubric.length}개 있습니다. 정답만 보고 채점할까요?`)) return;
-    const job = { status: 'queued', sel: qg.sel, questionIds, redo: !!document.getElementById('aiRedo')?.checked, requestedAt: new Date().toISOString(), progress: { done: 0, total: 0 }, message: '' };
     try {
-      await updateDoc(doc(db, 'exams', qg.examId), { aiJob: job });
+      const job = await requestAiJob(db, { examId: qg.examId, sel: qg.sel, questionIds, redo: document.getElementById('aiRedo')?.checked });
       qg.exam.aiJob = job; renderQGrade(); aiWatchJob();
     } catch (e) { toast('요청 오류: ' + e.message, 'error'); }
   };

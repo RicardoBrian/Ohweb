@@ -77,7 +77,7 @@ import { weekLabel, areaBase } from './assess-plan.js?v=1201';
 import { courseHead } from './course-head.js?v=1217';
 import { loadExamManage, examManageView, onExamClick, EXAM_CSS } from './exam-manage.js?v=1219';
 import { loadResult, resultView, onResultClick, RESULT_CSS } from './exam-result.js?v=1219';
-import { loadGrade, gradeView, onGradeClick, onGradeChange, GRADE_CSS } from './exam-grade.js?v=1219';
+import { loadGrade, gradeView, onGradeClick, onGradeChange, watchAiJob, GRADE_CSS } from './exam-grade.js?v=1220';
 document.head.insertAdjacentHTML('beforeend', `<style>${PLAN_CSS}${EXAM_CSS}${RESULT_CSS}${GRADE_CSS}</style>`);
 
 await requireAdmin();
@@ -114,6 +114,7 @@ function render() {
   document.body.innerHTML = header('course', id) + `<main class="k-page">${courseHead(course, tab, planMode ? 'plan' : examMode && !gradeId ? 'exam' : 'grade', { counts: { lessons: lessons.length } })}
     <div id="body">${tab === 'lessons' ? vLessons() : tab === 'assess' ? (planMode ? vPlan() : gradeId ? vGrade() : examMode ? vExam() : vAssess()) : vSetup()}</div></main>`;
   if (tab === 'assess' && gradeId && !gradeSt) loadGradeSt();
+  if (tab === 'assess' && gradeId && gradeSt && gradeSt !== 'loading') { const st = gradeSt; watchAiJob(st, { render, isCurrent: () => gradeSt === st && !!gradeId, course }); }
   if (tab === 'assess' && examMode && resultId && !resultSt) loadResultSt();
   if (tab === 'assess' && examMode && !gradeId && !examMg) loadExamMg();
   if (tab === 'assess' && !planMode && !examMode && !gradeId && !exams) loadExams();
@@ -177,7 +178,7 @@ async function loadResultSt() {
 const vGrade = () => gradeSt && gradeSt !== 'loading' ? gradeView(gradeSt, course) : skel(4);
 async function loadGradeSt() {
   gradeSt = 'loading';
-  try { gradeSt = await loadGrade(course, gradeId, gradeAs); } catch (err) { gradeSt = { examId: gradeId, asId: gradeAs, title: gradeId, progs: [], results: [], questions: [], qId: '', onlyTodo: false }; toast('채점할 답을 불러오지 못했습니다: ' + (err.code || err.message)); }
+  try { gradeSt = await loadGrade(course, gradeId, gradeAs); } catch (err) { gradeSt = { examId: gradeId, asId: gradeAs, title: gradeId, exam: {}, worker: null, progs: [], results: [], questions: [], qId: '', onlyTodo: false, aiOpen: false, redo: false }; toast('채점할 답을 불러오지 못했습니다: ' + (err.code || err.message)); }
   render();
 }
 const openGrade = (eid, as = '') => { gradeId = eid; gradeAs = as; gradeSt = null; examMode = true; resultId = ''; history.replaceState(null, '', '#grade=' + encodeURIComponent(eid) + (as ? '&as=' + encodeURIComponent(as) : '')); scrollTo(0, 0); render(); };
@@ -315,6 +316,7 @@ document.addEventListener('click', e => {
   history.replaceState(null, '', '#' + (planMode ? 'plan' : examMode ? 'exam' : tab)); scrollTo(0, 0); render();
 });
 document.addEventListener('change', e => { if (tab === 'assess' && gradeId && gradeSt && gradeSt !== 'loading') onGradeChange(e.target, { st: gradeSt, render }); });
+document.addEventListener('toggle', e => { if (e.target.id === 'egAiPanel' && gradeSt && gradeSt !== 'loading') gradeSt.aiOpen = e.target.open; }, true);
 document.addEventListener('click', async e => {
   const b = e.target.closest('button');
   if (!b || b.closest('.k-dialog')) return;

@@ -1,6 +1,6 @@
 // 시험 문항별 채점의 판정·저장·공개(DOM·전역 없음). admin.html 문항별 채점(admin-grade.js)과 과목 화면 채점(k/exam-grade.js)이 같이 쓴다 —
 // 점수는 exam_results 에 "임시"로 저장(teacherGradedAt)하고, 반마다 [공개]하면 채점이 다 끝난 학생만 총점을 계산해 needsManual 을 푼다(학생에게 보임).
-import { doc, getDoc, updateDoc, writeBatch, serverTimestamp } from '/vibe/shared/fake-firebase/firebase-firestore.js';
+import { doc, getDoc, setDoc, updateDoc, deleteField, writeBatch, serverTimestamp } from '/vibe/shared/fake-firebase/firebase-firestore.js';
 import { syncExamToScore } from '../exam-score-sync.js?v=20261127a';
 
 // 자동 판정(맞음/틀림/테스트케이스)으로 이미 정해진 feedback 인가
@@ -64,4 +64,21 @@ export async function publishStudents(db, { targets, results, examId }) {
 export async function attachAnswersFrom(db, questions) {
   const keys = await Promise.all(questions.map(async q => { try { return await getDoc(doc(db, 'exam_answers', q.id)); } catch (e) { return null; } }));
   return questions.map((q, i) => (keys[i] && keys[i].exists()) ? { ...q, ...keys[i].data() } : q);
+}
+
+// ── AI 채점 제안(맥 워커가 exams/{시험}.aiJob 을 보고 단답·서술 답에 aiScore·aiReason·aiFlag 를 단다) ──
+export const aiCanGrade = q => !!q && (q.type === 'sa' || q.type === 'essay');
+export const aiBusy = exam => ['queued', 'running'].includes(exam?.aiJob?.status);
+// 문항별 채점 기준·빈 답 점수는 exam_answers(관리자만 읽기), 시험 공통 기준은 exams.aiRubric
+export const saveRubric = (db, qId, v) => setDoc(doc(db, 'exam_answers', qId), { rubric: String(v || '').trim() }, { merge: true });
+export const saveMinScore = (db, qId, v) => {
+  const n = String(v).trim() === '' ? null : Math.max(0, parseInt(v, 10) || 0);
+  return setDoc(doc(db, 'exam_answers', qId), { minScore: n === null ? deleteField() : n }, { merge: true }).then(() => n);
+};
+export const saveExamRubric = (db, examId, v) => updateDoc(doc(db, 'exams', examId), { aiRubric: String(v || '').trim() });
+// 요청: sel = 'exam:<시험ID>'(시험 전체) | 배정ID. questionIds 가 범위, redo 면 이미 매긴 답도 새로 제안
+export async function requestAiJob(db, { examId, sel, questionIds, redo }) {
+  const job = { status: 'queued', sel, questionIds, redo: !!redo, requestedAt: new Date().toISOString(), progress: { done: 0, total: 0 }, message: '' };
+  await updateDoc(doc(db, 'exams', examId), { aiJob: job });
+  return job;
 }
