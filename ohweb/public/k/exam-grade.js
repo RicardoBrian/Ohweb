@@ -1,12 +1,14 @@
 // 과목 [평가] › 시험 › 채점(PLATFORM-DESIGN §8.54 조각 5): 문항별 채점을 과목 화면 안에서 — 문항 고르기 · 학생 답에 점수·사유 · AI 제안 [적용] · 반별 [공개].
 // 저장·공개 계산은 admin.html 문항별 채점과 같은 k/exam-grade-core.js(exam_results 임시 저장 → 반 공개로 needsManual 해제). 점수는 [공개]해야 학생에게 보인다.
-// 학생별 채점 창은 아직 admin.html.
+// 보는 방식 3가지(조각 13): 문항별 · 학생별(한 학생의 모든 답을 한 화면에서) · AI 제안 검토(시험 전체에서 아직 적용 안 한 제안). 셋 다 같은 카드·같은 저장(setScore).
 import { esc, chip, db, collection, getDocs, doc, getDoc, query, where, toast } from './k.js?v=1203';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import { examWarn } from '../exam-score-sync.js?v=20261127a';
 import { qgAuto, qgNeeds, progOf, isDone, classKey, byClassNum, withStudentId, saveScoreDoc, publishTargets, publishStudents, attachAnswersFrom, needsKo, ensureAnswerKo, aiCanGrade, aiBusy, saveRubric, saveMinScore, saveExamRubric, requestAiJob } from './exam-grade-core.js?v=1225';
 
 const q = encodeURIComponent;
+// 결과 표의 [채점]에서 학생 한 명을 골라 들어올 때: 그 학생의 진행 기록 id (loadGrade 가 학생별 보기로 시작)
+export const pendingStudent = { id: '' };
 const TYPE = { mc: '객관식', sa: '단답형', essay: '서술형', code: '코딩' };
 export async function loadGrade(course, examId, asId = '') {
   const [pSnap, rSnap, qSnap, eSnap, wSnap] = await Promise.all([
@@ -20,7 +22,8 @@ export async function loadGrade(course, examId, asId = '') {
   const results = rSnap.docs.map(d => ({ docId: d.id, ...d.data() })).filter(r => !asId || r.asId === asId);
   const questions = await attachAnswersFrom(db, qSnap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.order || 0) - (b.order || 0)));
   const first = questions.find(x => results.some(r => r.questionId === x.id && !isDone(r, progs))) || questions[0];
-  return { examId, asId, title: eSnap.exists() ? eSnap.data().title || examId : examId, exam: eSnap.exists() ? eSnap.data() : {}, worker: wSnap?.exists() ? wSnap.data() : null, progs, results, questions, qId: first?.id || '', onlyTodo: false, aiOpen: false, redo: false };
+  const stu = pendingStudent.id && progs.find(p => p.id === pendingStudent.id) ? pendingStudent.id : ''; pendingStudent.id = '';
+  return { ...(stu ? { mode: 's', stuId: stu } : {}), examId, asId, title: eSnap.exists() ? eSnap.data().title || examId : examId, exam: eSnap.exists() ? eSnap.data() : {}, worker: wSnap?.exists() ? wSnap.data() : null, progs, results, questions, qId: first?.id || '', onlyTodo: false, aiOpen: false, redo: false };
 }
 const done = (st, r) => isDone(r, st.progs);
 const tsOf = v => v?.toDate ? v.toDate() : (v ? new Date(v) : null);
@@ -56,7 +59,7 @@ function aiPanel(st, qq) {
     <button type="button" class="k-btn k-btn--sm k-btn--ghost" data-eg-airun="one"${aiBusy(st.exam) ? ' disabled' : ''}>이 문항만 AI 채점</button></details>`;
 }
 const rowsOf = (st, qq) => st.results.filter(r => r.questionId === qq.id && progOf(st.progs, r)).sort(byClassNum);
-function card(st, qq, r) {
+function card(st, qq, r, head = '') {
   const max = Number(qq.points) || 0, p = progOf(st.progs, r), dn = done(st, r), published = p?.needsManual === false;
   const val = qq.type === 'mc' ? (r.value === '' || r.value == null ? '(미답)' : `${parseInt(r.value) + 1}번. ${qq.options?.[parseInt(r.value)] ?? ''}`) : String(r.value ?? '');
   const cur = r.teacherGradedAt || published || !qgNeeds(r) ? (r.type === 'mc' && r.feedback === 'manual' && !r.teacherGradedAt ? (r.check === 'correct' ? max : 0) : (r.score ?? 0)) : '';
@@ -66,7 +69,7 @@ function card(st, qq, r) {
   const aiSame = dn && Number(r.score) === Number(r.aiScore);
   const ai = r.aiScore == null && !r.aiFlag ? '' : `<div class="eg-ai${r.aiFlag ? ' is-flag' : ''}"><span><b>AI 제안 ${esc(r.aiScore ?? '-')}점</b>${r.aiReason ? ' · ' + esc(r.aiReason) : ''}${r.aiFlag ? ` ${chip('warn', '확인 필요' + (r.aiFlagReason ? ': ' + r.aiFlagReason : ''))}` : ''}</span>
       ${r.aiScore != null && !aiSame ? `<button type="button" class="k-btn k-btn--sm ${dn ? 'k-btn--ghost' : ''}" data-eg-ai="${esc(r.docId)}">적용</button>` : aiSame ? '<span class="k-muted t-small">적용함</span>' : ''}</div>`;
-  return `<div class="eg-card" id="eg_${esc(r.docId)}">
+  return `<div class="eg-card" id="eg_${esc(r.docId)}">${head}
     <div class="eg-who"><b>${esc(r.class || '-')}반 ${esc(r.num || '')}번 ${esc(r.name || '')}</b>${p?.form ? ` · ${esc(p.form)}형` : ''}${warn ? ` ${chip('warn', warn.split(' — ')[0].replace(/^⚠\s*/, ''))}` : ''}
       <span>${published ? chip('done', '공개됨') : dn ? '<span class="k-muted t-small">채점함</span>' : chip('warn', '채점 전')}</span></div>
     <div class="eg-ans">${val.trim() ? esc(val) : '<span class="k-muted">(빈 답)</span>'}</div>
@@ -75,6 +78,30 @@ function card(st, qq, r) {
     ${r.feedback && qgAuto(r.feedback) ? `<div class="k-muted t-small">자동 판정: ${esc(r.feedback)}</div>` : ''}${ai}
     <div class="eg-in"><span class="eg-quick">${quick}</span><input class="k-input eg-score" type="number" min="0" max="${max}" value="${esc(cur)}" data-eg-input="${esc(r.docId)}" aria-label="점수(0~${max})"> <span class="k-muted t-small">/ ${max}</span>
       <input class="k-input eg-reason" value="${esc(reason)}" placeholder="사유(학생에게 보임, 비워도 돼요)" data-eg-reason="${esc(r.docId)}" aria-label="사유"></div></div>`;
+}
+const aiPendingOf = st => st.results.filter(r => r.aiScore != null && progOf(st.progs, r) && !done(st, r) && st.questions.some(x => x.id === r.questionId));
+const qHead = (st, qq) => `<div class="eg-qh">${qq.form ? esc(qq.form) + '형 ' : ''}Q${st.questions.indexOf(qq) + 1} · ${esc(qq.title || '')} <span class="k-muted t-small">${esc(TYPE[qq.type] || qq.type)} ${Number(qq.points) || 0}점</span></div>`;
+const stuLabel = (st, p) => { const rs = st.results.filter(r => progOf(st.progs, r) === p), todo = rs.filter(r => !done(st, r)).length; return `${p.class || '-'}반 ${p.num || ''}번 ${p.name || ''}${p.needsManual === false ? ' · 공개됨' : todo ? ` · 채점 전 ${todo}` : ' · 채점함'}`; };
+function studentBody(st) {
+  const list = [...st.progs].sort(byClassNum), p = list.find(x => x.id === st.stuId) || list[0];
+  const i = list.indexOf(p), rs = st.results.filter(r => progOf(st.progs, r) === p).sort((a, b) => (a.qIdx || 0) - (b.qIdx || 0));
+  const ord = r => st.questions.findIndex(x => x.id === r.questionId);
+  const rows = rs.map(r => ({ r, qq: st.questions.find(x => x.id === r.questionId) })).filter(x => x.qq).sort((a, b) => ord(a.r) - ord(b.r));
+  const total = rows.reduce((n, { r }) => n + (done(st, r) ? Number(r.score) || 0 : 0), 0), pts = rows.reduce((n, { qq }) => n + (Number(qq.points) || 0), 0);
+  return `<div class="eg-bar"><span class="eg-nav"><button type="button" class="k-btn k-btn--sm k-btn--ghost" data-eg-stu-go="${i - 1}"${i > 0 ? '' : ' disabled'} aria-label="이전 학생">${icon('up', 14)}</button>
+      <select class="k-input" data-eg-stu aria-label="학생">${list.map(x => `<option value="${esc(x.id)}"${x === p ? ' selected' : ''}>${esc(stuLabel(st, x))}</option>`).join('')}</select>
+      <button type="button" class="k-btn k-btn--sm k-btn--ghost" data-eg-stu-go="${i + 1}"${i < list.length - 1 ? '' : ' disabled'} aria-label="다음 학생">${icon('down', 14)}</button></span>
+      <span class="t-small">${p.form ? esc(p.form) + '형 · ' : ''}지금 점수 <b>${total}</b> / ${pts}${p.needsManual === false ? ' · ' + chip('done', '공개됨') : ''}</span></div>
+    ${rows.length ? rows.map(({ r, qq }) => card(st, qq, r, qHead(st, qq))).join('') : '<p class="k-muted">이 학생의 답 기록이 없어요.</p>'}`;
+}
+function aiReviewBody(st) {
+  const pend = aiPendingOf(st), flagged = pend.filter(r => r.aiFlag).length;
+  if (!pend.length) return `<p class="k-muted">검토할 AI 제안이 없어요.${aiBusy(st.exam) ? ' AI 채점이 끝나면 여기에 모여요.' : ''}</p>`;
+  const order = (a, b) => (b.aiFlag ? 1 : 0) - (a.aiFlag ? 1 : 0) || byClassNum(a, b) || (parseInt(a.num) || 0) - (parseInt(b.num) || 0);
+  const groups = st.questions.map(qq => ({ qq, rs: pend.filter(r => r.questionId === qq.id).sort(order) })).filter(g => g.rs.length);
+  return `<div class="eg-bar"><span class="t-small">검토할 제안 <b>${pend.length}</b>개${flagged ? ` · 확인 필요 ${flagged}개` : ''}</span>
+      <button type="button" class="k-btn k-btn--sm" data-eg-aiexam${pend.length > flagged ? '' : ' disabled'}>확인 필요 빼고 모두 적용(${pend.length - flagged}개)</button></div>
+    ${groups.map(({ qq, rs }) => `<section class="eg-grp"><div class="eg-qh">${qq.form ? esc(qq.form) + '형 ' : ''}Q${st.questions.indexOf(qq) + 1} · ${esc(qq.title || '')}${qq.answer ? ` <span class="k-muted t-small">정답·기준: ${esc(qq.answer)}${qq.rubric ? ' / ' + esc(qq.rubric) : ''}</span>` : ''}</div>${rs.map(r => card(st, qq, r)).join('')}</section>`).join('')}`;
 }
 export function gradeView(st, course) {
   const head = `<div class="as-head"><button type="button" class="k-btn k-btn--sm k-btn--ghost" data-eg-back>← 시험 목록</button></div><h2 class="t-heading" style="margin:0 0 var(--space-3)">${esc(st.title)} — 채점</h2>`;
@@ -87,9 +114,12 @@ export function gradeView(st, course) {
   }).join('');
   const chips = st.questions.map((x, i) => { const rs = rowsOf(st, x), dn = rs.filter(r => done(st, r)).length, ai = rs.filter(r => !done(st, r) && r.aiScore != null).length;
     return `<button type="button" class="k-chip er-chip" data-eg-q="${esc(x.id)}" aria-pressed="${x.id === st.qId}">${x.form ? esc(x.form) + '형 ' : ''}Q${i + 1} ${esc(TYPE[x.type] || x.type)} ${Number(x.points) || 0}점 <span class="k-muted">${dn}/${rs.length}</span>${ai ? ` <span title="AI 제안">${icon('ai', 12)}${ai}</span>` : ''}</button>`; }).join('');
-  const qq = st.questions.find(x => x.id === st.qId);
+  const qq = st.questions.find(x => x.id === st.qId), mode = st.mode || 'q', nAi = aiPendingOf(st).length;
+  const modes = `<div class="er-cls eg-modes" role="group" aria-label="보는 방식">${[['q', '문항별'], ['s', '학생별'], ['ai', 'AI 제안 검토' + (nAi ? ` ${nAi}` : '')]].map(([k, n]) => `<button type="button" class="k-chip er-chip" data-eg-mode="${k}" aria-pressed="${k === mode}">${esc(n)}</button>`).join('')}</div>`;
   let body = '<p class="k-muted">문항을 고르세요.</p>';
-  if (qq) {
+  if (mode === 's') body = studentBody(st);
+  else if (mode === 'ai') body = aiReviewBody(st);
+  else if (qq) {
     let rs = rowsOf(st, qq); const total = rs.length, todo = rs.filter(r => !done(st, r)).length;
     if (st.onlyTodo) rs = rs.filter(r => !done(st, r));
     const key = qq.type === 'mc' ? (Array.isArray(qq.options) && qq.answer !== undefined ? `${parseInt(qq.answer) + 1}번. ${qq.options[parseInt(qq.answer)] ?? ''}` : '') : (qq.answer || '');
@@ -101,8 +131,7 @@ export function gradeView(st, course) {
       ${rs.length ? rs.map(r => card(st, qq, r)).join('') : '<p class="k-muted">보일 답이 없어요.</p>'}`;
   }
   return `${head}<p class="k-muted t-small" style="max-width:640px">점수·사유는 바로 저장되지만 학생에게는 [공개하기]를 누른 반만 보여요. 공개하면 '시험 점수 확인'에 이 시험 평가가 만들어집니다.</p>
-    <div class="eg-pubs">${pub}</div>${aiExamBar(st)}<div class="er-cls">${chips}</div>${body}
-    <p class="k-muted t-small" style="margin-top:var(--space-5)">학생별 채점 창은 <a href="../admin.html?course=${q(course.id)}#grade=${q(st.examId)}">시험 관리 화면</a>에서 해요.</p>`;
+    <div class="eg-pubs">${pub}</div>${aiExamBar(st)}${modes}${mode === 'q' ? `<div class="er-cls">${chips}</div>` : ''}${body}`;
 }
 export const GRADE_CSS = `.eg-pubs { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 var(--space-4); }
   .eg-pub { display: flex; align-items: center; gap: var(--space-2); padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
@@ -120,6 +149,7 @@ export const GRADE_CSS = `.eg-pubs { display: flex; flex-wrap: wrap; gap: var(--
   .eg-aip { max-width: 760px; padding: 10px 0; margin: 0 0 var(--space-3); border-bottom: 1px solid var(--line); }
   .eg-aip > summary { cursor: pointer; font: 600 14px/24px var(--font-sans); }
   .eg-aip .k-field { margin-top: var(--space-3); display: grid; gap: 4px; } .eg-aip textarea { width: 100%; }
+  .eg-qh { font: 600 14px/20px var(--font-sans); margin: 0 0 6px; } .eg-grp { margin-bottom: var(--space-4); } .eg-nav { display: inline-flex; align-items: center; gap: var(--space-1); } .eg-nav select { max-width: 280px; }
   .eg-in { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: 8px; }
   .eg-quick { display: inline-flex; flex-wrap: wrap; gap: 4px; } .eg-s { min-width: 34px; }
   .eg-score { width: 76px; } .eg-reason { flex: 1; min-width: 200px; }`;
@@ -138,7 +168,7 @@ async function setScore(st, docId, v, { fromAi = false, render }) {
   const data = { score, aiApplied: !!fromAi };
   if (reason !== undefined) data.feedback = reason || (qgAuto(r.feedback) ? r.feedback : '');
   if (!(await save(st, docId, data, render))) return;
-  const list = rowsOf(st, qq), i = list.findIndex(x => x.docId === docId);
+  const list = (st.mode || 'q') === 'q' ? rowsOf(st, qq) : [], i = list.findIndex(x => x.docId === docId);
   const next = list.slice(i + 1).find(x => !done(st, x));
   render(); if (next) document.getElementById('eg_' + next.docId)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
@@ -154,6 +184,15 @@ export function onGradeClick(b, { st, render, back, course }) {
     if (noRubric.length && !confirm(`채점 기준이 없는 문항이 ${noRubric.length}개 있어요. 정답만 보고 채점할까요?`)) return;
     try { st.exam.aiJob = await requestAiJob(db, { examId: st.examId, sel: st.asId || 'exam:' + st.examId, questionIds: ids, redo: st.redo }); render(); toast('AI 채점을 요청했어요.'); }
     catch (e) { toast('요청하지 못했어요: ' + e.message); }
+  })(); return true; }
+  if (d.egMode) { st.mode = d.egMode; render(); scrollTo(0, 0); return true; }
+  if (d.egStuGo !== undefined) { const list = [...st.progs].sort(byClassNum), p = list[parseInt(d.egStuGo, 10)]; if (p) { st.stuId = p.id; render(); scrollTo(0, 0); } return true; }
+  if ('egAiexam' in d) { (async () => {
+    const list = aiPendingOf(st).filter(r => !r.aiFlag); if (!list.length) return;
+    const over = list.filter(r => r.teacherGradedAt).length;
+    if (!confirm(`AI 제안 ${list.length}개를 그대로 점수로 저장할까요?${over ? `\n이미 매긴 점수를 새 제안으로 바꾸는 답 ${over}개 포함.` : ''}\n('확인 필요' 답은 빼요. 적용해도 [공개] 전까지 학생에게 안 보여요.)`)) return;
+    let n = 0; for (const r of list) if (await save(st, r.docId, { score: r.aiScore, feedback: r.aiReason || '', aiApplied: true }, render)) n++;
+    toast(`${n}명 적용했어요.`); render();
   })(); return true; }
   if (d.egQ) { st.qId = d.egQ; render(); scrollTo(0, 0); return true; }
   if (d.egScore) { setScore(st, d.egScore, d.v, { render }); return true; }
@@ -183,6 +222,7 @@ export function onGradeChange(el, { st, render }) {
   const d = el.dataset;
   if (d.egInput) { setScore(st, d.egInput, el.value, { render }); return true; }
   if (d.egReason) { const r = st.results.find(x => x.docId === d.egReason); if (r && done(st, r)) save(st, d.egReason, { feedback: el.value.trim() || (qgAuto(r.feedback) ? r.feedback : '') }, render); return true; }
+  if ('egStu' in d) { st.stuId = el.value; render(); return true; }
   if ('egTodo' in d) { st.onlyTodo = el.checked; render(); return true; }
   if ('egRedo' in d) { st.redo = el.checked; return true; }
   const fail = e => toast('저장하지 못했어요: ' + e.message);

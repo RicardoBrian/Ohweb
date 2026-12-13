@@ -17,7 +17,7 @@ const R = (ex, as, sid, num, name, qid, qIdx, type, value, extra = {}) => ({ asI
 await env.withSecurityRulesDisabled(async c => {
   const db = c.firestore(), S = (p, d) => setDoc(doc(db, p), d);
   await S('courses/C1', { name: '정보', year: 2026, semester: 2, schoolName: 'S중', grade: '1', classes: ['1', '2'], units: [], status: 'active' });
-  for (const [ex, as, title] of [['EX1', 'AS1', '기말 시험'], ['EX2', 'AS2', '수행 시험']]) {
+  for (const [ex, as, title] of [['EX1', 'AS1', '기말 시험'], ['EX2', 'AS2', '수행 시험'], ['EX3', 'AS3', '검토 시험']]) {
     await S(`exams/${ex}`, { title, courseId: 'C1', createdAt: '2027-03-05' });
     await S(`exam_questions/${ex}Q1`, { examId: ex, order: 1, type: 'mc', title: '1+1?', options: ['1', '2', '3'], points: 4 });
     await S(`exam_questions/${ex}Q2`, { examId: ex, order: 2, type: 'essay', title: '변수란 무엇인가', points: 10 });
@@ -80,7 +80,7 @@ try {
   await p.click('.em-x[data-exam="EX1"] [data-em-grade]');
   await p.waitForSelector('.eg-card', { timeout: 10000 });
   ok('[채점]은 페이지 이동 없이 과목 화면 안(#grade=EX1)', await p.evaluate(() => window.__same === 1 && location.hash === '#grade=EX1' && document.querySelector('#body h2').textContent.includes('기말 시험 — 채점')));
-  ok('처음엔 채점할 게 남은 문항(Q2 서술형)·학생 둘·채점 전', (await p.$$('.eg-card')).length === 2 && (await p.textContent('.er-chip[aria-pressed="true"]')).includes('Q2') && (await p.textContent('.eg-card')).includes('채점 전'));
+  ok('처음엔 채점할 게 남은 문항(Q2 서술형)·학생 둘·채점 전', (await p.$$('.eg-card')).length === 2 && (await p.textContent('[data-eg-q][aria-pressed="true"]')).includes('Q2') && (await p.textContent('.eg-card')).includes('채점 전'));
   if (process.env.SHOT_DIR) await p.screenshot({ path: process.env.SHOT_DIR + '/exam-grade.png', clip: { x: 0, y: 150, width: 1100, height: 720 } });
   await p.waitForFunction(() => document.querySelector('.eg-ko')?.textContent.includes('번역: Я не знаю'), null, { timeout: 10000 });
   const ko = await readDoc('exam_results/AS1_S2_Q2');
@@ -156,6 +156,31 @@ try {
   await p.evaluate(() => window.qgScore('AS2_S1_Q2', 6));
   await new Promise(r => setTimeout(r, 1200));
   ok('[admin] 공개 뒤 점수를 고치면 총점도 맞춤', (await prog('AS2_S1')).totalScore === 10);
+  // ── 보는 방식: AI 제안 검토 · 학생별 (조각 13) ──
+  await p.goto(B + '/k/course.html?id=C1#grade=EX3&as=AS3'); await p.reload();
+  await p.waitForSelector('.eg-card', { timeout: 15000 });
+  await p.click('[data-eg-mode="ai"]');
+  ok('AI 제안 검토: 시험 전체의 적용 안 한 제안 2개(확인 필요 1) 모아 보임·[모두 적용]은 확인 필요 뺀 1개', await p.evaluate(() => document.querySelectorAll('.eg-grp .eg-card').length === 2 && document.querySelector('[data-eg-aiexam]').textContent.includes('(1개)') && !document.querySelector('[data-eg-q]')));
+  await p.click('[data-eg-aiexam]');
+  await p.waitForFunction(() => document.querySelectorAll('.eg-grp .eg-card').length === 1, null, { timeout: 10000 });
+  const v1 = await readDoc('exam_results/AS3_S1_Q2'), v2 = await readDoc('exam_results/AS3_S2_Q2');
+  ok('검토에서 모두 적용: S1 9점·aiApplied, 확인 필요 S2 는 그대로이고 목록에 남음', v1.score === 8 && v1.aiApplied === true && !v2.teacherGradedAt);
+  await p.click('[data-eg-mode="s"]');
+  ok('학생별: 한 학생의 모든 문항(Q1·Q2)이 한 화면에, 학생 고르기·이전/다음', await p.evaluate(() => document.querySelectorAll('.eg-card').length === 2 && document.querySelectorAll('.eg-qh').length === 2 && !!document.querySelector('select[data-eg-stu]') && document.querySelector('[data-eg-stu-go]').disabled));
+  await p.click('[data-eg-stu-go="1"]');
+  await p.waitForFunction(() => document.querySelector('select[data-eg-stu]')?.selectedOptions[0]?.textContent.includes('이도윤'), null, { timeout: 5000 });
+  await p.click('#eg_AS3_S2_Q2 [data-eg-score="AS3_S2_Q2"][data-v="7"]');
+  await p.waitForFunction(() => document.querySelector('#eg_AS3_S2_Q2')?.textContent.includes('채점함'), null, { timeout: 10000 });
+  const w2 = await readDoc('exam_results/AS3_S2_Q2');
+  ok('학생별에서 점수 단추: S2 7점·채점함, 화면은 그 학생에 그대로', w2.score === 7 && w2.aiApplied === false && await p.evaluate(() => document.querySelector('select[data-eg-stu]').selectedOptions[0].textContent.includes('이도윤')));
+  await p.selectOption('select[data-eg-stu]', 'AS3_S1');
+  await p.waitForFunction(() => document.querySelector('#eg_AS3_S1_Q2'), null, { timeout: 5000 });
+  ok('학생 고르기 목록으로 다른 학생(김하늘)으로 바뀜', await p.evaluate(() => !document.querySelector('#eg_AS3_S2_Q2')));
+  await p.goto(B + '/k/course.html?id=C1#result=EX3'); await p.reload();
+  await p.waitForSelector('[data-er-stu="AS3_S2"]', { timeout: 15000 });
+  await p.click('[data-er-stu="AS3_S2"]');
+  await p.waitForSelector('select[data-eg-stu]', { timeout: 15000 });
+  ok('결과 표의 [채점] → 채점 화면이 그 학생의 학생별 보기로 열림', await p.evaluate(() => document.querySelector('select[data-eg-stu]').selectedOptions[0].textContent.includes('이도윤') && location.hash.startsWith('#grade=EX3')));
   ok('화면 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (e) { fails++; console.log('❌ 예외: ' + e.message.split('\n')[0], JSON.stringify(errors).slice(0, 600)); }
 await browser.close(); sv.close(); await env.cleanup();
