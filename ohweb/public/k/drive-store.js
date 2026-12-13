@@ -14,7 +14,8 @@ export function createDriveStore({ getToken, fetchImpl = (...a) => fetch(...a), 
     const r = await fetchImpl(url, { ...init, headers: { ...(init.headers || {}), Authorization: `Bearer ${t}` } });
     if (r.status === 401) { onExpired(); throw Object.assign(new Error('드라이브 연결이 끝났습니다. 다시 연결하세요.'), { code: 'expired' }); }
     if (!r.ok) { let m = ''; try { m = (await r.json()).error?.message || ''; } catch {} throw Object.assign(new Error(`드라이브 오류 ${r.status} ${m}`.trim()), { code: 'drive-' + r.status }); }
-    return r.json();
+    const txt = await r.text(); // 지우기(DELETE)는 내용 없는 204 로 답한다
+    return txt ? JSON.parse(txt) : {};
   };
   async function folder() {
     if (folderId) return folderId;

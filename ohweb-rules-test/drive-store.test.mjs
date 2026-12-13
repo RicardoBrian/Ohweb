@@ -4,13 +4,14 @@ import { createDriveStore } from '../ohweb/public/k/drive-store.js';
 const log = []; let folderExists = false, status = 200;
 const fake = async (url, init = {}) => {
   log.push({ url, method: init.method || 'GET', auth: init.headers?.Authorization });
-  if (status !== 200) return { ok: false, status, json: async () => ({ error: { message: 'x' } }) };
-  const j = o => ({ ok: true, status: 200, json: async () => o });
+  if (status !== 200) return { ok: false, status, text: async () => JSON.stringify({ error: { message: 'x' } }), json: async () => ({ error: { message: 'x' } }) };
+  const j = o => ({ ok: true, status: 200, text: async () => JSON.stringify(o) });
+  const empty = () => ({ ok: true, status: 204, text: async () => '' });
   if (url.includes('/files?q=')) return j({ files: folderExists ? [{ id: 'F1' }] : [] });
   if (url.includes('/upload/drive/v3/files')) return j({ id: 'IMG1', name: 'a.jpg', size: '3' });
   if (url.includes('/permissions')) return j({ id: 'p' });
   if (url.includes('/about')) return j({ storageQuota: { limit: '214748364800', usage: '1000' } });
-  if (init.method === 'DELETE') return j({});
+  if (init.method === 'DELETE') return empty(); // 실제 드라이브처럼 내용 없는 204
   if (url.includes('/files?fields=id')) return j({ id: 'F-new' });
   return j({});
 };
