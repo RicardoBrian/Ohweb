@@ -757,11 +757,9 @@ import { escHtml, jsArg } from './admin-grade.js?v=20261213a';
   }
 
   // ── 문항 이미지: 끌어다 놓기 → 구글 드라이브 ──
-  // 질문방(ohinfo qna.html)·수업일지와 같은 Apps Script 업로드 창구를 쓴다. 문항에는
-  // 드라이브 링크를 그대로 저장하고(CSV에도 그 링크가 나간다), 학생 시험 화면
+  // 문항에는 드라이브 링크를 그대로 저장하고(CSV에도 그 링크가 나간다), 학생 시험 화면
   // (ohinfo exam.html)이 드라이브 링크를 썸네일 주소로 바꿔 보여준다.
-  const QIMG_UPLOAD_URL = 'https://script.google.com/macros/s/AKfycbzepbMXVCYAwoBcmFbmWQWRes1bSGfvhVHKGFNX6VHanVy-1mirxLkyHlROp0-agBX2/exec';
-  const QIMG_UPLOAD_SECRET = 'ohweb-upload-2026';
+  // 올리는 곳: 선생님 구글 드라이브 `kakainfo/시험문항/…` (k/drive-store.js — 로그인 권한으로 직접 저장, 공유 비밀 없음)
   const driveFileId = url => {
     const s = String(url || '');
     if (!/^https:\/\/(drive|docs)\.google\.com\//.test(s)) return '';
@@ -777,6 +775,17 @@ import { escHtml, jsArg } from './admin-grade.js?v=20261213a';
     if (url) document.getElementById('q_imgPreviewImg').src = qImgSrc(url);
   };
 
+  // 점선 칸을 누르면: 드라이브가 연결돼 있지 않으면 연결 창부터(팝업은 누른 때만 열린다), 연결돼 있으면 파일 고르기
+  window.qImgPick = async () => {
+    try {
+      const { installDriveStore } = await import('./k/drive-store.js?v=1232');
+      const { auth } = await import('./firebase-config.js');
+      const store = window.kImageStore || installDriveStore(auth);
+      if (!store.ready()) { const who = await store.connect(); return toast(`드라이브에 연결했습니다(${who}). 한 번 더 눌러 그림을 고르세요.`, 'success'); }
+    } catch (e) { return toast('드라이브에 연결하지 못했습니다: ' + (e.code || e.message), 'error'); }
+    document.getElementById('q_imgFile').click();
+  };
+
   window.onQImgFile = async (file) => {
     if (!file) return;
     if (!/^image\//.test(file.type)) { toast('이미지 파일만 올릴 수 있습니다.', 'error'); return; }
@@ -787,14 +796,15 @@ import { escHtml, jsArg } from './admin-grade.js?v=20261213a';
     const label = drop.textContent;
     drop.textContent = '드라이브에 올리는 중…';
     try {
-      const base64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(file); });
+      const { installDriveStore } = await import('./k/drive-store.js?v=1232');
+      const { auth } = await import('./firebase-config.js');
+      const store = window.kImageStore || installDriveStore(auth);
+      if (!store.ready()) { // 팝업은 사용자가 누른 뒤에만 열린다: 막히면 안내
+        try { await store.connect(); } catch (e) { throw new Error('드라이브 연결이 필요합니다. 점선 칸을 눌러 연결한 뒤 다시 올리세요. (' + (e.code || e.message) + ')'); }
+      }
       const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
-      const resp = await fetch(QIMG_UPLOAD_URL, { method: 'POST', body: JSON.stringify({
-        secret: QIMG_UPLOAD_SECRET, folder: `시험문항/${safe(examTitle)}`, filename: safe(`${stamp}_${file.name}`),
-        mimeType: file.type, base64 }) });
-      const data = await resp.json().catch(() => null);
-      if (!data || data.error || !data.url) throw new Error(data?.error || `HTTP ${resp.status}`);
-      document.getElementById('q_imageUrl').value = data.url;
+      const f = await store.put(file, safe(`${stamp}_${examTitle}_${file.name}`));
+      document.getElementById('q_imageUrl').value = `https://drive.google.com/file/d/${f.id}/view`;
       renderQImgPreview();
       toast('이미지를 올렸습니다. [저장]을 눌러야 문항에 반영됩니다.', 'success');
     } catch (e) { toast('이미지 업로드 실패: ' + e.message, 'error'); }
