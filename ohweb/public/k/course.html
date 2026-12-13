@@ -73,9 +73,10 @@ import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import { examGradeRows } from './exam-status.js?v=1213';
 import { loadPlan, planView, openAreas, onPlanClick, weekSelect, loadScoreStatus, scoreHref, PLAN_CSS } from './assess-view.js?v=1206';
 import { weekLabel, areaBase } from './assess-plan.js?v=1201';
-import { courseHead } from './course-head.js?v=1217';
+import { courseHead } from './course-head.js?v=1223';
 import { loadExamManage, examManageView, onExamClick, EXAM_CSS } from './exam-manage.js?v=1221';
 import { loadResult, resultView, onResultClick, RESULT_CSS } from './exam-result.js?v=1219';
+import { mountGrades } from './grades-view.js?v=1223';
 import { newLiveState, liveView, startLive, stopLive, onLiveClick, LIVE_CSS } from './exam-live.js?v=1222';
 import { loadQuestions, questionView, onQuestionClick, onQuestionChange, QUESTION_CSS } from './exam-question.js?v=1221';
 import { loadGrade, gradeView, onGradeClick, onGradeChange, watchAiJob, GRADE_CSS } from './exam-grade.js?v=1221';
@@ -92,10 +93,11 @@ const resultId0 = h0.startsWith('result=') ? decodeURIComponent(h0.slice(7)) : '
 const gm0 = h0.match(/^grade=([^&]+)(?:&as=(.+))?$/);
 const qm0 = h0.match(/^questions=(.+)$/);
 const lm0 = h0.match(/^live=(.+)$/);
+let gsTab = ['sem', 'list', 'abs', 'ded'].includes(h0) ? h0 : '', gsTerm = '', gsNew = false;
 let liveSt = lm0 ? newLiveState('', decodeURIComponent(lm0[1])) : null;
 let quesId = qm0 ? decodeURIComponent(qm0[1]) : '', quesSt = null;
 let gradeId = gm0 ? decodeURIComponent(gm0[1]) : '', gradeAs = gm0?.[2] ? decodeURIComponent(gm0[2]) : '', gradeSt = null;
-let tab = h0 === 'plan' || h0 === 'exam' || resultId0 || gradeId || quesId || liveSt ? 'assess' : TABS.some(t => t[0] === h0) ? h0 : 'lessons', planMode = h0 === 'plan', examMode = h0 === 'exam' || !!resultId0, resultId = resultId0, resultSt = null;
+let tab = h0 === 'plan' || h0 === 'exam' || resultId0 || gradeId || quesId || liveSt || gsTab ? 'assess' : TABS.some(t => t[0] === h0) ? h0 : 'lessons', planMode = h0 === 'plan', examMode = h0 === 'exam' || !!resultId0, resultId = resultId0, resultSt = null;
 let course, lessons = [], exams = null, plan = null, scoreSt = null, examMg = null;
 const ref = () => doc(db, 'courses', id);
 
@@ -116,16 +118,21 @@ function render() {
   const open = tab === 'assess' && planMode ? openAreas() : new Set();
   window.__kakaOpen = open;
   document.title = `${courseLabel(course)} · kaká`;
-  document.body.innerHTML = header('course', id) + `<main class="k-page">${courseHead(course, tab, planMode ? 'plan' : examMode && !gradeId ? 'exam' : 'grade', { counts: { lessons: lessons.length } })}
-    <div id="body">${tab === 'lessons' ? vLessons() : tab === 'assess' ? (planMode ? vPlan() : gradeId ? vGrade() : quesId ? vQues() : liveSt ? liveView(liveSt, course) : examMode ? vExam() : vAssess()) : vSetup()}</div></main>`;
+  document.body.innerHTML = header('course', id) + `<main class="k-page">${courseHead(course, tab, planMode ? 'plan' : gsTab === 'sem' ? 'sem' : examMode && !gradeId ? 'exam' : 'grade', { counts: { lessons: lessons.length } })}
+    <div id="body">${tab === 'lessons' ? vLessons() : tab === 'assess' ? (planMode ? vPlan() : gsTab ? '<div id="gsRoot"></div>' : gradeId ? vGrade() : quesId ? vQues() : liveSt ? liveView(liveSt, course) : examMode ? vExam() : vAssess()) : vSetup()}</div></main>`;
+  if (tab === 'assess' && gsTab && !planMode) {
+    const nw = gsNew; gsNew = false;
+    mountGrades(document.getElementById('gsRoot'), { courseId: id, tab: gsTab, term: gsTerm, embedded: true, autoNew: nw,
+      syncUrl: (t, term) => { gsTab = t; gsTerm = term; history.replaceState(null, '', '#' + t); document.querySelectorAll('.ch-sub a').forEach(a => { if (a.dataset.sub === 'sem' || a.dataset.sub === 'grade') { if ((a.dataset.sub === 'sem') === (t === 'sem')) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); } }); } });
+  }
   if (tab === 'assess' && liveSt && !liveSt.started) { const st = liveSt; startLive(st, { isCurrent: () => liveSt === st }); }
   if (tab === 'assess' && quesId && !quesSt) loadQuesSt();
   if (tab === 'assess' && gradeId && !gradeSt) loadGradeSt();
   if (tab === 'assess' && gradeId && gradeSt && gradeSt !== 'loading') { const st = gradeSt; watchAiJob(st, { render, isCurrent: () => gradeSt === st && !!gradeId, course }); }
   if (tab === 'assess' && examMode && resultId && !resultSt) loadResultSt();
-  if (tab === 'assess' && examMode && !gradeId && !quesId && !liveSt && !examMg) loadExamMg();
-  if (tab === 'assess' && !planMode && !examMode && !gradeId && !quesId && !liveSt && !exams) loadExams();
-  if (tab === 'assess' && !planMode && !examMode && !gradeId && !quesId && !liveSt && !scoreSt) loadScoreSt();
+  if (tab === 'assess' && examMode && !gradeId && !quesId && !liveSt && !gsTab && !examMg) loadExamMg();
+  if (tab === 'assess' && !planMode && !examMode && !gradeId && !quesId && !liveSt && !gsTab && !exams) loadExams();
+  if (tab === 'assess' && !planMode && !examMode && !gradeId && !quesId && !liveSt && !gsTab && !scoreSt) loadScoreSt();
 }
 
 const weekOf = wid => weekLabel(plan?.weeks?.find(w => w.id === wid));
@@ -201,7 +208,7 @@ async function loadGradeSt() {
 const openGrade = (eid, as = '') => { gradeId = eid; gradeAs = as; gradeSt = null; examMode = true; resultId = ''; history.replaceState(null, '', '#grade=' + encodeURIComponent(eid) + (as ? '&as=' + encodeURIComponent(as) : '')); scrollTo(0, 0); render(); };
 const closeGrade = () => { gradeId = ''; gradeAs = ''; gradeSt = null; examMode = true; history.replaceState(null, '', '#exam'); scrollTo(0, 0); render(); };
 // 평가 탭 채점 표의 연필 링크(#grade=…)는 같은 화면 안에서 연다
-addEventListener('hashchange', () => { const m = location.hash.slice(1).match(/^grade=([^&]+)(?:&as=(.+))?$/); if (!m) return; tab = 'assess'; planMode = false; resultId = ''; resultSt = null; stopLive(liveSt); liveSt = null; quesId = ''; quesSt = null; gradeId = decodeURIComponent(m[1]); gradeAs = m[2] ? decodeURIComponent(m[2]) : ''; gradeSt = null; examMode = true; scrollTo(0, 0); render(); });
+addEventListener('hashchange', () => { const m = location.hash.slice(1).match(/^grade=([^&]+)(?:&as=(.+))?$/); if (!m) return; tab = 'assess'; planMode = false; gsTab = ''; resultId = ''; resultSt = null; stopLive(liveSt); liveSt = null; quesId = ''; quesSt = null; gradeId = decodeURIComponent(m[1]); gradeAs = m[2] ? decodeURIComponent(m[2]) : ''; gradeSt = null; examMode = true; scrollTo(0, 0); render(); });
 const openResult = rid => { resultId = rid; resultSt = null; history.replaceState(null, '', '#result=' + encodeURIComponent(rid)); scrollTo(0, 0); render(); };
 const closeResult = () => { resultId = ''; resultSt = null; history.replaceState(null, '', '#exam'); scrollTo(0, 0); render(); };
 async function loadScoreSt() {
@@ -211,10 +218,9 @@ async function loadScoreSt() {
 }
 const ib = (href, ic, tip) => `<a class="k-ibtn" href="${href}" data-tip="${esc(tip)}" aria-label="${esc(tip)}">${icon(ic)}</a>`;
 const bar = (n, all) => all ? `<span class="gbar" role="img" aria-label="${n}/${all}"><span style="width:${Math.round(100 * Math.min(n, all) / all)}%"></span></span>` : '';
-const gradesHref = (q = '') => `grades.html?course=${encodeURIComponent(id)}${q}`;
 // 채점 보기 위 한 줄: 새 평가 · 평가 목록(감점 사유·시험에서 가져오기·미응시는 채점 목록 화면)
 function assessHead() {
-  return `<div class="as-head"><a class="k-btn k-btn--sm" href="${gradesHref()}">${icon('plus', 14)} 새 평가</a><a class="k-btn k-btn--sm k-btn--ghost" href="${gradesHref()}">평가 목록</a></div>`;
+  return `<div class="as-head"><a class="k-btn k-btn--sm" href="course.html?id=${encodeURIComponent(id)}#list" data-gs="list" data-gs-new="1">${icon('plus', 14)} 새 평가</a><a class="k-btn k-btn--sm k-btn--ghost" href="course.html?id=${encodeURIComponent(id)}#list" data-gs="list">평가 목록</a></div>`;
 }
 // 반 줄 하나: 반(그 반 채점 화면) · 막대 · 채점 수 · 상태
 function clsRow(aid, r) {
@@ -282,7 +288,7 @@ function vAbsent(st) {
     ${groups.length ? groups.map(s => `<p class="t-small" style="margin:0 0 2px"><b>${esc(s.a.title)}</b></p><ul class="ab-l t-small">${s.rows.filter(r => r.absent?.length).map(r =>
       `<li${r.ongoing ? ' class="is-on"' : ''}><a href="${scoreHref(s.a.id, r.key)}">${esc(classLabel(r.cls))}</a>${r.ongoing ? ' (진행 중)' : ''} ${r.absent.map(x => `${esc(x.number ?? '')} ${esc(x.name || '')}`.trim()).join(', ')}</li>`).join('')}</ul>`).join('')
       : '<p class="k-muted t-small">낸 기록이 없는 학생이 없습니다.</p>'}
-    <p class="t-small" style="margin:0"><a href="${gradesHref('&tab=abs')}">미응시 모아 보기</a></p></aside>`;
+    <p class="t-small" style="margin:0"><a href="course.html?id=${encodeURIComponent(id)}#abs" data-gs="abs">미응시 모아 보기</a></p></aside>`;
 }
 // 평가 계획(따로 보기): 영역·요소·수행 수준·주차·성취기준 A~E 보기·고치기(assess-view.js)
 function vPlan() {
@@ -323,14 +329,15 @@ document.addEventListener('submit', async e => {
 
 // 과목 머리의 탭(수업·평가·설정)·안쪽 탭(채점·평가 계획)은 이 화면 안에서 바꾼다. 다른 것(기록·시험 관리·학기 성적)은 그 화면으로.
 document.addEventListener('click', e => {
-  const a = e.target.closest('a[data-tab], a[data-view]');
+  const a = e.target.closest('a[data-tab], a[data-view], a[data-gs]');
   if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
-  const t = a.dataset.tab, v = a.dataset.view;
+  const t = a.dataset.tab, v = a.dataset.view || a.dataset.gs;
   if (t && !TABS.some(x => x[0] === t)) return;
   e.preventDefault();
+  gsTab = a.dataset.gs ? v : v === 'sem' ? 'sem' : ''; gsNew = !!a.dataset.gsNew;
   if (t) { tab = t; planMode = examMode = false; } else { tab = 'assess'; planMode = v === 'plan'; examMode = v === 'exam'; }
   resultId = ''; resultSt = null; gradeId = ''; gradeAs = ''; gradeSt = null; quesId = ''; quesSt = null; stopLive(liveSt); liveSt = null;
-  history.replaceState(null, '', '#' + (planMode ? 'plan' : examMode ? 'exam' : tab)); scrollTo(0, 0); render();
+  history.replaceState(null, '', '#' + (gsTab || (planMode ? 'plan' : examMode ? 'exam' : tab))); scrollTo(0, 0); render();
 });
 document.addEventListener('change', e => { if (tab === 'assess' && quesId && quesSt && quesSt !== 'loading') onQuestionChange(e.target, { st: quesSt }); });
 document.addEventListener('change', e => { if (tab === 'assess' && gradeId && gradeSt && gradeSt !== 'loading') onGradeChange(e.target, { st: gradeSt, render }); });

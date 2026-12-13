@@ -176,7 +176,7 @@ try {
   ok('채점 현황: 반별 채점 수·남음', /1반\s*2\/3명 채점/.test(line) && /남음 1/.test(line), line.slice(0, 300));
   const side = (await page.textContent('aside.side')).replace(/\s+/g, ' ');
   ok('미응시: 낸 기록 없는 학생만(빈 제출은 응시)', /미응시 1/.test(line) && /1반 2 이도윤/.test(side) && !/김하늘/.test(side) && !/박서준/.test(side), side.slice(0, 400));
-  ok('미응시 모아 보기 링크', (await page.getAttribute('aside.side a[href*="tab=abs"]', 'href')) === 'grades.html?course=BWlWY7L3740zvSTOFYHB&tab=abs');
+  ok('미응시 모아 보기 링크 = 같은 화면 안(#abs)', (await page.getAttribute('aside.side a[data-gs="abs"]', 'href')) === 'course.html?id=BWlWY7L3740zvSTOFYHB#abs');
   ok('채점 현황: 계획과 다른 기본점수 알림', /계획과 다름: 기본점수 12/.test(line));
   ok('채점 잇기: DB', (await readDoc('assess_plans/BWlWY7L3740zvSTOFYHB')).areas[0].scoreId === 'SA1');
   const href = await page.getAttribute('[data-area="a1"] a[href*="&c="]', 'href');
@@ -190,6 +190,23 @@ try {
     const sa = await readDoc('score_assessments/' + p2.areas[1].scoreId);
     ok('채점 시작: 계획대로 평가 만듦', sa && sa.maxScore === 30 && sa.baseScore === 10 && sa.criteria.length === 3 && sa.criteria[0].levels.length === 5 && sa.criteria[0].levels[0].desc && sa.classKeys.join() === 'S중__g1__c1' && sa.plan.areaId === 'a2' && sa.term === '2026-2', JSON.stringify(sa).slice(0, 200));
   }
+  // ③ 평가 안 화면(평가 목록·미응시·학기 성적)이 과목 화면 안에서 열림 — grades.html 로 가지 않음(§8.54 조각 9)
+  await page.goto('http://localhost:8097/k/course.html?id=BWlWY7L3740zvSTOFYHB#assess');
+  await page.waitForSelector('.as-head'); await page.evaluate(() => { window.__same = 1; });
+  await page.click('.as-head a[data-gs="list"]:not([data-gs-new])');
+  await page.waitForSelector('#gsRoot #gs-body tr[data-aid]', { timeout: 15000 });
+  ok('[평가 목록]은 페이지 이동 없이 과목 화면 안(#list): 이 과목 평가만', await page.evaluate(() => window.__same === 1 && location.hash === '#list' && !!document.querySelector('.ch-sub') && document.querySelectorAll('#gsRoot #gs-body tr[data-aid]').length >= 1));
+  await page.click('#gsRoot #tabs [data-tab="abs"]');
+  await page.waitForSelector('#gsRoot .ab-a', { timeout: 15000 });
+  ok('미응시 탭도 같은 자리(주소 #abs)', await page.evaluate(() => location.hash === '#abs' && window.__same === 1));
+  await page.click('.ch-sub a[data-sub="sem"]');
+  await page.waitForSelector('#gsRoot .gs-h', { timeout: 15000 });
+  ok('[학기 성적]도 같은 자리(#sem), 머리의 현재 탭이 학기 성적', await page.evaluate(() => location.hash === '#sem' && window.__same === 1 && document.querySelector('.ch-sub a[data-sub="sem"]').getAttribute('aria-current') === 'page'));
+  await page.click('.ch-sub a[data-sub="grade"]'); await page.waitForSelector('.as-head');
+  await page.click('.as-head a[data-gs-new]');
+  await page.waitForSelector('.g-modal', { timeout: 15000 });
+  ok('[새 평가]는 평가 목록 위에서 바로 새 평가 창', await page.evaluate(() => location.hash === '#list' && !!document.querySelector('.g-modal')));
+  await page.keyboard.press('Escape');
   // 옛 score.html#a=…&c=… → kaká 채점 화면 그 반(§8.39)
   await page.goto('http://localhost:8097/score.html#a=SA1&c=' + encodeURIComponent('S중__g1__c1'));
   await page.waitForURL(/\/k\/grade\.html\?a=SA1&c=/, { timeout: 15000 });
