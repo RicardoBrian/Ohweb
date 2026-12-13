@@ -40,7 +40,7 @@ const asRow = a => {
   return `<li><span>${esc(a.grade ? a.grade + '학년 ' : '')}${esc(a.class)}반</span>
     <span>${st === 'live' ? chip('live', '진행 중') : st === 'wait' ? chip('', '시작 전') : st === 'done' ? '<span class="t-small k-muted">종료</span>' : '<span class="t-small k-muted">시간 미정</span>'}${when ? ` <span class="t-small k-muted">${esc(when)}</span>` : ''}</span>
     <span class="t-small k-muted">${note}</span>
-    <span class="em-end">${st === 'live' ? `<button type="button" class="k-btn k-btn--sm k-btn--ghost" data-em-end="${id}">시험 종료</button>` : `<button type="button" class="k-btn k-btn--sm k-btn--ghost" data-em-lock="${id}">${st === 'none' ? '시간 설정' : '시간 변경'}</button>`}${more([mi(`data-em-asdel="${id}"`, '이 반에서 시험 빼기', true)])}</span></li>`;
+    <span class="em-end">${st === 'live' || st === 'wait' ? `<button type="button" class="k-btn k-btn--sm k-btn--ghost" data-em-live="${id}">현황</button>` : ''}${st === 'live' ? `<button type="button" class="k-btn k-btn--sm k-btn--ghost" data-em-end="${id}">시험 종료</button>` : `<button type="button" class="k-btn k-btn--sm k-btn--ghost" data-em-lock="${id}">${st === 'none' ? '시간 설정' : '시간 변경'}</button>`}${more([mi(`data-em-asdel="${id}"`, '이 반에서 시험 빼기', true)])}</span></li>`;
 };
 const link = (courseId, text, hash, extra = '') => `<a class="k-btn k-btn--sm k-btn--ghost" href="../admin.html?course=${q(courseId)}#${hash}">${text}${extra}</a>`;
 function examItem(e, courseId, fold) {
@@ -95,9 +95,10 @@ async function examDialog(e) {
 }
 
 // 단추(과목 지정·빼기·끝내기). 처리했으면 true. state = loadExamManage 결과(그 자리에서 고친다).
-export async function onExamClick(b, { course, state, render, openResult, openGrade, openQues }) {
+export async function onExamClick(b, { course, state, render, openResult, openGrade, openQues, openLive }) {
   const d = b.dataset;
   if (d.emQues) { openQues(d.emQues); return true; }
+  if (d.emLive) { openLive(d.emLive); return true; }
   if (d.emGrade) { openGrade(d.emGrade); return true; }
   if (d.emResult) { openResult(d.emResult); return true; }
   const find = id => [...state.mine, ...state.rest].find(e => e.id === id);
