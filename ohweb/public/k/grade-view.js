@@ -4,7 +4,7 @@ import { esc, toast, $, chip, db, collection, doc, getDoc, getDocs, setDoc, upda
 import { arrayUnion, arrayRemove } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import * as SC from '../score-core.js';
-import { sourcesOf, sourceLabel, autoData, clearAutoCache, renderSource } from '../score-sources.js?v=20261201';
+import { sourcesOf, sourceLabel, autoData, clearAutoCache, renderSource, setSourceCourse } from '../score-sources.js?v=20261213';
 import { autoAll, ruleOf } from '../score-auto.js?v=20261129d';
 import { examCriteria, syncExamToScore, examWarn } from '../exam-score-sync.js';
 import * as G from './grade-core.js?v=1';
@@ -112,6 +112,7 @@ notes = (nSnap?.exists() && nSnap.data().notes) || {};
 aiSugs = (aiSnap?.exists() && aiSnap.data().sugs) || {};
 const dedItems = isExam ? [] : await getDocs(query(collection(db, 'score_templates'), where('subject', '==', A.subject || ''))).then(q => q.docs[0]?.data().items || []).catch(() => []);
 if (A.plan?.courseId || courseId) course = await getDoc(doc(db, 'courses', courseId || A.plan.courseId)).then(d => d.exists() ? { id: d.id, ...d.data() } : null).catch(() => null);
+setSourceCourse(course?.id || '');
 
 // 시험: 문항·진행·답
 const EX = { exam: null, questions: [], spec: null, progs: {}, rows: {} };

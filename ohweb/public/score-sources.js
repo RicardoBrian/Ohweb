@@ -22,6 +22,9 @@ export function sourcesOf(a) {
   if (a?.source?.type === 'exam' && !list.some(s => s.type === 'exam')) list.unshift({ ...a.source });
   return list;
 }
+// 평가를 과목 안에서 보고 있으면 그 과목 id — [AI 실험실 관리] 링크가 ?course= 를 달아 그 화면에서도 과목 머리·[평가]로 돌아오게(grade-view.js 가 정함)
+let courseCtx = '';
+export const setSourceCourse = id => { courseCtx = String(id || ''); };
 export const sourceLabel = s => s.label || TYPE_KO[s.type];
 
 function injectStyle() {
@@ -186,7 +189,7 @@ const RENDER = {
       ${labels ? `<div class="ss-sec"><h4>레이블 · 사진 수</h4><table class="ss-tbl"><tr><th>레이블</th><th>학습</th><th>테스트</th></tr>${labels}</table></div>` : ''}
       ${evals.length ? `<div class="ss-sec"><h4>회차별 평가</h4><table class="ss-tbl"><tr><th>회</th><th>정확도</th><th>원인 · 고칠 점</th></tr>${evals.map(r => `<tr><td>${r.n}</td><td>${r.pct != null ? r.pct + '%' : '오차 ' + esc(r.mae)}</td><td class="ss-ans">${esc([(r.cause || []).join(', '), r.causeText, r.fix].filter(Boolean).join(' / '))}</td></tr>`).join('')}</table></div>` : ''}
       ${myStar ? `<div class="ss-sec"><h4>이 학생의 별점</h4><div class="ss-ans">${'★'.repeat(Number(myStar.s) || 0)} ${esc(myStar.reason || '')}</div></div>` : ''}
-      <p><a class="ss-btn" href="${new URL('k/ailab.html', import.meta.url).href}" target="_blank" rel="noopener">AI 실험실 관리 ↗</a></p>`;
+      <p><a class="ss-btn" href="${new URL('k/ailab.html', import.meta.url).href}${courseCtx ? '?course=' + encodeURIComponent(courseCtx) : ''}" target="_blank" rel="noopener">AI 실험실 관리 ↗</a></p>`;
   },
 
   async exam(body, s, st) {

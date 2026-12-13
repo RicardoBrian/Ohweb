@@ -31,6 +31,12 @@ await env.withSecurityRulesDisabled(async c => {
   await S('ai_assignments/A4', { title: '숫자 인식 모델', kind: 'image', schoolName: '다른중', grade: '1', class: '1', status: 'ON' });
   await S('ai_pairs/P1', { asId: 'A1', no: 1, members: ['S1', 'S2'] });
   await S('ai_projects/PJ1', { asId: 'A1', pairId: 'P1', round: 1, topic: '숫자', evals: { r1: { n: 1, pct: 80, correct: 8, total: 10 } } });
+  await S('course_lessons/L1', { courseId: 'C1', unitId: 'u1', order: 1, name: '스크래치 게임 만들기', docId: 'D1', openTo: [], standards: [] });
+  await S('docs/D1', { kind: 'lesson', blocks: [
+    { id: 'sc1', type: 'tool', data: { tool: 'scratch', title: '게임 만들기', desc: '' } },
+    { id: 'wr1', type: 'tool', data: { tool: 'write', title: '', desc: '' } },
+    { id: 'p1', type: 'paragraph', data: { text: '안내' } } ], tr: {} });
+  await S('work/S1_L1_sc1', { studentId: 'S1', lessonId: 'L1', blockId: 'sc1', tool: 'scratch', blocks: 12 });
   await S('score_assessments/OLD', { title: '지난 학기', subject: '정보', term: '2026-1', maxScore: 10, classKeys: [CK1], publishedClasses: [] });
 });
 const signUp = async (email, password) => {
@@ -155,6 +161,30 @@ try {
   const semT = await page.textContent('#gs-body'), row = await page.textContent('#gs-body tr:has-text("김하늘")');
   ok('학기 성적: 이 평가가 정보 과목 합산에 들어옴(만점 20, 김하늘 17)', /숫자 인식 모델 만들기/.test(semT) && /17/.test(row), row);
   // 미응시: 모둠에 프로젝트가 없는 학생(박새봄)은 미응시로 잡힘
+  // ── 수업 작품(스크래치) 어댑터 + AI 실험실 관리 링크의 과목 머리 ──
+  await page.goto('http://localhost:8094/k/course.html?id=C1#list'); await page.reload();
+  await page.waitForSelector('#b-work', { timeout: 15000 });
+  await page.click('#b-work'); await page.waitForSelector('.g-modal #ti-ok');
+  const wopts = await page.$$eval('.g-modal #ti-c option', o => o.map(x => x.textContent));
+  ok('수업 작품 후보: 도구 칸만(스크래치·글쓰기), 안내 문단은 빠짐', wopts.length === 2 && wopts.some(t => /게임 만들기.*스크래치/.test(t)) && wopts.some(t => /글쓰기/.test(t)), JSON.stringify(wopts));
+  await page.selectOption('.g-modal #ti-c', { label: wopts.find(t => /스크래치/.test(t)) });
+  await page.fill('.g-modal #ti-m', '30'); await page.click('.g-modal #ti-ok');
+  await page.waitForSelector('#tb tr[data-sid="S1"]', { timeout: 15000 });
+  const wa = (await assessments()).find(a => a.sources?.[0]?.type === 'work');
+  ok('수업 작품 → 평가: work 출처·과목·반', wa?.title === '게임 만들기' && wa.subject === '정보' && wa.maxScore === 30 && wa.classKeys.length === 2
+    && JSON.stringify(wa.sources) === JSON.stringify([{ type: 'work', lessonId: 'L1', blockId: 'sc1', label: '게임 만들기' }]), JSON.stringify(wa));
+  await page.click('#tb tr[data-sid="S1"]');
+  await page.waitForSelector('#side .g-src, #srcbody');
+  ok('스크래치 평가: 옆 칸 제출물 탭(스크래치)', /스크래치|게임 만들기/.test(await page.textContent('#side .g-src .k-tabs')));
+  // AI 실험실 평가의 제출물 칸 [AI 실험실 관리] 링크에 ?course=
+  await page.goto('http://localhost:8094/k/course.html?id=C1#score=' + na.id + '&c=' + encodeURIComponent(CK1)); await page.reload();
+  await page.waitForSelector('#tb tr[data-sid="S1"]'); await page.click('#tb tr[data-sid="S1"]');
+  await page.waitForSelector('#srcbody a.ss-btn', { timeout: 15000 });
+  const lh = await page.getAttribute('#srcbody a.ss-btn', 'href');
+  ok('[AI 실험실 관리] 링크에 ?course=C1', /\/k\/ailab\.html\?course=C1$/.test(lh), lh);
+  await page.goto(lh.replace(/^https?:\/\/[^/]+/, 'http://localhost:8094'));
+  await page.waitForSelector('.ch-tabs', { timeout: 20000 });
+  ok('AI 실험실 관리: 과목 머리(평가 탭) + [평가] 링크가 같은 과목', /정보/.test(await page.textContent('h1')) && (await page.getAttribute('.ch-tabs [data-tab="assess"]', 'href')) === 'course.html?id=C1#assess');
   ok('오류 없음', !errors.length, errors.join(' / '));
 } catch (e) { fails++; console.log('❌ 진행 중 오류 — ' + e.message.split('\n')[0] + ' / 오류: ' + errors.join(' / ').replace(/\n/g, ' ')); if (SHOT) await page.screenshot({ path: SHOT + '/k-assess-tools-error.png', fullPage: true }); }
 await browser.close(); srv.close(); await env.cleanup();
