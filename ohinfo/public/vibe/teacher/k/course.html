@@ -69,16 +69,15 @@ import {
   $, esc, chip, skel, header, toast, dialog, requireAdmin, translateName, loadLessons, orderLessons, stripLessonNo, newId, nv,
   courseLabel, termLabel, classLabel, db, collection, doc, getDoc, getDocs, addDoc, updateDoc, deleteDoc, query, where, serverTimestamp, writeBatch,
 } from './k.js?v=1203';
-import { pendingNotion, importAll } from './notion-batch.js?v=1210';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import { examGradeRows } from './exam-status.js?v=1213';
 import { loadPlan, planView, openAreas, onPlanClick, weekSelect, loadScoreStatus, scoreHref, setScoreBase, PLAN_CSS } from './assess-view.js?v=1225';
 import { weekLabel, areaBase } from './assess-plan.js?v=1201';
-import { courseHead } from './course-head.js?v=1226';
+import { courseHead } from './course-head.js?v=1227';
 import { loadExamManage, examManageView, onExamClick, EXAM_CSS } from './exam-manage.js?v=1226';
 import { loadResult, resultView, onResultClick, RESULT_CSS } from './exam-result.js?v=1229';
 import { mountGrades } from './grades-view.js?v=1229';
-import { mountGrade, unmountGrade } from './grade-view.js?v=1226';
+import { mountGrade, unmountGrade } from './grade-view.js?v=1227';
 import { newLiveState, liveView, startLive, stopLive, onLiveClick, LIVE_CSS } from './exam-live.js?v=1222';
 import { loadQuestions, questionView, onQuestionClick, onQuestionChange, QUESTION_CSS } from './exam-question.js?v=1231';
 import { loadGrade, gradeView, onGradeClick, onGradeChange, watchAiJob, translateMissing, pendingStudent, GRADE_CSS } from './exam-grade.js?v=1228';
@@ -88,9 +87,11 @@ await requireAdmin();
 const id = new URLSearchParams(location.search).get('id');
 // 탭: 수업 · 평가 · 기록 · 설정(§8.50·§8.51, 머리는 course-head.js). 학생 명단은 관리(톱니)에서.
 // 평가 안쪽 탭 = 채점(여기, 기본) · 시험 관리 · 학기 성적 · 평가 계획(여기 #plan). 기록 = 세특 · 관찰 기록 · 학생 기록장(따로 된 화면, 같은 머리).
-const TABS = [['lessons', '수업'], ['assess', '평가'], ['setup', '설정']];
+const TABS = [['lessons', '수업'], ['assess', '평가'], ['record', '기록'], ['setup', '설정']];
 const h0 = location.hash.slice(1);
-if (h0 === 'record' && id) location.replace(`setuk.html?course=${encodeURIComponent(id)}`);
+// 기록 탭(세특 · 관찰 기록 · 학생 기록장)도 이 화면 안: #record · #setuk · #obs · #rec (뒤에 &class=…&s=… 같은 값)
+const rm0 = h0.match(/^(record|setuk|obs|rec)(?:&(.*))?$/);
+let recSub = rm0 && rm0[1] !== 'record' ? rm0[1] : 'setuk', recParams = new URLSearchParams(rm0?.[2] || ''), unmountRec = null, recSeq = 0;
 const resultId0 = h0.startsWith('result=') ? decodeURIComponent(h0.slice(7)) : '';
 const gm0 = h0.match(/^grade=([^&]+)(?:&as=(.+))?$/);
 const qm0 = h0.match(/^questions=(.+)$/);
@@ -101,7 +102,7 @@ let gsTab = ['sem', 'list', 'abs', 'ded'].includes(h0) ? h0 : '', gsTerm = '', g
 let liveSt = lm0 ? newLiveState('', decodeURIComponent(lm0[1])) : null;
 let quesId = qm0 ? decodeURIComponent(qm0[1]) : '', quesSt = null;
 let gradeId = gm0 ? decodeURIComponent(gm0[1]) : '', gradeAs = gm0?.[2] ? decodeURIComponent(gm0[2]) : '', gradeSt = null;
-let tab = h0 === 'plan' || h0 === 'exam' || resultId0 || gradeId || quesId || liveSt || gsTab || scoreId ? 'assess' : TABS.some(t => t[0] === h0) ? h0 : 'lessons', planMode = h0 === 'plan', examMode = h0 === 'exam' || !!resultId0, resultId = resultId0, resultSt = null;
+let tab = rm0 ? 'record' : h0 === 'plan' || h0 === 'exam' || resultId0 || gradeId || quesId || liveSt || gsTab || scoreId ? 'assess' : TABS.some(t => t[0] === h0) ? h0 : 'lessons', planMode = h0 === 'plan', examMode = h0 === 'exam' || !!resultId0, resultId = resultId0, resultSt = null;
 let course, lessons = [], exams = null, plan = null, scoreSt = null, examMg = null;
 const ref = () => doc(db, 'courses', id);
 
@@ -119,12 +120,23 @@ async function load() {
   render();
 }
 
+// 기록 탭: 세특·관찰 기록·학생 기록장 화면 본체(setuk-view.js · obs-view.js · record-view.js)를 이 자리에 그린다
+async function mountRecordTab() {
+  const root = document.getElementById('rcRoot'), sub = recSub, seq = ++recSeq;
+  const mod = await import(sub === 'obs' ? './obs-view.js?v=1' : sub === 'rec' ? './record-view.js?v=1' : './setuk-view.js?v=1');
+  const params = new URLSearchParams(recParams); params.set('course', id);
+  const un = await (mod.mountObs || mod.mountRecord || mod.mountSetuk)(root, { params, embedded: true,
+    onUrl: o => { recParams = new URLSearchParams(o); history.replaceState(null, '', '#' + recSub + '&' + recParams); } });
+  if (seq !== recSeq || !root.isConnected) un(); else unmountRec = un;
+}
 function render() {
   const open = tab === 'assess' && planMode ? openAreas() : new Set();
   window.__kakaOpen = open;
   document.title = `${courseLabel(course)} · kaká`;
-  document.body.innerHTML = header('course', id) + `<main class="k-page">${courseHead(course, tab, planMode ? 'plan' : gsTab === 'sem' ? 'sem' : scoreId ? 'grade' : examMode && !gradeId ? 'exam' : 'grade', { counts: { lessons: lessons.length } })}
-    <div id="body">${tab === 'lessons' ? vLessons() : tab === 'assess' ? (planMode ? vPlan() : gsTab ? '<div id="gsRoot"></div>' : scoreId ? '<div id="gdRoot"></div>' : gradeId ? vGrade() : quesId ? vQues() : liveSt ? liveView(liveSt, course) : examMode ? vExam() : vAssess()) : vSetup()}</div></main>`;
+  document.body.innerHTML = header('course', id) + `<main class="k-page">${courseHead(course, tab, tab === 'record' ? recSub : planMode ? 'plan' : gsTab === 'sem' ? 'sem' : scoreId ? 'grade' : examMode && !gradeId ? 'exam' : 'grade', { counts: { lessons: lessons.length } })}
+    <div id="body">${tab === 'lessons' ? vLessons() : tab === 'record' ? '<div id="rcRoot"></div>' : tab === 'assess' ? (planMode ? vPlan() : gsTab ? '<div id="gsRoot"></div>' : scoreId ? '<div id="gdRoot"></div>' : gradeId ? vGrade() : quesId ? vQues() : liveSt ? liveView(liveSt, course) : examMode ? vExam() : vAssess()) : vSetup()}</div></main>`;
+  if (unmountRec) { unmountRec(); unmountRec = null; }
+  if (tab === 'record') mountRecordTab();
   if (!(tab === 'assess' && scoreId && !planMode)) unmountGrade();
   if (tab === 'assess' && scoreId && !planMode && !gsTab) {
     mountGrade(document.getElementById('gdRoot'), { aid: scoreId, cls: scoreCls, sel: scoreSel, courseId: id, embedded: true, listHref: `course.html?id=${encodeURIComponent(id)}#list`,
@@ -165,14 +177,11 @@ function vLessons() {
       <button type="button" class="k-btn k-btn--sm k-btn--ghost add-l" data-ladd="${u.id}">${icon('plus', 14)} 차시 넣기</button></section>`;
   }).join('');
   const orphans = lessons.filter(l => !course.units.some(u => u.id === l.unitId));
-  const nt = pendingNotion(lessons);
   const numbered = lessons.filter(l => stripLessonNo(l.name) !== l.name);
   const notes = (numbered.length ? `<div class="k-callout" id="strip-box" style="max-width:560px;margin-bottom:var(--space-5)"><span class="k-callout__label">이름 앞 번호 ${numbered.length}개</span>
       <span>차시 번호는 이제 단원-차시(예: 2-1)로 저절로 붙습니다. 이름에 손으로 적은 번호를 뗄까요?</span>
       <span><button class="k-btn k-btn--sm" id="strip-no">번호 떼기</button></span></div>` : '')
-    + (nt.length ? `<div class="k-callout" id="nt-box" style="max-width:560px;margin-bottom:var(--space-5)"><span class="k-callout__label">노션에서 옮길 차시 ${nt.length}개</span>
-      <span id="nt-msg">노션 수업 페이지의 본문을 kaká 문서로 옮기고 세 언어 번역 초안을 넣습니다. 노션 페이지는 그대로 남습니다.</span>
-      <span><button class="k-btn k-btn--sm" id="nt-all">노션에서 모두 가져오기</button></span></div>` : '');
+    ;
   const main = notes
     + (course.units.length ? `<div class="units">${units}${orphans.length ? `<section class="unit"><div class="unit__head"><h2 class="t-heading">단원 없음</h2></div><ol class="ls">${orphans.map(lessonRow).join('')}</ol></section>` : ''}</div>`
       : `<div class="k-callout" style="max-width:560px;margin-bottom:var(--space-5)"><span class="k-callout__label">단원부터 넣으세요</span><span>단원을 만들면 그 안에 차시를 넣을 수 있습니다.</span></div>`)
@@ -343,9 +352,19 @@ document.addEventListener('submit', async e => {
 });
 
 // 과목 머리의 탭(수업·평가·설정)·안쪽 탭(채점·평가 계획)은 이 화면 안에서 바꾼다. 다른 것(기록·시험 관리·학기 성적)은 그 화면으로.
+function openRecord(sub, qs) {
+  tab = 'record'; recSub = sub; recParams = new URLSearchParams(qs); gsTab = ''; scoreId = ''; planMode = examMode = false; resultId = ''; resultSt = null; gradeId = ''; gradeAs = ''; gradeSt = null; quesId = ''; quesSt = null; stopLive(liveSt); liveSt = null;
+  history.replaceState(null, '', '#' + sub + (qs ? '&' + qs : '')); scrollTo(0, 0); render();
+}
+addEventListener('hashchange', () => {
+  const h = location.hash.slice(1), m = h.match(/^(setuk|obs|rec)(?:&(.*))?$/);
+  if (m) { openRecord(m[1], m[2] || ''); return; }
+  if (tab === 'record' && /^(lessons|setup)$/.test(h)) { tab = h; render(); } // 기록 탭에서 다른 탭 주소로
+});
 document.addEventListener('click', e => {
-  const a = e.target.closest('a[data-tab], a[data-view], a[data-gs]');
+  const a = e.target.closest('a[data-tab], a[data-view], a[data-gs], a[data-rec]');
   if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  if (a.dataset.rec) { e.preventDefault(); openRecord(a.dataset.rec, ''); return; }
   const t = a.dataset.tab, v = a.dataset.view || a.dataset.gs;
   if (t && !TABS.some(x => x[0] === t)) return;
   e.preventDefault();
@@ -368,16 +387,6 @@ document.addEventListener('click', async e => {
     if (tab === 'assess' && examMode && resultId && resultSt && resultSt !== 'loading' && onResultClick(b, { st: resultSt, render, back: closeResult, openGrade })) return;
     if (tab === 'assess' && examMode && !resultId && examMg && examMg !== 'loading' && await onExamClick(b, { course, state: examMg, render, openResult, openGrade, openQues, openLive })) return;
     if (tab === 'assess' && await onPlanClick(b, { courseId: id, course, status: () => scoreSt, dropStatus: () => { scoreSt = null; }, plan: () => plan, setPlan: p => { plan = p; window.__kakaPlan = p; }, render })) return;
-    if (b.id === 'nt-all') {
-      b.disabled = true;
-      const msg = t => { const m = $('#nt-msg'); if (m) m.textContent = t; };
-      const total = pendingNotion(lessons).length; let k = 0, last = null;
-      const { done, errors } = await importAll(course, lessons, (l, t) => { if (l !== last) { last = l; k++; } msg(`${k}/${total} 「${l.name}」 ${t}`); });
-      const tf = done.filter(x => x.failed.length).length;
-      render();
-      toast(`${done.length}개 차시를 옮겼습니다.${tf ? ` ${tf}개는 번역 일부가 안 됐습니다 — 차시에서 [세 언어 번역]을 누르세요.` : ''}${errors.length ? ` 못 옮긴 차시: ${errors.map(x => `${x.l.name}(${x.msg})`).join(', ')}` : ''}`);
-      return;
-    }
     if (b.id === 'unit-add') {
       const v = await dialog({ title: '새 단원', ok: '단원 만들기', fields: [{ key: 'name', label: '단원 이름', placeholder: '알고리즘' }] });
       if (!v?.name.trim()) return;

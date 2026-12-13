@@ -233,7 +233,7 @@ function paintSide() {
   if (!s) { $('#side').innerHTML = '<p class="k-muted">학생을 고르세요. ←/→로 앞뒤 학생.</p>'; return; }
   const i = shown().indexOf(s);
   const head = `<div class="g-who"><button class="k-ibtn" data-go="-1" ${i ? '' : 'disabled'} data-tip="앞 학생 (←)" aria-label="앞 학생">‹</button><h2>${esc(s.number)}번 ${esc(s.name)}</h2>
-    <a class="k-ibtn" href="record.html?${course ? 'course=' + encodeURIComponent(course.id) + '&' : ''}s=${encodeURIComponent(s.id)}" data-tip="학생 기록장" aria-label="학생 기록장">${icon('history', 18)}</a>
+    <a class="k-ibtn" href="${course ? `course.html?id=${encodeURIComponent(course.id)}#rec&s=${encodeURIComponent(s.id)}` : `record.html?s=${encodeURIComponent(s.id)}`}" data-tip="학생 기록장" aria-label="학생 기록장">${icon('history', 18)}</a>
     <button class="k-ibtn" data-go="1" ${shown()[i + 1] ? '' : 'disabled'} data-tip="다음 학생 (→)" aria-label="다음 학생">›</button></div>`;
   const files = results[s.id]?.files || [], tabs = [...viewSrcs.map(sourceLabel), ...(files.length ? [`제출 파일 ${files.length}`] : [])];
   if (srcTab >= tabs.length) srcTab = 0;
