@@ -100,12 +100,16 @@
 <script src="../admin-groups.js"></script>
 <script type="module">
 // AI 실험실 관리 — 데이터(ai_assignments·ai_pairs·ai_projects·ai_apps…)와 동작은 옛 admin-ailab.js 그대로.
-import { header, requireAdmin, skel } from './k.js?v=1203';
+import { header, requireAdmin, skel, db, doc, getDoc } from './k.js?v=1203';
+import { courseHead } from './course-head.js?v=1223';
 const svg = document.querySelector('svg'), sk = document.querySelector('.sk-head');
 await requireAdmin();
+// ?course= (채점 화면 제출물 칸의 [AI 실험실 관리 ↗]) → 과목 머리를 달아 그 과목 [평가]로 돌아갈 수 있게(§8.55)
+const cid = new URLSearchParams(location.search).get('course');
+const course = cid ? await getDoc(doc(db, 'courses', cid)).then(d => d.exists() ? { id: d.id, ...d.data() } : null).catch(() => null) : null;
 sk.remove();
-document.body.insertAdjacentHTML('beforeend', header('tools') + `<main class="k-page"><div class="k-page__head"><h1 class="t-display">AI 실험실</h1>
-  <p class="k-muted" style="margin:0">반에 AI 수업을 배정하고, 모둠을 만들고, 진행과 결과를 봅니다.</p></div>
+document.body.insertAdjacentHTML('beforeend', header(course ? 'course' : 'tools', course?.id) + `<main class="k-page">${course ? courseHead(course, 'assess', 'grade') + `<h2 class="t-title" style="margin:0 0 var(--space-3)">AI 실험실 관리</h2>` : `<div class="k-page__head"><h1 class="t-display">AI 실험실</h1>
+  <p class="k-muted" style="margin:0">반에 AI 수업을 배정하고, 모둠을 만들고, 진행과 결과를 봅니다.</p></div>`}
   <div id="section-ailab"><div class="k-tabs ai-tabs" role="tablist">${[['assign', '배정 관리'], ['pairs', '모둠 구성'], ['board', '현황판'], ['results', '결과 조회']].map(([k, n]) => `<button class="k-tab" data-ai-tab="${k}">${n}</button>`).join('')}</div>
   <div id="aiPane">${skel(4)}</div></div></main>`);
 document.body.prepend(svg);
