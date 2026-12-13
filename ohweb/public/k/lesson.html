@@ -24,7 +24,7 @@
   .pal::after { content: attr(data-tip); position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 4px 8px; border-radius: var(--radius-sm);
     background: var(--ink); color: var(--bg); font: 500 12px/16px var(--font-sans); opacity: 0; pointer-events: none; transition: opacity .12s ease-out; z-index: 6; }
   .pal:hover::after, .pal:focus-visible::after { opacity: 1; }
-  .palette[hidden] { display: none; }
+  .palette[hidden], .k-ibtn[hidden] { display: none; }
   .palette__hint { margin: 6px 0 var(--space-4); max-width: 720px; }
   .save { font: 400 13px/20px var(--font-sans); color: var(--ink-2); margin-left: var(--space-3); }
   .save.is-dirty { color: var(--warn); }
@@ -65,6 +65,7 @@ import { sheetView, SHEET_CSS } from 'https://kakainfo.com/kaka/sheet.js?v=1230'
 import { AudTune, AUD_CSS } from './aud-tune.js?v=1230';
 import { Answer, Check, SHEET_BLOCK_CSS } from './sheet-blocks.js?v=1230';
 import { mountSlideCards, CARDS_CSS } from './slide-cards.js?v=1230';
+import { importPages, canImport } from './import-pages.js?v=1231';
 import { auth } from '../firebase-config.js';
 import { runTransaction } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
@@ -111,7 +112,7 @@ document.title = note ? `${note.title} · 설명글 · kaká` : `${no} ${lesson.
 document.body.innerHTML = header(note ? 'tools' : 'course', course?.id) + `<main class="k-page">
   <div class="k-page__head" id="doc-head">${headHtml()}</div>
   <div class="bar"><div class="k-tabs" role="tablist">${[['edit', '편집'], ['slides', '장'], ['tr', '번역'], ['view', '미리 보기']].map(([k, n]) => `<button class="k-tab" role="tab" data-mode="${k}" aria-selected="${k === mode}">${n}</button>`).join('')}</div>
-    <button class="k-btn k-btn--sm" id="tr-all">세 언어 번역</button><button class="k-ibtn" id="notion" aria-label="노션에서 가져오기" data-tip="노션에서 가져오기">${icon('import')}</button><button class="k-ibtn" id="present" aria-label="발표" data-tip="발표">${icon('present')}</button>${note ? noteBtns() : `<a class="k-ibtn" href="live.html?lesson=${lessonId}" aria-label="현황판" data-tip="현황판">${icon('table')}</a><a class="k-ibtn" href="work.html?lesson=${lessonId}" aria-label="학생 작업" data-tip="학생 작업">${icon('users')}</a>`}<span class="save" id="save" aria-live="polite"></span></div>
+    <button class="k-btn k-btn--sm" id="tr-all">세 언어 번역</button><button class="k-ibtn" id="import-pages" hidden aria-label="PDF·이미지 가져오기" data-tip="PDF·이미지 가져오기">${icon('upload')}</button><input type="file" id="import-file" hidden multiple accept=".pdf,application/pdf,image/png,image/jpeg,image/webp,.pptx"><button class="k-ibtn" id="import-undo" hidden aria-label="가져오기 취소" data-tip="가져오기 취소">${icon('history')}</button><button class="k-ibtn" id="notion" aria-label="노션에서 가져오기" data-tip="노션에서 가져오기">${icon('import')}</button><button class="k-ibtn" id="present" aria-label="발표" data-tip="발표">${icon('present')}</button>${note ? noteBtns() : `<a class="k-ibtn" href="live.html?lesson=${lessonId}" aria-label="현황판" data-tip="현황판">${icon('table')}</a><a class="k-ibtn" href="work.html?lesson=${lessonId}" aria-label="학생 작업" data-tip="학생 작업">${icon('users')}</a>`}<span class="save" id="save" aria-live="polite"></span></div>
   <div class="ed-wrap"><div><div class="palette" id="palette" role="toolbar" aria-label="블록 넣기">${PALETTE.map(([t, n, , ic], i) => `<button class="pal" data-ins="${i}" aria-label="${n} 넣기" data-tip="${n}">${icon(ic || t)}</button>`).join('')}</div>
   <p class="k-hint palette__hint" id="palette-hint">글자를 드래그해서 고르면 굵게·기울임·링크·글자색·형광·수식을 고를 수 있습니다. 빈 줄에서 / 를 쳐도 넣을 블록 목록이 열립니다.</p>
   <div id="editor"></div></div><aside class="live" id="live" aria-label="학생 화면 미리 보기"></aside></div><div id="pane" hidden></div></main>`;
@@ -296,6 +297,27 @@ async function insertBlock([type, , data]) {
   dirty(); clearTimeout(saveT); saveT = setTimeout(save, 1500);
 }
 
+// ── PDF·이미지 가져오기: 쪽마다 장 하나(그림 + 빈 학습지 설명). 그림 저장소(window.kImageStore)가 있을 때만 단추가 보인다. 한 번에 취소 가능 ──
+let importUndo = null;
+async function runImport(files) {
+  if (!files.length) return;
+  if (mode !== 'edit') await setMode('edit');
+  const before = (await editor.save()).blocks;
+  $('#import-pages').disabled = true;
+  try {
+    const { blocks, pages } = await importPages(files, { onProgress: p => status(p.text) });
+    importUndo = before;
+    const hasText = before.some(b => b.type !== 'paragraph' || String(b.data?.text || '').replace(/<[^>]+>|&nbsp;/g, '').trim());
+    await applySlides(hasText ? [...before, { id: 'x' + Date.now().toString(36), type: 'slide', data: {} }, ...blocks] : blocks, 0, '');
+    $('#import-undo').hidden = false;
+    toast(`${pages}쪽을 장으로 가져왔습니다. 쪽마다 학습지 설명 자리가 비어 있습니다. 마음에 안 들면 [가져오기 취소].`);
+  } catch (err) { status(isDirty ? '바뀐 내용 저장 전' : '저장됨', isDirty); toast('가져오지 못했습니다(문서는 그대로입니다): ' + err.message); }
+  finally { $('#import-pages').disabled = false; $('#import-file').value = ''; }
+}
+if (canImport() && !note) $('#import-pages').hidden = false;
+$('#import-file').addEventListener('change', e => runImport([...e.target.files]));
+$('#import-undo').addEventListener('click', async () => { if (!importUndo) return; const b = importUndo; importUndo = null; $('#import-undo').hidden = true; await applySlides(b, 0, ''); toast('가져오기를 취소했습니다.'); });
+
 // ── 노션에서 가져오기 (note.kakainfo.com/api/import → kaká 블록, PLATFORM-DESIGN §8.16) ──
 const NOTE_API = 'https://note.kakainfo.com/api/import';
 const SKIP_NAME = { child_database: '노션 데이터베이스', table_of_contents: '목차', breadcrumb: '이동 경로', lang_page: '언어 페이지', unsupported: '노션 전용 블록' };
@@ -356,6 +378,7 @@ document.addEventListener('click', async e => {
   }
   if (b.dataset.ins) return insertBlock(PALETTE[b.dataset.ins]);
   if (b.id === 'notion') return importNotion();
+  if (b.id === 'import-pages') return $('#import-file').click();
   if (b.id === 'note-set') return noteSettings();
   if (b.id === 'present') {
     if (isDirty || saving) { clearTimeout(saveT); await save(); }
