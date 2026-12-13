@@ -3,7 +3,7 @@
 import { esc, chip, db, collection, getDocs, doc, addDoc, updateDoc, deleteDoc, query, where, serverTimestamp, toast, dialog } from './k.js?v=1203';
 import { deleteField } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { ms, lockOf } from './exam-assign-core.js?v=1216';
-import { assignDialog, lockDialog, deleteAssign } from './exam-assign.js?v=1217';
+import { assignDialog, lockDialog, deleteAssign, toggleReveal, openNow, formDialog } from './exam-assign.js?v=1226';
 import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 
 export { lockOf };
@@ -33,14 +33,14 @@ const DOTS = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor
 const more = (items, tip = '더보기') => `<details class="em-more"><summary class="k-ibtn" data-tip="${esc(tip)}" aria-label="${esc(tip)}">${DOTS}</summary><div class="em-menu">${items.join('')}</div></details>`;
 const mi = (attr, text, danger = false) => `<button type="button" class="em-mi${danger ? ' is-danger' : ''}" ${attr}>${esc(text)}</button>`;
 const stateOf = a => asOpen(a) ? 'live' : ms(a.lockEnd) && ms(a.lockEnd) <= Date.now() ? 'done' : lockOf(a) ? 'wait' : 'none';
-const asRow = a => {
+const asRow = (a, e) => {
   const st = stateOf(a), when = lockLabel(a) || (st === 'done' ? (() => { const d = new Date(ms(a.lockStart)); return `${d.getMonth() + 1}/${d.getDate()} ${hm(ms(a.lockStart))}~${hm(ms(a.lockEnd))}`; })() : '');
   const note = [a.code ? '코드 ' + esc(a.code) : '', a.duration > 0 ? Number(a.duration) + '분' : '제한 없음'].filter(Boolean).join(' · ');
   const id = esc(a.id);
   return `<li><span>${esc(a.grade ? a.grade + '학년 ' : '')}${esc(a.class)}반</span>
     <span>${st === 'live' ? chip('live', '진행 중') : st === 'wait' ? chip('', '시작 전') : st === 'done' ? '<span class="t-small k-muted">종료</span>' : '<span class="t-small k-muted">시간 미정</span>'}${when ? ` <span class="t-small k-muted">${esc(when)}</span>` : ''}</span>
-    <span class="t-small k-muted">${note}</span>
-    <span class="em-end">${st === 'live' || st === 'wait' ? `<button type="button" class="k-btn k-btn--sm k-btn--ghost" data-em-live="${id}">현황</button>` : ''}${st === 'live' ? `<button type="button" class="k-btn k-btn--sm k-btn--ghost" data-em-end="${id}">시험 종료</button>` : `<button type="button" class="k-btn k-btn--sm k-btn--ghost" data-em-lock="${id}">${st === 'none' ? '시간 설정' : '시간 변경'}</button>`}${more([mi(`data-em-asdel="${id}"`, '이 반에서 시험 빼기', true)])}</span></li>`;
+    <span class="t-small k-muted">${note}${a.revealAnswers ? ' · 정답 공개' : ''}</span>
+    <span class="em-end">${st === 'live' || st === 'wait' ? `<button type="button" class="k-btn k-btn--sm k-btn--ghost" data-em-live="${id}">현황</button>` : ''}${st === 'live' ? `<button type="button" class="k-btn k-btn--sm k-btn--ghost" data-em-end="${id}">시험 종료</button>` : `<button type="button" class="k-btn k-btn--sm k-btn--ghost" data-em-lock="${id}">${st === 'none' ? '시간 설정' : '시간 변경'}</button>`}${more([st !== 'live' ? mi(`data-em-open="${id}"`, '지금 바로 열기') : '', (Array.isArray(e.forms) && e.forms.length) ? mi(`data-em-form="${id}"`, '시험지 유형 정하기') : '', mi(`data-em-reveal="${id}"`, a.revealAnswers ? '정답 공개 끄기' : '정답 공개하기'), mi(`data-em-asdel="${id}"`, '이 반에서 시험 빼기', true)].filter(Boolean))}</span></li>`;
 };
 const link = (courseId, text, hash, extra = '') => `<a class="k-btn k-btn--sm k-btn--ghost" href="../admin.html?course=${q(courseId)}#${hash}">${text}${extra}</a>`;
 function examItem(e, courseId, fold) {
@@ -52,7 +52,7 @@ function examItem(e, courseId, fold) {
     <p class="k-muted t-small as-sub">${meta}</p>
     <div class="em-act">${fold ? `<button type="button" class="k-btn k-btn--sm" data-em-set="${eid}">이 과목에 추가</button>` : ''}<button type="button" class="k-btn k-btn--sm k-btn--ghost" data-em-ques="${eid}">문제</button><button type="button" class="k-btn k-btn--sm k-btn--ghost" data-em-assign="${eid}">반에 내기</button><button type="button" class="k-btn k-btn--sm k-btn--ghost" data-em-result="${eid}">결과</button><button type="button" class="k-btn k-btn--sm k-btn--ghost" data-em-grade="${eid}">채점${e.pending ? ` <span class="k-muted">${e.pending}</span>` : ''}</button>
       ${more([mi(`data-em-edit="${eid}"`, '이름·설명·유형 수정'), fold ? '' : mi(`data-em-unset="${eid}"`, '이 과목에서 빼기'), mi(`data-em-del="${eid}"`, '시험 삭제', true)])}</div>
-    ${e.assigns.length ? `<ul class="em-as">${e.assigns.map(asRow).join('')}</ul>` : ''}</section>`;
+    ${e.assigns.length ? `<ul class="em-as">${e.assigns.map(a => asRow(a, e)).join('')}</ul>` : ''}</section>`;
 }
 
 export const EXAM_CSS = `.em-act { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin: 0 0 var(--space-3); }
@@ -68,6 +68,7 @@ export const EXAM_CSS = `.em-act { display: flex; flex-wrap: wrap; align-items: 
   .em-mi { display: block; width: 100%; text-align: left; padding: 7px 10px; border: 0; border-radius: 4px; background: none; color: var(--ink); font: 500 14px/20px var(--font-sans); cursor: pointer; }
   .em-mi:hover, .em-mi:focus-visible { background: var(--surface-2); }
   .em-mi.is-danger { color: var(--danger); }
+  .em-fs { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 4px 0; border-bottom: 1px solid var(--line); }
   .chk-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; font: 500 14px/20px var(--font-sans); }
   .em-fold > summary { cursor: pointer; font: 500 14px/24px var(--font-sans); color: var(--ink-2); }
   .em-fold .as-item { margin-top: var(--space-4); }`;
@@ -127,6 +128,15 @@ export async function onExamClick(b, { course, state, render, openResult, openGr
     const e = find(d.emAssign); if (!e) return true;
     if (await assignDialog(e, course)) { Object.assign(state, await loadExamManage(course)); render(); }
     return true;
+  }
+  if (d.emReveal || d.emOpen || d.emForm) {
+    const id = d.emReveal || d.emOpen || d.emForm, hit = [...state.mine, ...state.rest].flatMap(e => e.assigns.map(a => [e, a])).find(([, a]) => a.id === id); if (!hit) return true;
+    const [e, a] = hit;
+    try {
+      if (d.emReveal) await toggleReveal(a); else if (d.emOpen) await openNow(a);
+      else { const r = await formDialog(a, e); if (r) Object.assign(a, r); }
+    } catch (err) { toast('저장하지 못했어요: ' + (err.code || err.message)); }
+    render(); return true;
   }
   if (d.emLock || d.emAsdel) {
     const a = [...state.mine, ...state.rest].flatMap(e => e.assigns).find(x => x.id === (d.emLock || d.emAsdel)); if (!a) return true;

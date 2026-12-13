@@ -1,7 +1,8 @@
 // 시험 관리(admin.html) — 배정 관리·결과 조회. admin.html 안의 스크립트를 나눈 것(2026-12-12): 동작은 그대로.
 import { db, auth } from './firebase-config.js';
 import { collection, getDocs, deleteDoc, doc, query, where, orderBy, getDoc, serverTimestamp, writeBatch, updateDoc, deleteField } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { COMCI, periodTimes, hm as hmMin } from './k/now-class.js';
+import { hm as hmMin } from './k/now-class.js';
+import { loadTimetable as loadTT, ttSlot, periodLabel } from './k/exam-timetable.js?v=1226';
 import { ST } from './admin-state.js?v=20261213a';
 import { confirmDialog, showLoading, toast } from './admin-core.js?v=20261213a';
 import { asOpen, hm, lockLabel, lockLive, lockOf, tsOf } from './admin-legacy.js?v=20261213a';
@@ -219,36 +220,8 @@ import { escHtml, jsArg } from './admin-grade.js?v=20261213a';
   // ── 교시로 시험 시간 넣기(§8.37): 수업일지(classnote) 시간표 = 교시 시각 + 내 수업(날짜·교시·반).
   // k.js loadNowClass와 같은 캐시(localStorage kaka_tt, 2시간). 시간표가 없으면 교시 칸을 안 보인다(직접 입력만).
   var _tt = null; // var: 시험 관리가 처음 탭을 그릴 때(이 줄보다 먼저) 불릴 수 있다
-  async function loadTimetable() {
-    if (_tt) return _tt;
-    try {
-      const uid = auth.currentUser?.uid; if (!uid) return null;
-      const p = await getDoc(doc(db, 'classlog_users', uid));
-      const { schoolCode, teacherId } = p.exists() ? p.data() : {};
-      if (!schoolCode || !teacherId) return null;
-      const KEY = 'kaka_tt', id = `${schoolCode}:${teacherId}`, now = Date.now(), today = new Date(now + 9 * 3600000).toISOString().slice(0, 10);
-      let tt = null; try { tt = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch {}
-      if (!tt || tt.id !== id || now - tt.at > 2 * 3600000 || !tt.lessons.some(l => l.date >= today)) {
-        const r = await fetch(`${COMCI}?code=${encodeURIComponent(schoolCode)}&teacher=${encodeURIComponent(teacherId)}`, { signal: AbortSignal.timeout(5000) });
-        const d = await r.json();
-        if (r.ok && d.lessons) {
-          tt = { id, at: now, times: d.times || [], lessons: d.lessons.map(l => ({ date: l.date, period: l.period, grade: l.grade, class: l.class, subjectName: l.subjectName })) };
-          try { localStorage.setItem(KEY, JSON.stringify(tt)); } catch {}
-        }
-      }
-      if (!tt || tt.id !== id) return null;
-      _tt = { periods: periodTimes(tt.times), lessons: tt.lessons };
-      return _tt;
-    } catch { return null; }
-  }
-  function nvGC(v) { return String(v ?? '').replace(/학년|반/g, '').trim(); }
-  // 그날 그 반 수업 교시(내 시간표). 여러 번이면 첫 교시.
-  function ttSlot(tt, a, day) {
-    const ls = tt.lessons.filter(l => l.date === day && nvGC(l.grade) === nvGC(a.grade) && nvGC(l.class) === nvGC(a.class)).sort((x, y) => x.period - y.period);
-    const per = ls.length && tt.periods.find(p => p.p === ls[0].period);
-    return per ? { p: per.p, start: per.start, end: per.end } : null;
-  }
-  function periodOpts(tt) { return tt.periods.map(p => `<option value="${p.p}">${p.p}교시 ${hmMin(p.start)}~${hmMin(p.end)}</option>`).join(''); }
+  async function loadTimetable() { if (!_tt) _tt = await loadTT(db, auth); return _tt; }
+  function periodOpts(tt) { return tt.periods.map(p => `<option value="${p.p}">${periodLabel(p)}</option>`).join(''); }
   window.onLockPeriod = (ids) => {
     ids = idList(ids);
     const sel = document.getElementById('lk_per'), v = sel?.value || '', tt = _tt;
