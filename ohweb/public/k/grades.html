@@ -6,16 +6,16 @@
 <title>채점 · kaká</title>
 <link rel="icon" href="https://kakainfo.com/kaka/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://kakainfo.com/kaka/kaka.css?v=1131">
-<link rel="stylesheet" href="k.css?v=1128">
+<link rel="stylesheet" href="k.css?v=1213">
 </head>
 <body>
 <script type="module">
 // 채점 목록(PLATFORM-DESIGN §8.38·§8.39) — 옛 score.html 목록 화면을 kaká로: 평가 목록·새 평가·시험에서 가져오기·학기 성적·감점 사유.
 // 데이터는 그대로(score_assessments·score_results·score_templates). 옛 score.html 은 여기로 넘긴다.
 // 화면 본체는 grades-view.js(과목 화면 #sem·#list·#abs 도 같은 것). 여기는 머리·제목만 단다.
-import { courseHead } from './course-head.js?v=1223';
+import { courseHead } from './course-head.js?v=1226';
 import { header, requireAdmin, $, db, doc, getDoc } from './k.js?v=1203';
-import { mountGrades } from './grades-view.js?v=1228';
+import { mountGrades } from './grades-view.js?v=1229';
 
 await requireAdmin();
 const P = new URLSearchParams(location.search);

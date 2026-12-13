@@ -134,7 +134,8 @@ export function gradeView(st, course) {
     <div class="eg-pubs">${pub}</div>${aiExamBar(st)}${modes}${mode === 'q' ? `<div class="er-cls">${chips}</div>` : ''}${body}`;
 }
 export const GRADE_CSS = `.eg-pubs { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 var(--space-4); }
-  .eg-pub { display: flex; align-items: center; gap: var(--space-2); padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+  .eg-pub { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .eg-pubs { flex-direction: column; gap: 0; }
   .eg-q { padding: 10px 0 var(--space-3); border-top: 1px solid var(--line); }
   .eg-bar, .eg-q { max-width: 760px; }
   .eg-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); }

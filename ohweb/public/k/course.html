@@ -6,7 +6,7 @@
 <title>과목 · kaká</title>
 <link rel="icon" href="https://kakainfo.com/kaka/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://kakainfo.com/kaka/kaka.css?v=1131">
-<link rel="stylesheet" href="k.css?v=1128">
+<link rel="stylesheet" href="k.css?v=1213">
 <style>
   #body a:not(.k-btn):not(.k-ibtn):not(.k-lesson__title) { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
   #body a:not(.k-btn):not(.k-ibtn):not(.k-lesson__title):hover { text-decoration-color: currentColor; }
@@ -73,14 +73,14 @@ import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
 import { examGradeRows } from './exam-status.js?v=1213';
 import { loadPlan, planView, openAreas, onPlanClick, weekSelect, loadScoreStatus, scoreHref, setScoreBase, PLAN_CSS } from './assess-view.js?v=1225';
 import { weekLabel, areaBase } from './assess-plan.js?v=1201';
-import { courseHead } from './course-head.js?v=1223';
+import { courseHead } from './course-head.js?v=1226';
 import { loadExamManage, examManageView, onExamClick, EXAM_CSS } from './exam-manage.js?v=1226';
 import { loadResult, resultView, onResultClick, RESULT_CSS } from './exam-result.js?v=1229';
-import { mountGrades } from './grades-view.js?v=1228';
-import { mountGrade, unmountGrade } from './grade-view.js?v=1225';
+import { mountGrades } from './grades-view.js?v=1229';
+import { mountGrade, unmountGrade } from './grade-view.js?v=1226';
 import { newLiveState, liveView, startLive, stopLive, onLiveClick, LIVE_CSS } from './exam-live.js?v=1222';
 import { loadQuestions, questionView, onQuestionClick, onQuestionChange, QUESTION_CSS } from './exam-question.js?v=1231';
-import { loadGrade, gradeView, onGradeClick, onGradeChange, watchAiJob, translateMissing, pendingStudent, GRADE_CSS } from './exam-grade.js?v=1227';
+import { loadGrade, gradeView, onGradeClick, onGradeChange, watchAiJob, translateMissing, pendingStudent, GRADE_CSS } from './exam-grade.js?v=1228';
 document.head.insertAdjacentHTML('beforeend', `<style>${PLAN_CSS}${EXAM_CSS}${RESULT_CSS}${GRADE_CSS}${QUESTION_CSS}${LIVE_CSS}</style>`);
 
 await requireAdmin();

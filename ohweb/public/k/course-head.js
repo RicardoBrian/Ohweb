@@ -16,6 +16,8 @@ const mainHref = (id, k) => k === 'record' ? SUB.record[0][2](id) : `course.html
 const at = (base, p) => !base ? p : p.startsWith('../') ? p.slice(3) : base + p;
 
 const CSS = `.ch-tabs { max-width: 640px; }
+  .k-page__head:has(+ .ch-tabs) { margin-bottom: var(--space-2); }
+  .k-page__head:has(+ .ch-tabs) .t-display { margin: 0; }
   .k-select[hidden], .k-tabs[hidden] { display: none !important; }
   #kCourseHead ~ #section-exam > .section-header { display: none; }
   .ch-tabs a.k-tab { text-decoration: none; color: inherit; display: inline-flex; align-items: center; }

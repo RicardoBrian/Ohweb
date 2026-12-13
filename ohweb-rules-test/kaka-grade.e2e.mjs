@@ -298,7 +298,7 @@ try {
   const tt = await waitDoc('score_templates/T1', d => d.items?.length === 2);
   ok('감점 사유 저장', tt.items[1].code === 'A2' && /기한 초과/.test(await page.textContent('#body')));
   await page.click('[data-tab="list"]');
-  await page.click('#b-new');
+  await page.click('#b-add'); await page.click('#b-new');
   await page.fill('.g-modal #af-title', '포트폴리오');
   await page.click('.g-modal #af-add'); await page.fill('.g-modal .r [data-c=label]', '완성도'); await page.fill('.g-modal .r [data-c=max]', '5');
   await page.check(`.g-modal .af-cls input[value="${CK1}"]`);
@@ -320,8 +320,8 @@ try {
     await setDoc(doc(db, 'exams/E2'), { title: '2반 퀴즈' });
     await setDoc(doc(db, 'exam_questions/Q3'), { examId: 'E2', order: 1, type: 'mc', points: 5, title: '정보란', options: ['가', '나'] });
     await setDoc(doc(db, 'exam_assignments/AS2'), { examId: 'E2', schoolName: 'S중', grade: '1', class: '2' }); });
-  await page.reload(); await page.waitForSelector('#b-imp');
-  await page.click('#b-imp'); await page.click('#b-exam');
+  await page.reload(); await page.waitForSelector('#b-add');
+  await page.click('#b-add'); await page.click('#b-exam');
   await page.waitForSelector('.g-modal #fe-ok');
   ok('시험에서 가져오기: 이미 있는 시험은 못 고름', (await page.getAttribute('.g-modal #fe option[value="E1"]', 'disabled')) !== null);
   await page.selectOption('.g-modal #fe', 'E2'); await page.click('.g-modal #fe-ok');
