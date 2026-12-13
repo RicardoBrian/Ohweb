@@ -457,7 +457,7 @@ import('./k/k.js?v=1203').then(async m => {
         </div>
         <div style="margin-bottom:12px;">
           <label style="font-size:0.78rem;font-weight:700;color:var(--sub);display:block;margin-bottom:4px;">이미지 (선택)</label>
-          <div id="q_imgDrop" onclick="document.getElementById('q_imgFile').click()" style="border:2px dashed var(--border-card);border-radius:10px;padding:14px;text-align:center;font-size:0.82rem;color:var(--sub);cursor:pointer;margin-bottom:6px;">
+          <div id="q_imgDrop" onclick="qImgPick()" style="border:2px dashed var(--border-card);border-radius:10px;padding:14px;text-align:center;font-size:0.82rem;color:var(--sub);cursor:pointer;margin-bottom:6px;">
             이미지를 여기에 끌어다 놓거나 눌러서 고르세요 (구글 드라이브에 저장)
           </div>
           <input type="file" id="q_imgFile" accept="image/*" class="hidden" onchange="onQImgFile(this.files[0]);this.value='';">

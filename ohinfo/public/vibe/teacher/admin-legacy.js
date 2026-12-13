@@ -4,7 +4,7 @@ import { collection, addDoc, getDocs, deleteDoc, doc, query, where, orderBy, set
 import { ST } from './admin-state.js?v=20261213a';
 import { confirmDialog, nv, showLoading, toast, translateClassFields, translateTexts } from './admin-core.js?v=20261213a';
 import { distinctSorted } from './admin-people.js?v=20261213a';
-import { deleteQuestionDoc, loadExamList, saveQuestionDoc } from './admin-exam.js?v=20261213a';
+import { deleteQuestionDoc, loadExamList, saveQuestionDoc } from './admin-exam.js?v=20261213b';
 import { tsMs } from './admin-assign.js?v=20261213a';
 import { live } from './admin-live.js?v=20261213b';
 import { escHtml, jsArg } from './admin-grade.js?v=20261213a';
