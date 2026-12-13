@@ -108,7 +108,7 @@ const kCid = new URLSearchParams(location.search).get('course') || '', kHash0 = 
 import('./k/k.js?v=1203').then(async m => {
   document.querySelector('header.k-header').outerHTML = m.header(kCid ? 'course' : '', kCid, 'k/');
   if (!kCid) return;
-  const [{ courseHead }, { auth }, { onAuthStateChanged }] = await Promise.all([import('./k/course-head.js?v=1223'), import('./firebase-config.js'), import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js')]);
+  const [{ courseHead }, { auth }, { onAuthStateChanged }] = await Promise.all([import('./k/course-head.js?v=1226'), import('./firebase-config.js'), import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js')]);
   await new Promise(r => { const off = onAuthStateChanged(auth, u => { if (u) { off(); r(); } }); });
   const snap = await m.getDoc(m.doc(m.db, 'courses', kCid));
   if (snap.exists() && !document.getElementById('kCourseHead')) document.querySelector('.wrap')?.insertAdjacentHTML('afterbegin', `<div id="kCourseHead">${courseHead({ id: kCid, ...snap.data() }, 'assess', /^#grade=/.test(kHash0) ? 'grade' : 'exam', { base: 'k/' })}</div>`);
