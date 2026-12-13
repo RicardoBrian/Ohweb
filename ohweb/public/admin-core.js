@@ -21,16 +21,8 @@ import { initExamSection } from './admin-exam.js?v=20261213a';
   export function showLoading(v) { document.getElementById('loadingOverlay').style.display = v ? 'flex' : 'none'; }
 
   // ── 번역 (Netlify Function 경유) ──
-  export async function translateTexts(texts, targetLang) {
-    const res = await fetch('/api/translate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ texts, targetLang, sourceLang: 'ko' })
-    });
-    const data = await res.json();
-    if (!res.ok || data.error || !data.translations) throw new Error(data.error || `HTTP ${res.status}`);
-    return data.translations.map(t => t.text);
-  }
+  import { translateTexts } from './k/exam-question-core.js?v=1221';
+  export { translateTexts };
   // name/desc/ex 를 zh/ru/en 으로 번역해 {nameZh,nameRu,nameEn,descZh,...,exZh,...} 반환
   // (언어별로 개별 실패해도 나머지는 살린다 — 실패한 언어만 빈 값)
   // columns(칼럼형 게시판의 칼럼 이름)도 같이 번역해 columnsZh/Ru/En 으로 돌려준다.

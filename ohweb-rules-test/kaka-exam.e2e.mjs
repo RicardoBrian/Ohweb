@@ -184,10 +184,11 @@ try {
   await p.waitForFunction(() => !document.querySelector('.em-x[data-exam="EXF"] .em-as'), null, { timeout: 10000 });
   ok('배정 지우기: 문서 삭제·줄 사라짐', !(await readDoc(`exam_assignments/${a0.id}`)));
   // 무거운 화면으로 갔다가 돌아오기
-  await p.click('.em-x[data-exam="EXA"] a[href*="tab=questions"]');
+  await p.click('.em-x[data-exam="EXA"] [data-em-ques]'); await p.waitForSelector('[data-eq-back]', { timeout: 10000 });
+  await p.click('a[href*="tab=questions"]'); // 문제 화면의 [CSV로 한꺼번에 · 그림 올리기]
   await p.waitForFunction(() => location.pathname.endsWith('/admin.html'), null, { timeout: 15000 });
   await p.waitForFunction(() => document.getElementById('examTab-questions') && !document.getElementById('examTab-questions').classList.contains('hidden'), null, { timeout: 20000 });
-  ok('문제 단추 → admin.html 문제 관리가 그 시험으로 열림', await p.evaluate(() => document.getElementById('exam_ctx')?.value === 'EXA'));
+  ok('문제 화면의 CSV·그림 링크 → admin.html 문제 관리가 그 시험으로 열림', await p.evaluate(() => document.getElementById('exam_ctx')?.value === 'EXA'));
   ok('admin.html 위에 같은 과목 머리 + [시험 관리] 현재', await p.waitForSelector('#kCourseHead a[data-sub="exam"][aria-current="page"]', { timeout: 15000 }).then(() => true).catch(() => false));
   await p.click('#kCourseHead a[data-sub="exam"]');
   await p.waitForSelector('.em-x', { timeout: 15000 });
