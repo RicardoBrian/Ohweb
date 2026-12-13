@@ -28,6 +28,9 @@
   .ls .k-lesson__title:hover { text-decoration: underline; text-underline-offset: 3px; }
   .ls .k-lesson__meta { display: block; margin: 0; }
   .k-lesson__none { font: 400 12px/24px var(--font-sans); color: var(--ink-3); margin-left: 6px; }
+  .fgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4) var(--space-5); max-width: 640px; margin-bottom: var(--space-4); }
+  .fgrid .full { grid-column: 1 / -1; }
+  @media (max-width: 520px) { .fgrid { grid-template-columns: minmax(0, 1fr); } }
   .unit__cap { margin-left: auto; padding-right: 90px; font: 500 12px/24px var(--font-sans); color: var(--ink-3); }
   .ls__end { display: flex; align-items: center; gap: 2px; }
   .ls__end .k-ibtn { width: 26px; height: 26px; }
@@ -60,7 +63,7 @@
   .ab-l li { padding: 2px 0; }
   .ab-l .is-on { color: var(--ink-3); }
   .k-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .form { display: grid; gap: var(--space-4); max-width: 480px; margin-bottom: var(--space-6); }
+  .form { display: grid; gap: var(--space-4); max-width: 640px; margin-bottom: var(--space-5); padding-bottom: var(--space-5); border-bottom: 1px solid var(--line); }
   .k-dialog .chk { display: flex; gap: var(--space-2); align-items: center; color: var(--danger); font: 500 14px/20px var(--font-sans); }
 </style>
 </head>
@@ -326,13 +329,15 @@ function vSetup() {
   const f = (key, label, value, hint = '', type = 'text') => `<label class="k-field"><span class="k-label">${label}</span><input class="k-input" name="${key}" type="${type}" value="${esc(value)}" autocomplete="off">${hint ? `<span class="k-hint">${hint}</span>` : ''}</label>`;
   const i = course.i18n || {};
   return `<form class="form" id="setup">
-    ${f('name', '과목 이름', course.name, `번역: ${[i.zh, i.ru, i.en].filter(Boolean).map(esc).join(' · ') || '없음'}. 이름을 바꾸면 다시 번역합니다.`)}
-    ${f('grade', '학년', course.grade, '학생 계정의 학년과 같게 씁니다.')}
-    ${f('classes', '듣는 반', course.classes.join(', '), '쉼표로 나눕니다. 반을 빼도 그 반의 공개 기록은 남습니다.')}
-    ${f('schoolName', '학교', course.schoolName, '학생 계정의 학교 이름과 같게 씁니다.')}
+    <div class="fgrid">
+    <div class="full">${f('name', '과목 이름', course.name, `번역: ${[i.zh, i.ru, i.en].filter(Boolean).map(esc).join(' · ') || '없음'} · 이름을 바꾸면 다시 번역합니다`)}</div>
+    ${f('schoolName', '학교', course.schoolName, '학생 계정의 학교 이름과 같게')}
+    ${f('grade', '학년', course.grade, '학생 계정의 학년과 같게')}
+    <div class="full">${f('classes', '듣는 반', course.classes.join(', '), '쉼표로 나눕니다. 반을 빼도 그 반의 공개 기록은 남습니다')}</div>
     ${f('year', '학년도', course.year, '', 'number')}
     ${f('semester', '학기', course.semester, '', 'number')}
-    <div class="row"><button class="k-btn k-btn--primary">설정 저장</button></div></form>
+    </div>
+    <div class="row"><button class="k-btn k-btn--primary">저장</button></div></form>
     <section class="k-section"><h2 class="k-section__title">${course.status === 'archived' ? '지난 과목' : '학기가 끝나면'}</h2>
       <p class="k-muted" style="margin:0">${course.status === 'archived' ? '오늘 화면에 다시 보이게 할 수 있습니다.' : '지난 과목으로 옮기면 오늘 화면에서 빠집니다. 자료는 그대로 남습니다.'}</p>
       <div class="row"><button class="k-btn" id="archive">${course.status === 'archived' ? '다시 쓰기' : '지난 과목으로 옮기기'}</button>
