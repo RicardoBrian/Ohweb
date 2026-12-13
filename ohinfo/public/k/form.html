@@ -72,10 +72,10 @@ const $ = s => document.querySelector(s);
 
 // 파일 첨부: 옛 화면과 같은 Apps Script → 선생님 드라이브 '과제 제출' 폴더
 const FILE_UPLOAD_URL = 'https://script.google.com/macros/s/AKfycbzepbMXVCYAwoBcmFbmWQWRes1bSGfvhVHKGFNX6VHanVy-1mirxLkyHlROp0-agBX2/exec';
-const FILE_UPLOAD_SECRET = 'ohweb-upload-2026';
+const upToken = async () => { await authReady(); const { auth } = await import('/firebase-config.js'); return auth.currentUser ? auth.currentUser.getIdToken() : ''; }; // 올리는 사람 확인: 비밀 값 대신 로그인 토큰(Apps Script가 확인)
 const b64 = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(f); });
 async function upload(file, folder, filename) {
-  const res = await fetch(FILE_UPLOAD_URL, { method: 'POST', body: JSON.stringify({ secret: FILE_UPLOAD_SECRET, folder, filename, mimeType: file.type || 'application/octet-stream', base64: await b64(file) }) });
+  const res = await fetch(FILE_UPLOAD_URL, { method: 'POST', body: JSON.stringify({ idToken: await upToken(), folder, filename, mimeType: file.type || 'application/octet-stream', base64: await b64(file) }) });
   const d = await res.json().catch(() => null);
   if (!d || d.error || !d.url) throw new Error(d?.error || 'HTTP ' + res.status);
   return { name: file.name, url: d.url };

@@ -580,9 +580,8 @@ async function reportComciFailure(e, noRegister) {
       uid: S.user.uid, email: S.user.email, teacherName: p.teacherName, schoolName: p.schoolName,
       kind: 'bug', text, view: 'auto', ua: navigator.userAgent.slice(0, 160), createdAt: serverTimestamp(),
     });
-    fetch(GAS_URL, { method: 'POST', body: JSON.stringify({
-      secret: GAS_SECRET, action: 'notify', studentName: `[수업일지 자동 진단] ${p.teacherName}`, school: p.schoolName, grade: '', class: '', number: '', preview: text,
-    }) }).catch(() => {});
+    gasNotify({ studentName: `[수업일지 자동 진단] ${p.teacherName}`, school: p.schoolName, grade: '', class: '', number: '', preview: text,
+    }).catch(() => {});
   } catch (err) { console.warn('[comci 자동 보고 실패]', err); }
 }
 const needWeek = (w) => w && !S.tt.has(w.r) && !S.ttFail.has(w.r);
@@ -1545,10 +1544,9 @@ async function checkComciSync() {
   const day = todayISO();
   if (store.get('classlog:sync-warn') === day) return;
   store.set('classlog:sync-warn', day);
-  fetch(GAS_URL, { method: 'POST', body: JSON.stringify({
-    secret: GAS_SECRET, action: 'notify', studentName: '[수업일지 경고] 컴시간 자동 확인', school: '', grade: '', class: '', number: '',
+  gasNotify({ studentName: '[수업일지 경고] 컴시간 자동 확인', school: '', grade: '', class: '', number: '',
     preview: S.sync.warn + '\n앱 → 승인 관리 → "지금 다시 확인"을 누르면 다시 켜고 실행해요.',
-  }) }).catch(() => {});
+  }).catch(() => {});
 }
 function renderSync() {
   const box = $('syncBox'); const s = S.sync;
@@ -1666,7 +1664,13 @@ $('adminSeg').onclick = (e) => {
 /* ───────── 피드백(질문방과 같은 Apps Script → 텔레그램 알림) ───────── */
 // ohinfo 질문방(qna.html)이 쓰는 웹앱을 그대로 쓴다. 알림이 실패해도 Firestore 에는 남는다.
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbzepbMXVCYAwoBcmFbmWQWRes1bSGfvhVHKGFNX6VHanVy-1mirxLkyHlROp0-agBX2/exec';
-const GAS_SECRET = 'ohweb-upload-2026';
+// 알림 보내기: 비밀 값 대신 로그인 토큰(Apps Script 가 확인). 로그인 전이면 조용히 건너뜀.
+async function gasNotify(payload) {
+  await sdkReady;
+  if (!auth.currentUser) return;
+  const idToken = await auth.currentUser.getIdToken();
+  return fetch(GAS_URL, { method: 'POST', body: JSON.stringify({ idToken, action: 'notify', ...payload }) });
+}
 function openFeedback() {
   if (S.profile?.status !== 'approved') { toast('승인된 뒤에 보낼 수 있어요'); return; }
   $('fbText').value = ''; $('fbCount').textContent = '0'; setSeg('fbKind', 'idea');
@@ -1686,11 +1690,10 @@ $('fbSend').onclick = async () => {
       uid: S.user.uid, email: S.user.email, teacherName: p.teacherName, schoolName: p.schoolName,
       kind, text, view: S.view, ua: navigator.userAgent.slice(0, 160), createdAt: serverTimestamp(),
     });
-    fetch(GAS_URL, { method: 'POST', body: JSON.stringify({
-      secret: GAS_SECRET, action: 'notify',
+    gasNotify({
       studentName: `[수업일지 ${FB_KIND[kind]}] ${p.teacherName}`, school: p.schoolName, grade: '', class: '', number: '',
       preview: `${text}\n— ${p.teacherName} (${p.schoolName}, ${S.user.email})`,
-    }) }).catch(() => {}); // 알림 실패는 조용히(기록은 이미 저장됨)
+    }).catch(() => {}); // 알림 실패는 조용히(기록은 이미 저장됨)
     S.fbAt = Date.now();
     $('fbModal').classList.remove('show'); toast('보냈어요. 고맙습니다!');
   } catch (e) { toast('보내기 실패: ' + e.code); }
