@@ -190,8 +190,8 @@ function paintBar() {
   if (!nDisp) onlyDisp = false;
   $('#acts').innerHTML = [
     nDisp ? `<button class="k-btn ${onlyDisp ? 'k-btn--primary' : 'k-btn--ghost'}" id="b-disp" aria-pressed="${onlyDisp}">이의신청만 ${nDisp}</button>` : '',
-    isExam ? `<button class="k-btn k-btn--ghost" id="b-resync" data-tip="공개한 학생의 시험 점수를 점수 확인과 다시 맞춥니다">다시 맞추기</button>` : `<button class="k-btn k-btn--ghost" id="b-drive" data-tip="구글 드라이브 폴더의 제출 파일을 학번으로 학생에게 붙입니다">${icon('link', 16)} 제출물</button>`,
-    !isExam ? `<button class="k-btn k-btn--ghost" id="b-file" data-tip="점수를 CSV·엑셀로 내려받거나 한꺼번에 올립니다">${icon('upload', 16)} 점수 파일</button>` : '',
+    isExam ? `<button class="k-btn k-btn--ghost" id="b-resync" data-tip="공개한 학생의 시험 점수를 점수 확인과 다시 맞춥니다">다시 맞추기</button>` : `<button class="k-ibtn" id="b-drive" data-tip="제출물 연결 — 구글 드라이브 폴더의 제출 파일을 학번으로 학생에게 붙입니다" aria-label="제출물 연결">${icon('link', 18)}</button>`,
+    !isExam ? `<button class="k-ibtn" id="b-file" data-tip="점수 파일 — CSV·엑셀로 내려받거나 한꺼번에 올립니다" aria-label="점수 파일">${icon('upload', 18)}</button>` : '',
     canAuto ? `<button class="k-btn" id="b-auto">${icon('check', 16)} 자동 확인</button>` : '',
     !isExam && crits.some(c => c.levels?.length) && (canAuto || canAiForm) ? '<button class="k-btn k-btn--ghost" id="b-fill">빈 칸에 제안 넣기</button>' : '',
     canAiForm || canAiExam ? `<button class="k-btn" id="b-ai">${icon('ai', 16)} AI 제안</button>` : '',

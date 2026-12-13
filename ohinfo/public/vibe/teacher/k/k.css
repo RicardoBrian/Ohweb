@@ -6,3 +6,6 @@
 
 /* 선생님 화면은 넓은 화면에서 단을 나눠 쓴다(§7.2: 상자 없이) */
 .k-page { max-width: 1600px; }
+
+/* 좁은 화면: 칩 단추도 손가락 크기(§7.2, 단추 28px 이상) */
+@media (max-width: 500px) { button.k-chip { min-height: 28px; } }
