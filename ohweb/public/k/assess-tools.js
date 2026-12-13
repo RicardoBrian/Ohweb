@@ -9,6 +9,7 @@ import { db, collection, doc, getDoc, getDocs, addDoc, serverTimestamp, esc, toa
 import { fsDecode } from 'https://kakainfo.com/kaka/render.js?v=1210';
 import * as SC from '../score-core.js';
 import { box } from './assess-form.js?v=2';
+import { ailabRubric } from './assess-rubric.js?v=1';
 
 // AI 실험실: ai_assignments 는 반마다 한 문서라, 같은 제목·종류끼리 묶어 "과제 하나"로 보인다. 상태(ON/OFF)로 거르지 않는다(끝난 과제는 대부분 OFF).
 export const ailab = {
@@ -32,6 +33,8 @@ export const ailab = {
       source: { type: 'ailab', asIds: g.asIds, label: 'AI 실험실' },
     }));
   },
+  rubricName: '데이터 수집 · AI 적용 · 프로그램(정확도) 3요소와 수준 설명으로 시작 — 채점 화면 [자동 확인]이 수준을 제안',
+  rubric: ailabRubric,
   matches: (s, cand) => s?.type === 'ailab' && (s.asIds || []).some(id => cand.source.asIds.includes(id)),
 };
 
@@ -77,11 +80,12 @@ export async function importFromTool(adapter, { course, assessments, term, clsLa
       <label class="k-field"><span class="k-label">${esc(adapter.pick || '과제')}</span><select class="k-select" id="ti-c">${cands.map((c, i) => `<option value="${i}">${esc(c.title)} — ${esc(c.meta)}${existing(c) ? ' (이미 있음)' : ''}</option>`).join('')}</select></label>
       <div class="af-grid" style="grid-template-columns:2fr 1fr"><label class="k-field"><span class="k-label">평가 이름</span><input class="k-input" id="ti-t"></label>
       <label class="k-field"><span class="k-label">만점</span><input class="k-input" id="ti-m" type="number" min="1" step="any" value="100"></label></div>
+      ${adapter.rubric ? `<label class="gs-opts" style="margin:0"><span><input type="checkbox" id="ti-r" checked> 기본 평가 기준으로 시작</span></label><p class="g-note">${esc(adapter.rubricName)}</p>` : ''}
       <p class="g-note" id="ti-n"></p>`;
     const sel = m.q('#ti-c'), ti = m.q('#ti-t'), btn = () => m.q('#ti-ok');
     const sync = () => {
       const c = cands[Number(sel.value)], ex = existing(c);
-      ti.value = ex ? ex.title : c.title; ti.disabled = m.q('#ti-m').disabled = !!ex; if (ex) m.q('#ti-m').value = ex.maxScore ?? '';
+      ti.value = ex ? ex.title : c.title; ti.disabled = m.q('#ti-m').disabled = !!ex; if (m.q('#ti-r')) m.q('#ti-r').disabled = !!ex; if (ex) m.q('#ti-m').value = ex.maxScore ?? '';
       m.q('#ti-n').textContent = `대상 반: ${c.classKeys.map(clsLabel).join(', ')}${ex ? ' — 이미 만든 평가로 이어 갑니다.' : ''}`;
       if (btn()) btn().textContent = ex ? '평가로 가기' : '평가 만들기';
     };
@@ -94,7 +98,7 @@ export async function importFromTool(adapter, { course, assessments, term, clsLa
       if (!title) return toast('평가 이름을 쓰세요.');
       if (!(maxScore > 0)) return toast('만점은 0보다 커야 합니다.');
       ev.target.disabled = true;
-      const criteria = [{ label: '결과물', max: maxScore }]; // 채점 화면은 요소 칸에 점수를 넣으므로 요소 하나로 시작 — 나누려면 [평가 고치기]
+      const criteria = adapter.rubric && m.q('#ti-r')?.checked ? adapter.rubric(maxScore) : [{ label: '결과물', max: maxScore }]; // 채점 화면은 요소 칸에 점수를 넣으므로 요소 하나로 시작 — 나누려면 [평가 고치기]
       try {
         const ref = await addDoc(collection(db, 'score_assessments'), { title, subject: course?.name || '', term, maxScore, baseScore: null, criteria, classKeys: c.classKeys, publishedClasses: [],
           sources: [c.source], createdAt: serverTimestamp(), updatedAt: serverTimestamp() });

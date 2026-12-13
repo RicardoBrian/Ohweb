@@ -29,6 +29,8 @@ await env.withSecurityRulesDisabled(async c => {
   await S('ai_assignments/A2', { title: '숫자 인식 모델', kind: 'image', schoolName: 'S중', grade: '1', class: '2', status: 'OFF' });
   await S('ai_assignments/A3', { title: '좋아요 싫어요', kind: 'text', schoolName: 'S중', grade: '1', class: '1', status: 'OFF' });
   await S('ai_assignments/A4', { title: '숫자 인식 모델', kind: 'image', schoolName: '다른중', grade: '1', class: '1', status: 'ON' });
+  await S('ai_pairs/P3', { asId: 'A3', no: 2, members: ['S2'] });
+  await S('ai_projects/PJ3', { asId: 'A3', pairId: 'P3', round: 1, topic: '감정', labels: [{ id: 'l1', name: '좋아요' }, { id: 'l2', name: '싫어요' }], counts: { train: { l1: 20, l2: 20 } }, published: true, evals: { r1: { n: 1, pct: 70, correct: 7, total: 10 } } });
   await S('ai_pairs/P1', { asId: 'A1', no: 1, members: ['S1', 'S2'] });
   await S('ai_projects/PJ1', { asId: 'A1', pairId: 'P1', round: 1, topic: '숫자', evals: { r1: { n: 1, pct: 80, correct: 8, total: 10 } } });
   await S('course_lessons/L1', { courseId: 'C1', unitId: 'u1', order: 1, name: '스크래치 게임 만들기', docId: 'D1', openTo: [], standards: [] });
@@ -122,6 +124,8 @@ try {
   await page.selectOption('.g-modal #ti-c', { label: opts.find(t => /숫자 인식/.test(t)) });
   ok('평가 이름 기본 = 과제 제목, 대상 반 안내', await page.inputValue('.g-modal #ti-t') === '숫자 인식 모델' && /1학년 1반, 1학년 2반|S중/.test(await page.textContent('.g-modal #ti-n')), await page.textContent('.g-modal #ti-n'));
   await page.fill('.g-modal #ti-t', '숫자 인식 모델 만들기'); await page.fill('.g-modal #ti-m', '20');
+  ok('기본 평가 기준 체크 칸은 켜져 있음(AI 실험실)', await page.isChecked('.g-modal #ti-r'));
+  await page.uncheck('.g-modal #ti-r'); // 이 평가는 요소 하나로 시작하는 길을 확인
   await page.click('.g-modal #ti-ok');
   await page.waitForSelector('#tb tr[data-sid="S1"]', { timeout: 15000 });
   let all = await assessments();
@@ -161,6 +165,21 @@ try {
   const semT = await page.textContent('#gs-body'), row = await page.textContent('#gs-body tr:has-text("김하늘")');
   ok('학기 성적: 이 평가가 정보 과목 합산에 들어옴(만점 20, 김하늘 17)', /숫자 인식 모델 만들기/.test(semT) && /17/.test(row), row);
   // 미응시: 모둠에 프로젝트가 없는 학생(박새봄)은 미응시로 잡힘
+  // ── 기본 평가 기준(AI 실험실): 3요소 + 수준 → 자동 확인이 수준 제안 ──
+  await page.goto('http://localhost:8094/k/course.html?id=C1#list'); await page.reload();
+  await page.waitForSelector('#b-ailab'); await page.click('#b-ailab'); await page.waitForSelector('.g-modal #ti-ok');
+  const ropts = await page.$$eval('.g-modal #ti-c option', o => o.map(x => x.textContent));
+  await page.selectOption('.g-modal #ti-c', { label: ropts.find(t => /좋아요 싫어요/.test(t)) });
+  await page.fill('.g-modal #ti-m', '25'); await page.click('.g-modal #ti-ok');
+  await page.waitForSelector('#tb tr[data-sid="S2"]', { timeout: 15000 });
+  const ra = (await assessments()).find(a => a.title === '좋아요 싫어요');
+  ok('기본 기준으로 만듦: 요소 3개(10·5·10) 합 = 만점 25, 수준 4·3·4개', ra?.criteria?.length === 3 && ra.criteria.map(c => c.max).join() === '10,5,10' && ra.maxScore === 25
+    && ra.criteria.map(c => c.levels.length).join() === '4,3,4' && ra.criteria[0].levels[1].score === 8 && ra.criteria[2].levels[0].desc.includes('정확도 80% 이상'), JSON.stringify(ra?.criteria?.map(c => c.max)));
+  await page.click('#b-auto');
+  await page.click('#tb tr[data-sid="S2"]');
+  await page.waitForSelector('#side .g-lv');
+  const sugs = await page.$$eval('#side .g-lv button.sug', b => b.map(x => x.dataset.lv));
+  ok('[자동 확인]: 정확도 70%·레이블 2개(기준 3개) → 데이터 수집 두 번째 수준, 프로그램 두 번째 수준', sugs.includes('0:1') && sugs.includes('2:1'), JSON.stringify(sugs));
   // ── 수업 작품(스크래치) 어댑터 + AI 실험실 관리 링크의 과목 머리 ──
   await page.goto('http://localhost:8094/k/course.html?id=C1#list'); await page.reload();
   await page.waitForSelector('#b-work', { timeout: 15000 });
