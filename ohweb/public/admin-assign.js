@@ -7,7 +7,7 @@ import { ST } from './admin-state.js?v=20261213a';
 import { confirmDialog, showLoading, toast } from './admin-core.js?v=20261213a';
 import { asOpen, hm, lockLabel, lockLive, lockOf, tsOf } from './admin-legacy.js?v=20261213a';
 import { examById, examFormsOf, renderExamCtx } from './admin-exam.js?v=20261213a';
-import { live } from './admin-live.js?v=20261213a';
+import { live } from './admin-live.js?v=20261213b';
 import { normGC, inScope, autoFormMapOf, byClassNumber } from './k/exam-assign-core.js?v=1216';
 export { normGC, inScope };
 import { tsMs, fmtTs, elapsedOf, fmtElapsed } from './k/exam-result-core.js?v=1218';
