@@ -167,7 +167,7 @@
   }
 
   // 새 학기 시작: 지금 학기는 보관(읽기 전용)되고 새 학기가 비어서 시작한다.
-  function RolloverModal({ current, terms, onClose, onDone }) {
+  function RolloverModal({ current, terms, isFullAdmin, onClose, onDone }) {
     const [term, setTerm] = useState(nextTerm(current));
     const [copyRoles, setCopyRoles] = useState(true);
     // 명렬표는 학년도 공용이라 같은 학년도 안에서는 그대로 이어진다. 새 학년도로 넘어갈 때만 복사할지 고른다.
@@ -221,6 +221,8 @@
           </label>
           {sameYear(term) ? (
             <p className="faint" style={{ fontSize: "0.85rem" }}>전교생 명단은 같은 학년도라 그대로 이어집니다.</p>
+          ) : !isFullAdmin ? (
+            <p className="faint" style={{ fontSize: "0.85rem" }}>새 학년도 전교생 명단은 전체 관리자나 각 반 담임이 올립니다.</p>
           ) : (
             <label className="flex items-center gap-2" style={{ fontSize: "0.9rem" }}>
               <input type="checkbox" checked={copyRoster} onChange={(e) => setCopyRoster(e.target.checked)} />
@@ -234,7 +236,7 @@
   }
 
   // 사이드바 위쪽 학기 표시·고르기
-  function TermSwitcher({ info, view, onView, isAdmin }) {
+  function TermSwitcher({ info, view, onView, isAdmin, isFullAdmin }) {
     const [open, setOpen] = useState(false);
     const terms = [...(info.terms || [info.current])].sort().reverse();
     return (
@@ -243,7 +245,7 @@
           {terms.map((t) => <option key={t} value={t}>{termLabel(t)}{t === info.current ? "" : " (보관)"}</option>)}
         </select>
         {isAdmin && <IconBtn icon="calendarPlus" label="새 학기 시작" small tipLeft onClick={() => setOpen(true)} />}
-        {open && <RolloverModal current={info.current} terms={terms} onClose={() => setOpen(false)} onDone={(t) => { setOpen(false); onView(t); }} />}
+        {open && <RolloverModal current={info.current} terms={terms} isFullAdmin={isFullAdmin} onClose={() => setOpen(false)} onDone={(t) => { setOpen(false); onView(t); }} />}
       </div>
     );
   }

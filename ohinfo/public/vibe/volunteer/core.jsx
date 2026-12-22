@@ -38,7 +38,8 @@
     events: `${DATA}/events`,          // 교육과정 내 활동
     attendance: `${DATA}/attendance`,  // 활동별·학급별 불참 학생 (문서 ID = 활동ID_학년-반, absent = 명렬표 문서 ID 목록)
     staff: "staff",                    // 교사 (문서 ID = 이메일) — 세 앱 공용
-    admins: "admins",                  // 관리자 (문서 ID = 이메일) — 세 앱 공용
+    admins: "admins",                  // 전체 관리자 (문서 ID = 이메일) — 세 앱 공용
+    volAdmins: `${DATA}/admins`,       // 봉사 관리자 (문서 ID = 이메일) — 봉사 자료만. 교사 승인·다른 반 명단은 못 고친다
   };
   // 전교생 명렬표는 학년도별 공용: years/{학년도}/students/{학년도-학년-반-번호}. 학기 "2026-2" 의 학년도는 2026.
   const rosterYear = (term) => String(term || "").slice(0, 4);

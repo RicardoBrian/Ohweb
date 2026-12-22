@@ -30,7 +30,7 @@
 
   function App() {
     const [user, setUser] = useState(undefined);   // undefined: 확인 중, null: 로그아웃
-    const [isAdmin, setIsAdmin] = useState(null);
+    const [adminKind, setAdminKind] = useState(null); // null: 확인 중, "full": 전체 관리자, "vol": 봉사 관리자, "": 아님
     const [teacher, setTeacher] = useState(undefined);
     const [termInfo, setTermInfo] = useState(undefined); // undefined: 확인 중, null: 아직 학기 설정 없음
     const [route, setRoute] = useState(parseHash);
@@ -45,7 +45,7 @@
     useEffect(() => auth.onAuthStateChanged(async (u) => {
       // 예전 공용 비밀번호 방식의 익명 로그인이 남아 있으면 끊는다.
       if (u && u.isAnonymous) { await auth.signOut(); return; }
-      setIsAdmin(null);
+      setAdminKind(null);
       setTeacher(undefined);
       setUser(u || null);
       if (!u) return;
@@ -56,10 +56,10 @@
         write: (e, d) => db.collection("privacyAcks").doc(e).set({ ...d, at: firebase.firestore.FieldValue.serverTimestamp() }),
       });
       try {
-        const snap = await db.collection(PATHS.admins).doc(u.email).get();
-        setIsAdmin(snap.exists);
+        if ((await db.collection(PATHS.admins).doc(u.email).get()).exists) return setAdminKind("full");
+        setAdminKind((await db.collection(PATHS.volAdmins).doc(u.email).get()).exists ? "vol" : "");
       } catch (err) {
-        setIsAdmin(false);
+        setAdminKind("");
       }
     }), []);
 
@@ -80,17 +80,22 @@
       );
     }, [user]);
 
+    // 봉사 관리자는 승인된 교사일 때만 관리자다(규칙과 같다).
+    const isFullAdmin = adminKind === "full";
+    const isAdmin = isFullAdmin || (adminKind === "vol" && !!teacher && teacher.status === "approved");
+
     let body;
     if (user === undefined) body = <Splash />;
     else if (user === null) body = <LoginScreen />;
-    else if (isAdmin === null || teacher === undefined || termInfo === undefined) body = <Splash />;
+    else if (adminKind === null || teacher === undefined || termInfo === undefined) body = <Splash />;
     else if (!isAdmin && !(teacher && teacher.status === "approved")) body = <ApplyScreen user={user} teacher={teacher} term={termInfo && termInfo.current} />;
-    else body = <Portal user={user} isAdmin={isAdmin} teacher={teacher} termInfo={termInfo} route={route} theme={theme} />;
+    else body = <Portal user={user} isAdmin={isAdmin} isFullAdmin={isFullAdmin} teacher={teacher} termInfo={termInfo} route={route} theme={theme} />;
 
     return <>{body}<Toast /></>;
   }
 
-  function Portal({ user, isAdmin, teacher, termInfo, route, theme }) {
+  // isAdmin: 봉사 자료 관리(전체 관리자·봉사 관리자). isFullAdmin: 공용 자료(교사 승인·전교생 명단)까지.
+  function Portal({ user, isAdmin, isFullAdmin, teacher, termInfo, route, theme }) {
     const [isDark, setIsDark] = theme;
     // 처음 학기 설정 직후에는 실시간 수신보다 먼저 화면을 넘길 수 있게 방금 정한 학기를 기억해 둔다.
     const [justSet, setJustSet] = useState(null);
@@ -111,14 +116,14 @@
     const teachers = useCollection(isAdmin ? PATHS.staff : null);
     const pending = (teachers || []).filter((t) => t.status === "pending").length;
     const me = (teacher && teacher.name) || user.displayName || user.email;
-    const roleText = isAdmin ? "관리자" : homeroom ? `${classLabel(homeroom.grade, homeroom.klass)} 담임` : "교사";
+    const roleText = isFullAdmin ? "관리자" : isAdmin ? "봉사 관리자" : homeroom ? `${classLabel(homeroom.grade, homeroom.klass)} 담임` : "교사";
 
     const nav = [
       { id: "helpers", label: "교육과정 외 봉사", short: "교육과정 외", icon: "hands", group: "봉사활동" },
       canClass && { id: "attendance", label: "교육과정 내 봉사", short: "교육과정 내", icon: "check", group: "봉사활동" },
-      canClass && { id: "roster", label: "학급 명단", short: "명단", icon: "roster", group: "봉사활동" },
+      (isFullAdmin || homeroom) && { id: "roster", label: "학급 명단", short: "명단", icon: "roster", group: "봉사활동" },
       isAdmin && { id: "events", label: "활동 · 현황판", short: "활동", icon: "events", group: "관리" },
-      isAdmin && { id: "teachers", label: "교사 관리", short: "교사", icon: "teachers", group: "관리", count: pending },
+      isFullAdmin && { id: "teachers", label: "교사 관리", short: "교사", icon: "teachers", group: "관리", count: pending },
     ].filter(Boolean);
     const sec = nav.some((n) => n.id === route.sec) ? route.sec : isAdmin ? "events" : homeroom ? "attendance" : "helpers";
     const groups = [...new Set(nav.map((n) => n.group))];
@@ -134,9 +139,9 @@
     if (!current || setupOpen) page = isAdmin
       ? <TermSetup onDone={(t) => { setJustSet(t); setSetupOpen(false); }} />
       : <div className="card"><Empty title="학기 설정을 기다리는 중입니다." sub="관리자가 학기를 설정하면 쓸 수 있습니다." /></div>;
-    else if (sec === "helpers") page = <HelpersPage {...tp} isAdmin={isAdmin} me={me} uid={user.email} operator={`${me} (${roleText})`} roster={roster} teachers={teachers} homeroom={homeroom} />;
+    else if (sec === "helpers") page = <HelpersPage {...tp} isAdmin={isAdmin} isFullAdmin={isFullAdmin} me={me} uid={user.email} operator={`${me} (${roleText})`} roster={roster} teachers={teachers} homeroom={homeroom} />;
     else if (sec === "attendance") page = <AttendancePage {...tp} isAdmin={isAdmin} homeroom={homeroom} me={me} myStamp={(teacher && teacher.stamp) || ""} roster={roster} events={events} route={{ eventId: route.a, cls: route.b }} go={go} />;
-    else if (sec === "roster") page = <RosterPage {...tp} key={(isAdmin ? "a" : route.a) + term} isAdmin={isAdmin} homeroom={homeroom} roster={roster} route={{ cls: route.a }} go={go} />;
+    else if (sec === "roster") page = <RosterPage {...tp} key={(isFullAdmin ? "a" : route.a) + term} isAdmin={isFullAdmin} homeroom={homeroom} roster={roster} route={{ cls: route.a }} go={go} />;
     else if (sec === "events") page = <EventsPage {...tp} roster={roster} events={events} teachers={teachers} route={{ eventId: route.a }} go={go} />;
     else if (sec === "teachers") page = <TeachersPage {...tp} teachers={teachers} />;
 
@@ -154,7 +159,7 @@
       <div>
         <nav className="sidebar" aria-label="메뉴">
           {brand}
-          {current && <TermSwitcher info={termInfo || { current, terms: [current] }} view={term} onView={setViewTerm} isAdmin={isAdmin} />}
+          {current && <TermSwitcher info={termInfo || { current, terms: [current] }} view={term} onView={setViewTerm} isAdmin={isAdmin} isFullAdmin={isFullAdmin} />}
           <div className="side-menu">
             {groups.map((gname) => (
               <div key={gname}>
@@ -191,7 +196,7 @@
 
         <main className="main">
           <div className="page">
-            {current && <div className="term-mobile"><TermSwitcher info={termInfo || { current, terms: [current] }} view={term} onView={setViewTerm} isAdmin={isAdmin} /></div>}
+            {current && <div className="term-mobile"><TermSwitcher info={termInfo || { current, terms: [current] }} view={term} onView={setViewTerm} isAdmin={isAdmin} isFullAdmin={isFullAdmin} /></div>}
             {readOnly && <ArchiveBanner term={term} current={current} onBack={() => setViewTerm(current)} />}
             {page}
           </div>

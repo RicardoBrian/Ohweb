@@ -91,7 +91,7 @@
     removeDup: (all, a) => [(b) => b.delete(db.collection(PATHS.students).doc(a.id))],
   };
 
-  function HelpersPage({ isAdmin, me, uid, operator, term, readOnly, roster, teachers, homeroom }) {
+  function HelpersPage({ isAdmin, isFullAdmin, me, uid, operator, term, readOnly, roster, teachers, homeroom }) {
     const roles = useCollection(PATHS.roles, sortRoles, term);
     const assigns = useCollection(PATHS.students, sortByStudent, term);
     const logs = useCollection(isAdmin ? PATHS.logs : null, (l) => [...l].sort((a, b) => String(b.id).localeCompare(String(a.id), undefined, { numeric: true })), term);
@@ -113,6 +113,8 @@
       : roleList.filter((r) => list.some((a) => a.roleKey === r.key));
     // 고칠 수 있는 학생: 관리자는 전부, 역할 담당 교사는 자기 역할 학생, 담임은 자기 반 학생(어느 역할이든)
     const isMyClass = (a) => !!homeroom && a.grade === homeroom.grade && a.class === homeroom.klass;
+    // 전교생 명단은 전체 관리자(전부)와 담임(자기 반)만 고친다
+    const canRoster = (a) => isFullAdmin || isMyClass(a);
     const canEdit = (a) => !readOnly && (isAdmin || myRoleKeys.has(a.roleKey) || isMyClass(a));
 
     const [sel, setSel] = useState(null); // 역할 key, null이면 전체
@@ -308,7 +310,7 @@
             onClose={() => setRoleEdit(null)} onSaved={(key) => { setRoleEdit(null); if (key) setSel(key); }} onDeleted={() => { setRoleEdit(null); setSel(null); }} />
         )}
         {assignOpen && role && <AssignModal role={role} term={term} roster={roster || []} assigns={list} onClose={() => setAssignOpen(false)} />}
-        {checkOpen && <CheckModal issues={issues} all={allList} term={term} rosterCount={(roster || []).length} onEdit={(a) => setEditing(a)} onClose={() => setCheckOpen(false)} />}
+        {checkOpen && <CheckModal issues={issues} canRoster={canRoster} all={allList} term={term} rosterCount={(roster || []).length} onEdit={(a) => setEditing(a)} onClose={() => setCheckOpen(false)} />}
         {editing && (
           <AssignEditor key={editing.id} a={allList.find((x) => x.id === editing.id) || editing} all={allList} rosterByKey={rosterByKey} role={roleByKey[editing.roleKey]} roles={roleList}
             canEdit={canEdit(editing)} isAdmin={isAdmin} operator={operator} term={term} onClose={() => setEditing(null)} />
@@ -660,7 +662,7 @@
 
   // ---------- 명단 점검 ----------
   // 문제마다 어느 쪽이 맞는지 골라 고친다: 명단 이름 쓰기 / 이 이름을 명단에 / 학번 옮기기 / 명단에 추가 / 직접 고치기
-  function CheckModal({ issues, all, term, rosterCount, onEdit, onClose }) {
+  function CheckModal({ issues, canRoster, all, term, rosterCount, onEdit, onClose }) {
     const [busy, setBusy] = useState(false);
     const run = async (ops, msg) => {
       setBusy(true);
@@ -674,7 +676,7 @@
       setBusy(false);
     };
     // 한꺼번에: 명단에 한글 이름 채우기 / 빈 한글 이름을 명단에서 가져오기 / 중복 지우기 (어느 쪽이 맞는지 분명한 것만)
-    const fillRoster = issues.filter((i) => i.type === "명단에 한글 이름 없음");
+    const fillRoster = issues.filter((i) => i.type === "명단에 한글 이름 없음" && canRoster(i.a));
     const fillMine = issues.filter((i) => i.type === "한글 이름 없음");
     const dups = issues.filter((i) => i.dup);
     const byStudent = (list) => [...new Map(list.map((i) => [studentKey(i.a.grade, i.a.class, i.a.number), i])).values()];
@@ -704,9 +706,9 @@
                     <td>
                       <div className="flex flex-wrap gap-1">
                         {i.r && i.type !== "명단에 한글 이름 없음" && <Act onClick={() => run(fixes.useRoster(all, i.a, i.r))}>명단 이름 쓰기</Act>}
-                        {i.r && i.type !== "한글 이름 없음" && <Act onClick={() => run(fixes.useMine(all, i.a, i.r), "명단을 고쳤습니다.")}>이 이름을 명단에</Act>}
+                        {i.r && canRoster(i.a) && i.type !== "한글 이름 없음" && <Act onClick={() => run(fixes.useMine(all, i.a, i.r), "명단을 고쳤습니다.")}>이 이름을 명단에</Act>}
                         {i.alt && <Act onClick={() => run(fixes.moveTo(all, i.a, i.alt), "학번을 옮겼습니다.")}>{i.alt.grade}-{i.alt.klass}-{i.alt.number}로 옮기기</Act>}
-                        {i.type === "명단에 없음" && <Act onClick={() => run(fixes.addRoster(all, i.a, term), "명단에 추가했습니다.")}>명단에 추가</Act>}
+                        {i.type === "명단에 없음" && canRoster(i.a) && <Act onClick={() => run(fixes.addRoster(all, i.a, term), "명단에 추가했습니다.")}>명단에 추가</Act>}
                         {i.dup && <Act onClick={() => run(fixes.removeDup(all, i.a), "중복을 지웠습니다.")}>중복 지우기</Act>}
                         {!i.dup && <IconBtn icon="edit" label="직접 고치기" small ghost tipLeft onClick={() => onEdit(i.a)} />}
                       </div>
