@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>우리 반 장래희망 · kaká</title>
+<link rel="icon" href="https://kakainfo.com/kaka/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://kakainfo.com/kaka/kaka.css?v=1131">
+<link rel="stylesheet" href="k.css?v=1213">
+<style>
+  .sum { margin: 0 0 var(--space-5); font: 400 15px/24px var(--font-sans); max-width: 720px; }
+  .cr { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: var(--space-7); align-items: start; }
+  .cr-list { list-style: none; margin: 0; padding: 0; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; }
+  .cr-list button { appearance: none; border: 0; background: none; width: 100%; text-align: start; cursor: pointer; display: grid; grid-template-columns: 28px 72px minmax(0, 1fr); gap: 8px; padding: 9px 10px; border-radius: var(--radius-md); font: 400 15px/22px var(--font-sans); color: var(--ink); }
+  .cr-list button:hover, .cr-list button[aria-current] { background: var(--surface-2); }
+  .cr-list .no { color: var(--ink-3); font-variant-numeric: tabular-nums; } .cr-list b { font-weight: 600; }
+  .cr-list .j { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cr-list .none { color: var(--warn); }
+  .cr-one h2 { font: 600 22px/30px var(--font-sans); margin: 0; } .cr-one .meta { margin: 2px 0 var(--space-5); font: 400 14px/20px var(--font-sans); color: var(--ink-2); }
+  .cr-q { margin: 0 0 var(--space-5); } .cr-q h3 { font: 600 14px/20px var(--font-sans); color: var(--ink-2); margin: 0 0 4px; }
+  .cr-q .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6); max-width: 1040px; }
+  .cr-q p { margin: 0; font: 400 16px/27px var(--font-sans); white-space: pre-wrap; overflow-wrap: anywhere; max-width: 640px; } .cr-q .src { color: var(--ink-2); }
+  @media (max-width: 900px) { .cr { grid-template-columns: minmax(0, 1fr); gap: var(--space-5); } .cr-list { position: static; max-height: none; } .cr-q .two { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); } }
+</style>
+</head>
+<body>
+<div class="sk-head" aria-hidden="true"><span class="sk" style="width:92px;height:22px"></span></div>
+<script type="module">
+// 우리 반(2학년 1반) 장래희망 보기 — 학생은 kakainfo.com/261223 에서 쓴다. 글 career_notes/{학생ID}, 한국어 번역 career_notes_ko/{학생ID}(tools/career/translate.mjs 가 넣음).
+import { $, esc, header, requireAdmin, toast, db, collection, getDocs, query, where, nv } from './k.js?v=1203';
+import { icon } from 'https://kakainfo.com/kaka/icons.js?v=1136';
+await requireAdmin();
+const SCHOOL = '관산중학교', LANG = { ko: '한국어', zh: '중국어', ru: '러시아어' };
+const QS = [['job', '장래희망'], ['reason', '이유'], ['effort', '지금 하는 노력'], ['plan', '내년 학교생활']];
+let roster = [], notes = {}, kos = {}, cur = location.hash.slice(1);
+
+const when = t => t?.toDate ? t.toDate().toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+const foreign = n => QS.some(([k]) => /[\u0400-\u04ff\u3400-\u9fff]/.test(n[k] || '')) || (n.lang !== 'ko' && !QS.some(([k]) => /[가-힣]/.test(n[k] || '')));
+// 번역 상태: '' 필요 없음 · none 아직 · old 학생이 그 뒤에 고침 · ok
+const trState = id => { const n = notes[id], k = kos[id]; return !n || !foreign(n) ? '' : !k ? 'none' : k.srcAt?.toMillis?.() === n.updatedAt?.toMillis?.() ? 'ok' : 'old'; };
+const jobOf = id => (trState(id) === 'ok' && kos[id].job) || notes[id].job;
+const label = (k, n) => k === 'job' && n.undecided ? '관심 분야 (아직 정하지 못함)' : QS.find(q => q[0] === k)[1];
+
+document.body.innerHTML = header('tools') + `<main class="k-page"><div class="k-page__head"><span class="k-page__eyebrow"><a href="tools.html">도구</a></span>
+  <div class="row"><h1 class="t-display" style="margin:0">우리 반 장래희망</h1><button class="k-ibtn" id="re" data-tip="새로고침" aria-label="새로고침">${icon('history', 18)}</button><button class="k-ibtn" id="xl" data-tip="엑셀로 받기" aria-label="엑셀로 받기">${icon('download', 18)}</button></div></div>
+  <p class="sum" id="sum">불러오는 중…</p><div class="cr"><ol class="cr-list" id="list"></ol><section class="cr-one" id="one" aria-live="polite"></section></div></main>`;
+
+async function load() {
+  try {
+    const [st, n, k] = await Promise.all([getDocs(query(collection(db, 'students'), where('schoolName', '==', SCHOOL))), getDocs(collection(db, 'career_notes')), getDocs(collection(db, 'career_notes_ko'))]);
+    roster = st.docs.map(d => ({ id: d.id, ...d.data() })).filter(s => nv(s.grade) === '2' && nv(s.class) === '1' && !s.isTester && !s.isMaster).sort((a, b) => a.number - b.number);
+    notes = Object.fromEntries(n.docs.map(d => [d.id, d.data()])); kos = Object.fromEntries(k.docs.map(d => [d.id, d.data()]));
+  } catch (e) { console.warn(e); $('#sum').textContent = '불러오지 못했습니다. 새로고침을 눌러 주세요.'; return; }
+  if (!roster.some(s => s.id === cur)) cur = roster.find(s => notes[s.id])?.id || '';
+  paint();
+}
+function paint() {
+  const no = roster.filter(s => !notes[s.id]), wait = roster.filter(s => ['none', 'old'].includes(trState(s.id)));
+  $('#sum').innerHTML = `<b>${roster.length}명 중 ${roster.length - no.length}명이 제출했습니다.</b>${no.length ? ` 아직 안 낸 학생: ${no.map(s => `${esc(s.number)}번 ${esc(s.name)}`).join(', ')}.` : ''}${wait.length ? `<br>번역이 필요한 글 ${wait.length}개 — Claude에게 "장래희망 번역해 줘"라고 하면 채워집니다.` : ''}`;
+  $('#list').innerHTML = roster.map(s => `<li><button data-id="${esc(s.id)}"${s.id === cur ? ' aria-current="true"' : ''}><span class="no">${esc(s.number)}</span><b>${esc(s.name)}</b>${notes[s.id] ? `<span class="j">${esc(jobOf(s.id))}</span>` : '<span class="j none">안 냄</span>'}</button></li>`).join('');
+  const s = roster.find(x => x.id === cur), n = s && notes[s.id];
+  if (!s) { $('#one').innerHTML = '<p class="k-muted">제출한 글이 여기에 보입니다.</p>'; return; }
+  if (!n) { $('#one').innerHTML = `<h2>${esc(s.number)}번 ${esc(s.name)}</h2><p class="meta">아직 제출하지 않았습니다.</p>`; return; }
+  const ts = trState(s.id), k = kos[s.id];
+  $('#one').innerHTML = `<h2>${esc(s.number)}번 ${esc(s.name)}</h2><p class="meta">${esc(LANG[n.lang] || '')} 화면에서 씀 · ${esc(when(n.updatedAt))}${ts === 'none' ? ' · 번역 전' : ts === 'old' ? ' · 번역한 뒤에 학생이 글을 고쳤습니다(아래 번역은 예전 글)' : ''}</p>
+    ${QS.map(([q]) => `<div class="cr-q"><h3>${esc(label(q, n))}</h3>${ts && k ? `<div class="two"><p lang="ko">${esc(k[q])}</p><p class="src">${esc(n[q])}</p></div>` : `<p>${esc(n[q])}</p>`}</div>`).join('')}`;
+}
+$('#list').addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (!b) return; cur = b.dataset.id; history.replaceState(null, '', '#' + cur); paint(); if (innerWidth <= 900) $('#one').scrollIntoView({ behavior: 'smooth' }); });
+$('#re').addEventListener('click', async () => { await load(); toast('새로 불러왔습니다.'); });
+$('#xl').addEventListener('click', async () => {
+  try {
+    if (!window.XLSX) await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; sc.onload = ok; sc.onerror = no; document.head.append(sc); });
+  } catch { return toast('엑셀 도구를 불러오지 못했습니다. 다시 눌러 주세요.'); }
+  const head = ['번호', '이름', '제출', '정하지 못함', ...QS.map(q => q[1]), ...QS.map(q => q[1] + ' (원문)'), '번역 상태'];
+  const rows = roster.map(s => { const n = notes[s.id]; if (!n) return [s.number, s.name, '안 냄']; const ts = trState(s.id), k = ts === 'ok' ? kos[s.id] : null;
+    return [s.number, s.name, when(n.updatedAt), n.undecided ? '예' : '', ...QS.map(([q]) => k ? k[q] : ts ? '' : n[q]), ...QS.map(([q]) => ts ? n[q] : ''), { '': '', ok: '번역함', none: '번역 전', old: '글이 바뀜(다시 번역 필요)' }[ts]]; });
+  const ws = XLSX.utils.aoa_to_sheet([head, ...rows]); ws['!cols'] = [6, 10, 16, 10, 20, 40, 40, 40, 20, 40, 40, 40, 16].map(wch => ({ wch }));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '2-1 장래희망'); XLSX.writeFile(wb, '2학년1반_장래희망.xlsx');
+});
+load();
+</script>
+</body>
+</html>

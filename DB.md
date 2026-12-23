@@ -36,6 +36,7 @@
 | `ai2_codes` | ohinfo `/api/lesson`(aia-open·aicode-set) · ohweb `k/work.html` | 학생 앱 인벤터 재방문 코드(구글 로그인 없이 code.appinventor.mit.edu). 문서 ID = 학생 문서 ID, `{code, schoolName, grade, class, number, by(sheet·student·teacher), updatedAt}`. 학생 문서는 공개 읽기라 따로 둠. 관리자만. 처음 값은 구글 시트 '관산중 2학년 앱인벤터 코드'(2026-11-28, 91명) |
 | `help_requests` | ohinfo `/api/lesson`(help, doc) · ohweb `k/live.html` | 도움 요청. 문서 ID = `{학생ID}_{차시ID}`, `{studentId, name, schoolName, grade, class, number, courseId, lessonId, open, at, resolvedAt, resolvedBy(teacher·student), asks}`. 학생은 서버로만(요청·취소), 선생님 현황판이 실시간으로 보고 `open:false`로 해결. 관리자만 |
 | `scratch_projects`, `scratch_assets` | ohinfo `/api/lesson`(학생 저장) · ohweb `k/blocks.js`(시작 파일)·`k/work.html`(선생님이 봄) | 스크래치 작품. `scratch_projects` = project.json 글자·그림/소리 이름 목록·블록 수, `scratch_assets/{md5.확장자}` = 그림·소리 base64(600KB 조각 `_1`, `_2`…), 같은 파일은 한 벌을 같이 씀. 앱 인벤터 제출 `.aia`도 여기 `{md5}.aia`. 관리자만. 구조: `PLATFORM-DESIGN.md` §8.10 |
+| `career_notes`, `career_notes_ko` | ohinfo `261223.html`(2학년 1반 학생이 씀), ohweb `k/career.html`(봄·엑셀), `tools/career/translate.mjs`(번역 넣기) | 장래희망 `{학생ID}` = `{lang, undecided, job, reason, effort, plan, updatedAt}`, 번역은 관리자만 `{job, reason, effort, plan, srcAt, at}`(srcAt = 번역한 글의 updatedAt) |
 | `classlog_users`, `classlog_feedback` | ohlog(수업일지) | 수업일지 사용자·의견 |
 | `notion_pages`, `notion_stats`, `notion_secrets` | ohnotion | 노션 공개 페이지 |
 | `short_links` | ohshrt | 단축 URL |
