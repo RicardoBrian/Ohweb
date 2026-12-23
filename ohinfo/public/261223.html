@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>나의 꿈 · kaká</title>
+<link rel="icon" href="/kaka/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/kaka/kaka.css?v=1131">
+<style>
+  .k-header { position: sticky; top: 0; z-index: 10; }
+  .page { max-width: 688px; padding: var(--space-6) var(--space-5) 120px; box-sizing: border-box; }
+  .page h1 { margin: 4px 0 var(--space-3); }
+  .lead { font: 400 16px/26px var(--font-sans); color: var(--ink-2); margin: 0 0 var(--space-5); max-width: 560px; }
+  .pick { display: grid; gap: var(--space-3); max-width: 320px; margin-top: var(--space-5); }
+  .pick button { height: 56px; font-size: 18px; }
+  .langs { display: flex; gap: 2px; }
+  .langs button { appearance: none; border: 0; background: none; cursor: pointer; padding: 8px; min-height: 36px; border-radius: var(--radius-sm); font: 500 14px/20px var(--font-sans); color: var(--ink-2); }
+  .langs button[aria-pressed="true"] { background: var(--surface-2); color: var(--ink); }
+  form { display: grid; gap: var(--space-6); margin-top: var(--space-6); }
+  .q .k-label { font: 600 17px/26px var(--font-sans); }
+  .q .k-hint { font-size: 14px; line-height: 22px; }
+  .q .k-input { height: 44px; font-size: 16px; } .q .k-textarea { min-height: 132px; font-size: 16px; line-height: 26px; }
+  .und { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; font: 400 15px/22px var(--font-sans); cursor: pointer; width: fit-content; }
+  .und input { width: 18px; height: 18px; accent-color: var(--accent); }
+  .err { color: var(--danger) !important; } .err:empty { display: none; }
+  .foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+  dl { margin: var(--space-6) 0; display: grid; gap: var(--space-5); }
+  dt { font: 600 14px/22px var(--font-sans); color: var(--ink-2); } dd { margin: 2px 0 0; font: 400 16px/27px var(--font-sans); white-space: pre-wrap; overflow-wrap: anywhere; }
+  /* 러시아어 자판이 휴대폰 폭에서 양 끝이 잘리지 않게(이 화면에서만) */
+  @media (max-width: 600px) { html #kk-ru { padding: 34px 6px 12px; } html #kk-ru .r { gap: 3px; } html #kk-ru button.k { flex: 1 1 0; min-width: 0; max-width: 44px; padding: 0; } html #kk-ru button.w { flex-grow: 1.5; max-width: 64px; } html #kk-ru button.sp { flex-grow: 5; max-width: none; } }
+  @media (max-width: 600px) { .page { padding: var(--space-5) var(--space-4) 120px; } .k-header { gap: var(--space-2); padding: 0 var(--space-4); } .langs button { padding: 8px 6px; } }
+</style>
+</head>
+<body>
+<script type="module">
+// 우리 반(2학년 1반) 장래희망 적기 — kakainfo.com/261223. 언어 고르기 → kakainfo 로그인 → 네 칸 → 제출(언제든 고칠 수 있음).
+// 저장: career_notes/{학생ID}(규칙: 본인·선생님만). 쓰는 중인 글은 이 브라우저에 자동 저장(학생ID별). 선생님 화면: ohweb k/career.html
+import { LOGO_SVG } from '/kaka/logo.js?v=1128';
+import { ruKeyboard } from '/kaka/ru-keyboard.js';
+
+const T = {
+  ko: { title: '나의 꿈', cls: s => `${s.grade}학년 ${s.class}반 ${s.number}번 ${s.name}`, lead: '장래희망과 그 이유, 지금 하고 있는 노력, 내년 계획을 적어 주세요. 한국어가 아니어도 됩니다. 가장 편한 언어로 쓰세요. 선생님만 봅니다.',
+    job: '장래희망 직업은 무엇인가요?', jobH: '예: 간호사, 요리사, 게임 개발자', und: '아직 정하지 못했어요', field: '어떤 분야에 관심이 있나요?', fieldH: '예: 음악, 운동, 컴퓨터, 동물 돌보기. 좋아하는 과목이나 활동을 적어도 됩니다.',
+    reason: '왜 하고 싶은가요?', reasonU: '왜 그 분야에 관심이 있나요?', reasonH: '언제 처음 관심이 생겼나요? 어떤 점이 좋아 보이나요?',
+    effort: '지금 어떤 노력을 하고 있나요?', effortH: '공부, 연습, 책, 영상, 동아리, 자격증 등 작은 것도 좋습니다.', plan: '내년에는 학교생활을 어떻게 하고 싶나요?', planH: '열심히 할 과목은 무엇인가요? 새로 해 보고 싶은 활동이나 바꾸고 싶은 습관이 있나요?',
+    send: '제출하기', resend: '고친 글 제출하기', sending: '제출하는 중…', cancel: '고치지 않기', auto: '쓰는 글은 이 기기에 자동으로 저장됩니다.', need: '이 칸을 적어 주세요.', fail: '제출하지 못했습니다. 글은 이 기기에 남아 있습니다. 인터넷을 확인하고 다시 눌러 주세요.',
+    done: '제출했습니다', doneL: '고치고 싶으면 언제든 다시 들어와서 고칠 수 있습니다.', edit: '고치기', vJob: '장래희망', vField: '관심 분야 (아직 정하지 못함)', vReason: '이유', vEffort: '지금 하는 노력', vPlan: '내년 학교생활', restored: '전에 쓰던 글을 불러왔습니다. 아직 제출하지 않았습니다.',
+    notMine: '2학년 1반 학생만 쓰는 화면입니다.', loadFail: '글을 불러오지 못했습니다. 인터넷을 확인해 주세요.', retry: '다시 불러오기', out: '로그아웃', loading: '불러오는 중…' },
+  zh: { title: '我的梦想', cls: s => `${s.grade}年级${s.class}班 ${s.number}号 ${s.name}`, lead: '请写下你将来想做的职业、原因、现在正在做的努力，以及明年的计划。不用韩语写也可以，请用你最熟悉的语言。只有老师能看到。',
+    job: '你将来想做什么职业？', jobH: '例如：护士、厨师、游戏开发者', und: '还没有决定', field: '你对哪个领域感兴趣？', fieldH: '例如：音乐、运动、电脑、照顾动物。也可以写喜欢的科目或活动。',
+    reason: '为什么想做这个职业？', reasonU: '为什么对这个领域感兴趣？', reasonH: '你是什么时候开始感兴趣的？觉得哪一点吸引你？',
+    effort: '你现在在做哪些努力？', effortH: '学习、练习、看书、看视频、社团、考证等，小事也可以写。', plan: '明年你想怎样度过学校生活？', planH: '想努力学习哪些科目？有没有想尝试的新活动或想改变的习惯？',
+    send: '提交', resend: '提交修改', sending: '正在提交…', cancel: '不修改了', auto: '正在写的内容会自动保存在这台设备上。', need: '请填写这一栏。', fail: '提交失败。内容还保存在这台设备上，请检查网络后再试一次。',
+    done: '已提交', doneL: '如果想修改，随时可以再进来修改。', edit: '修改', vJob: '将来的职业', vField: '感兴趣的领域（还没有决定）', vReason: '原因', vEffort: '现在的努力', vPlan: '明年的学校生活', restored: '已恢复之前写的内容，还没有提交。',
+    notMine: '这个页面只供2年级1班的学生使用。', loadFail: '无法读取内容，请检查网络。', retry: '重新读取', out: '退出登录', loading: '正在读取…' },
+  ru: { title: 'Моя мечта', cls: s => `${s.grade} класс, группа ${s.class}, № ${s.number}, ${s.name}`, lead: 'Напиши, кем ты хочешь стать и почему, что ты уже делаешь для этого и какие у тебя планы на следующий год. Можно писать не на корейском — пиши на том языке, на котором тебе удобнее. Ответы увидит только учитель.',
+    job: 'Кем ты хочешь стать?', jobH: 'Например: медсестра, повар, разработчик игр', und: 'Я ещё не решил(а)', field: 'Какая область тебе интересна?', fieldH: 'Например: музыка, спорт, компьютеры, уход за животными. Можно написать любимый предмет или занятие.',
+    reason: 'Почему ты хочешь этим заниматься?', reasonU: 'Почему тебе интересна эта область?', reasonH: 'Когда тебе стало это интересно? Что тебе в этом нравится?',
+    effort: 'Что ты уже делаешь для этого?', effortH: 'Учёба, тренировки, книги, видео, кружки, сертификаты — подойдут и небольшие дела.', plan: 'Как ты хочешь провести следующий учебный год?', planH: 'На какие предметы ты хочешь обратить больше внимания? Что нового хочешь попробовать? Какие привычки хочешь изменить?',
+    send: 'Отправить', resend: 'Отправить изменения', sending: 'Отправляем…', cancel: 'Не менять', auto: 'Текст автоматически сохраняется на этом устройстве.', need: 'Заполни это поле.', fail: 'Не удалось отправить. Текст сохранён на этом устройстве. Проверь интернет и попробуй ещё раз.',
+    done: 'Отправлено', doneL: 'Если захочешь что-то изменить, можно вернуться сюда в любое время.', edit: 'Изменить', vJob: 'Кем хочу стать', vField: 'Интересная область (ещё не решено)', vReason: 'Почему', vEffort: 'Что делаю сейчас', vPlan: 'Следующий учебный год', restored: 'Мы восстановили твой текст. Он ещё не отправлен.',
+    notMine: 'Эта страница только для учеников 2 класса, группа 1.', loadFail: 'Не удалось загрузить текст. Проверь интернет.', retry: 'Загрузить снова', out: 'Выйти', loading: 'Загрузка…' },
+};
+const LANGS = [['ko', '한국어'], ['zh', '中文'], ['ru', 'Русский']];
+const FIELDS = ['job', 'reason', 'effort', 'plan'];
+const $ = s => document.querySelector(s);
+const get = (st, k) => { try { return st.getItem(k); } catch { return null; } };
+const put = (st, k, v) => { try { v === null ? st.removeItem(k) : st.setItem(k, v); } catch {} };
+let lang = null;
+const setLang = l => { lang = l; put(localStorage, 'ohinfo_lang', l); put(sessionStorage, 'career_lang', l); document.documentElement.lang = l; document.title = `${T[l].title} · kaká`; };
+
+// ── 1. 언어 고르기(로그인 전). 로그인하고 돌아오면 같은 탭이라 건너뛴다 ──
+const saved = get(sessionStorage, 'career_lang');
+if (T[saved]) setLang(saved);
+else {
+  document.body.innerHTML = `<header class="k-header"><span class="k-logo" aria-label="kaká">${LOGO_SVG}</span></header>
+    <main class="page"><h1 class="t-title">언어를 고르세요<br><span lang="zh">请选择语言</span><br><span lang="ru">Выбери язык</span></h1>
+    <div class="pick">${LANGS.map(([k, n]) => `<button class="k-btn" lang="${k}" data-pick="${k}">${n}</button>`).join('')}</div></main>`;
+  await new Promise(done => document.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => { setLang(b.dataset.pick); done(); })));
+}
+
+// ── 2. 로그인: stu.js 는 로그인이 없으면 로그인 화면으로 보내고, 끝나면 이 주소로 돌아온다 ──
+document.body.innerHTML = `<main class="page"><p class="lead">${T[lang].loading}</p></main>`;
+const { session, esc, stuNo, logout } = await import('/k/stu.js?v=1201');
+const { authReady } = await import('/session.js');
+ruKeyboard();
+const nv = v => String(v ?? '').replace(/학년|반/g, '').trim();
+const me = { ...session, grade: nv(session.grade), class: nv(session.class) };
+const DRAFT = 'career_draft_' + session.id;
+let val = { job: '', reason: '', effort: '', plan: '', undecided: false }, sent = null, mode = 'form', restored = false, errs = {}, busy = false, failed = false;
+let db, fs;
+
+const shell = main => {
+  document.body.innerHTML = `<header class="k-header"><a class="k-logo" href="/k/" aria-label="kaká">${LOGO_SVG}</a>
+    <div class="k-header__end"><div class="langs">${LANGS.map(([k, n]) => `<button lang="${k}" data-lang="${k}" aria-pressed="${k === lang}">${n}</button>`).join('')}</div>
+    <span class="k-avatar" style="width:auto;min-width:32px;padding:0 10px;border-radius:999px">${esc(stuNo(session))}</span></div></header><main class="page" lang="${lang}">${main}</main>`;
+};
+const base = () => sent?.updatedAt?.toMillis?.() || 0;
+const text = k => String(val[k] || '').trim();
+const saveDraft = () => put(localStorage, DRAFT, JSON.stringify({ ...val, base: base() }));
+
+function render() {
+  const t = T[lang];
+  const top = (h, lead) => `<span class="k-page__eyebrow">${esc(t.cls(me))}</span><h1 class="t-title">${esc(h)}</h1><p class="lead">${esc(lead)}</p>`;
+  if (mode === 'blocked') return shell(`${top(t.title, t.notMine)}<button class="k-btn" data-act="out">${esc(t.out)}</button>`);
+  if (mode === 'loadfail') return shell(`${top(t.title, t.loadFail)}<button class="k-btn k-btn--primary" data-act="retry">${esc(t.retry)}</button>`);
+  if (mode === 'view') {
+    const row = (l, k) => `<div><dt>${esc(l)}</dt><dd lang="${esc(sent.lang)}">${esc(sent[k])}</dd></div>`;
+    return shell(`${top(t.done, t.doneL)}<dl>${row(sent.undecided ? t.vField : t.vJob, 'job')}${row(t.vReason, 'reason')}${row(t.vEffort, 'effort')}${row(t.vPlan, 'plan')}</dl>
+      <div class="foot"><button class="k-btn k-btn--primary k-btn--lg" data-act="edit">${esc(t.edit)}</button><button class="k-btn k-btn--ghost k-btn--lg" data-act="out">${esc(t.out)}</button></div>`);
+  }
+  const u = val.undecided;
+  const q = (k, label, hint, input) => `<div class="k-field q${errs[k] ? ' is-error' : ''}"><label class="k-label" for="f-${k}">${esc(label)}</label><span class="k-hint" style="color:var(--ink-2)" id="h-${k}">${esc(hint)}</span>${input}<span class="k-hint err" id="e-${k}">${errs[k] ? esc(t.need) : ''}</span></div>`;
+  const area = k => `<textarea class="k-textarea" id="f-${k}" data-f="${k}" maxlength="3000" aria-describedby="h-${k} e-${k}">${esc(val[k])}</textarea>`;
+  shell(`${top(t.title, t.lead)}${restored ? `<div class="k-callout k-callout--warn"><span>${esc(t.restored)}</span></div>` : ''}
+    <form novalidate><div>${q('job', u ? t.field : t.job, u ? t.fieldH : t.jobH, `<input class="k-input" type="text" id="f-job" data-f="job" maxlength="200" autocomplete="off" aria-describedby="h-job e-job" value="${esc(val.job)}">`)}
+      <label class="und"><input type="checkbox" id="und" ${u ? 'checked' : ''}> ${esc(t.und)}</label></div>
+    ${q('reason', u ? t.reasonU : t.reason, t.reasonH, area('reason'))}${q('effort', t.effort, t.effortH, area('effort'))}${q('plan', t.plan, t.planH, area('plan'))}
+    <div><div class="foot"><button class="k-btn k-btn--primary k-btn--lg" type="submit" ${busy ? 'disabled' : ''}>${esc(busy ? t.sending : sent ? t.resend : t.send)}</button>
+      ${sent ? `<button class="k-btn k-btn--ghost k-btn--lg" type="button" data-act="cancel" ${busy ? 'disabled' : ''}>${esc(t.cancel)}</button>` : ''}</div>
+      <p class="k-hint" style="margin:10px 0 0" aria-live="polite">${failed ? `<span class="err">${esc(t.fail)}</span>` : esc(t.auto)}</p></div></form>`);
+}
+
+async function load() {
+  try {
+    const user = await authReady();
+    if (!user) return logout();
+    const [conf, f] = await Promise.all([import('/firebase-config.js'), import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js')]);
+    db = conf.db; fs = f;
+    const s = await fs.getDoc(fs.doc(db, 'career_notes', session.id));
+    sent = s.exists() ? s.data() : null;
+  } catch (e) { console.warn('career load', e); mode = 'loadfail'; return render(); }
+  // 쓰다 만 글: 그 뒤 다른 기기에서 제출한 적이 없을 때만 되살린다
+  let d = null; try { d = JSON.parse(get(localStorage, DRAFT) || 'null'); } catch {}
+  if (d && d.base === base() && FIELDS.some(k => d[k])) { FIELDS.forEach(k => { val[k] = String(d[k] || ''); }); val.undecided = !!d.undecided; restored = true; mode = 'form'; }
+  else { put(localStorage, DRAFT, null); mode = sent ? 'view' : 'form'; }
+  render();
+}
+
+async function submit() {
+  if (busy) return;
+  errs = Object.fromEntries(FIELDS.filter(k => !text(k)).map(k => [k, true])); failed = false;
+  const bad = FIELDS.find(k => errs[k]);
+  if (bad) { render(); $('#f-' + bad).focus(); return; }
+  busy = true; render();
+  const body = { lang, undecided: val.undecided, ...Object.fromEntries(FIELDS.map(k => [k, text(k)])), updatedAt: fs.serverTimestamp() };
+  const ref = fs.doc(db, 'career_notes', session.id);
+  try {
+    // 인터넷이 끊기면 setDoc 이 끝나지 않으므로 15초에서 끊고, 서버에서 다시 읽어 들어간 것을 확인한다
+    await Promise.race([(async () => { await fs.setDoc(ref, body); sent = (await fs.getDocFromServer(ref)).data(); })(), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 15000))]);
+    put(localStorage, DRAFT, null); mode = 'view'; restored = false;
+  } catch (e) { console.warn('career submit', e); failed = true; }
+  busy = false; render(); if (mode === 'view') scrollTo(0, 0);
+}
+
+document.addEventListener('input', e => {
+  const k = e.target.dataset?.f; if (!k || mode !== 'form') return;
+  val[k] = e.target.value; saveDraft();
+  if (errs[k] && text(k)) { delete errs[k]; e.target.closest('.q').classList.remove('is-error'); $('#e-' + k).textContent = ''; }
+});
+document.addEventListener('change', e => { if (e.target.id === 'und') { val.undecided = e.target.checked; saveDraft(); render(); $('#f-job')?.focus(); } });
+document.addEventListener('submit', e => { e.preventDefault(); submit(); });
+document.addEventListener('click', e => {
+  const l = e.target.closest('[data-lang]'); if (l) { setLang(l.dataset.lang); return render(); }
+  const a = e.target.closest('[data-act]')?.dataset.act;
+  if (a === 'out') { put(sessionStorage, 'career_lang', null); logout(); }
+  if (a === 'retry') load();
+  if (a === 'edit') { FIELDS.forEach(k => { val[k] = sent[k]; }); val.undecided = sent.undecided; errs = {}; restored = failed = false; mode = 'form'; render(); scrollTo(0, 0); }
+  if (a === 'cancel') { put(localStorage, DRAFT, null); mode = 'view'; render(); scrollTo(0, 0); }
+});
+// 머리글 프로필 메뉴의 로그아웃으로 나가도 다음 학생은 언어부터 고르게
+document.addEventListener('click', e => { if (e.target.closest('[data-um-go="out"]')) put(sessionStorage, 'career_lang', null); }, true);
+
+if (!session.isMaster && !(me.grade === '2' && me.class === '1')) { mode = 'blocked'; render(); } else load();
+</script>
+</body>
+</html>
