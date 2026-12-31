@@ -179,6 +179,22 @@ def build_activation():
             copy(src / f, VIBE / 'activation' / f)
 
 
+def build_seatchange():
+    """자리 바꾸기 (ohinfo/public/자리바꾸기.html, 로그인·DB 없음) → vibe/seatchange/index.html. 가짜 명렬표는 seed.js(손으로 쓴 파일)."""
+    src, dst = ROOT / 'ohinfo/public', VIBE / 'seatchange'
+    copy(src / '자리바꾸기.html', dst / 'index.html')
+    for f in ['theme.css', 'seats-kaka.css', 'seats-themes.js', 'icon.svg', 'apple-touch-icon.png']:
+        copy(src / f, dst / f)
+    p = dst / 'index.html'
+    h = p.read_text(encoding='utf-8')
+    for a, b in [(DEMO_JS, DEMO_JS + '\n  <script src="seed.js"></script>'), ('href="kaka/', 'href="/kaka/'),
+                 ("import('./kaka/", "import('/kaka/"), ('href="자리바꾸기"', 'href="./"')]:
+        if h.count(a) != 1:
+            sys.exit(f'build_seatchange: {a} 를 못 찾음 — 자리바꾸기.html 이 바뀌었으면 여기를 맞출 것')
+        h = h.replace(a, b)
+    p.write_text(h, encoding='utf-8')
+
+
 def build_attend():
     """출결 관리 (gwansanattend/public) → vibe/attend. 실제 사이트는 main 에서 배포된다(기본 브랜치는 예전 claude/… 라 main 을 지정)."""
     copy_tree(external('gwansanattend', branch='main') / 'public', VIBE / 'attend', exclude=['_headers'], keep=['firebase-config.js'])
@@ -254,6 +270,7 @@ BUILDERS = {
     'shortener': build_shortener,
     'settle': build_settle,
     'activation': build_activation,
+    'seatchange': build_seatchange,
     'attend': build_attend,
     'broadcast': build_broadcast,
     'volunteer': build_volunteer,
