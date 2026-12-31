@@ -290,19 +290,19 @@ function renderFeatures() {
       <div class="feature-card-head">
         <span>기능 ${i + 1}</span>
         <div class="feature-card-actions">
-          <button class="icon-btn" type="button" title="위로 이동" onclick="moveFeature('${f.key}', -1)" ${i === 0 ? 'disabled' : ''}>▲</button>
-          <button class="icon-btn" type="button" title="아래로 이동" onclick="moveFeature('${f.key}', 1)" ${i === state.features.length - 1 ? 'disabled' : ''}>▼</button>
-          <button class="icon-btn" type="button" title="기능 삭제" onclick="removeFeature('${f.key}')">✕</button>
+          <button class="k-ibtn" type="button" data-tip="위로 이동" aria-label="위로 이동" onclick="moveFeature('${f.key}', -1)" ${i === 0 ? 'disabled' : ''}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg></button>
+          <button class="k-ibtn" type="button" data-tip="아래로 이동" aria-label="아래로 이동" onclick="moveFeature('${f.key}', 1)" ${i === state.features.length - 1 ? 'disabled' : ''}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+          <button class="k-ibtn" type="button" data-tip="기능 삭제" aria-label="기능 삭제" onclick="removeFeature('${f.key}')"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
         </div>
       </div>
       <div class="feature-row">
         <label>기능 이름</label>
-        <input type="text" class="inp" placeholder="예: 집중 타이머" value="${esc(f.name)}"
+        <input type="text" class="k-input" placeholder="예: 집중 타이머" value="${esc(f.name)}"
           oninput="updateFeatureField('${f.key}', 'name', this.value)">
       </div>
       <div class="feature-row">
         <label>기능 소개 (1~2줄)</label>
-        <input type="text" class="inp" placeholder="예: 설정한 시간 동안 카운트다운하고 종료 시 알림을 준다"
+        <input type="text" class="k-input" placeholder="예: 설정한 시간 동안 카운트다운하고 종료 시 알림을 준다"
           value="${esc(f.desc)}" oninput="updateFeatureField('${f.key}', 'desc', this.value)">
       </div>
       <div class="feature-row">
@@ -311,13 +311,13 @@ function renderFeatures() {
           ${f.steps.map((s, si) => `
             <div class="step-row">
               <span class="step-row-num">${si + 1}단계</span>
-              <input type="text" class="inp" placeholder="예: 사용자가 시작 버튼을 누른다"
+              <input type="text" class="k-input" placeholder="예: 사용자가 시작 버튼을 누른다"
                 value="${esc(s)}" oninput="updateStepField('${f.key}', ${si}, this.value)">
-              ${f.steps.length > 1 ? `<button class="icon-btn" type="button" title="단계 삭제" onclick="removeStep('${f.key}', ${si})">✕</button>` : ''}
+              ${f.steps.length > 1 ? `<button class="k-ibtn" type="button" data-tip="단계 삭제" aria-label="단계 삭제" onclick="removeStep('${f.key}', ${si})"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>` : ''}
             </div>
           `).join('')}
         </div>
-        <button class="btn ghost sm" type="button" style="margin-top:8px;" onclick="addStep('${f.key}')">+ 단계 추가</button>
+        <button class="k-btn k-btn--sm" type="button" onclick="addStep('${f.key}')">+ 단계 추가</button>
       </div>
     </div>
   `).join('');
@@ -396,19 +396,19 @@ function renderNewFeatures() {
       <div class="feature-card-head">
         <span>새 기능 ${i + 1}</span>
         <div class="feature-card-actions">
-          <button class="icon-btn" type="button" title="위로 이동" onclick="moveNewFeature('${f.key}', -1)" ${i === 0 ? 'disabled' : ''}>▲</button>
-          <button class="icon-btn" type="button" title="아래로 이동" onclick="moveNewFeature('${f.key}', 1)" ${i === reviseState.newFeatures.length - 1 ? 'disabled' : ''}>▼</button>
-          <button class="icon-btn" type="button" title="기능 삭제" onclick="removeNewFeature('${f.key}')">✕</button>
+          <button class="k-ibtn" type="button" data-tip="위로 이동" aria-label="위로 이동" onclick="moveNewFeature('${f.key}', -1)" ${i === 0 ? 'disabled' : ''}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg></button>
+          <button class="k-ibtn" type="button" data-tip="아래로 이동" aria-label="아래로 이동" onclick="moveNewFeature('${f.key}', 1)" ${i === reviseState.newFeatures.length - 1 ? 'disabled' : ''}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+          <button class="k-ibtn" type="button" data-tip="기능 삭제" aria-label="기능 삭제" onclick="removeNewFeature('${f.key}')"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
         </div>
       </div>
       <div class="feature-row">
         <label>기능 이름</label>
-        <input type="text" class="inp" placeholder="예: 초 단위 진동 알림" value="${esc(f.name)}"
+        <input type="text" class="k-input" placeholder="예: 초 단위 진동 알림" value="${esc(f.name)}"
           oninput="updateNewFeatureField('${f.key}', 'name', this.value)">
       </div>
       <div class="feature-row">
         <label>기능 소개 (1~2줄)</label>
-        <input type="text" class="inp" placeholder="예: 소리 대신 화면 전체가 깜빡이며 알려준다"
+        <input type="text" class="k-input" placeholder="예: 소리 대신 화면 전체가 깜빡이며 알려준다"
           value="${esc(f.desc)}" oninput="updateNewFeatureField('${f.key}', 'desc', this.value)">
       </div>
       <div class="feature-row">
@@ -417,13 +417,13 @@ function renderNewFeatures() {
           ${f.steps.map((s, si) => `
             <div class="step-row">
               <span class="step-row-num">${si + 1}단계</span>
-              <input type="text" class="inp" placeholder="예: 시간이 끝나면 화면이 3번 깜빡인다"
+              <input type="text" class="k-input" placeholder="예: 시간이 끝나면 화면이 3번 깜빡인다"
                 value="${esc(s)}" oninput="updateNewFeatureStepField('${f.key}', ${si}, this.value)">
-              ${f.steps.length > 1 ? `<button class="icon-btn" type="button" title="단계 삭제" onclick="removeNewFeatureStep('${f.key}', ${si})">✕</button>` : ''}
+              ${f.steps.length > 1 ? `<button class="k-ibtn" type="button" data-tip="단계 삭제" aria-label="단계 삭제" onclick="removeNewFeatureStep('${f.key}', ${si})"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>` : ''}
             </div>
           `).join('')}
         </div>
-        <button class="btn ghost sm" type="button" style="margin-top:8px;" onclick="addNewFeatureStep('${f.key}')">+ 단계 추가</button>
+        <button class="k-btn k-btn--sm" type="button" onclick="addNewFeatureStep('${f.key}')">+ 단계 추가</button>
       </div>
     </div>
   `).join('');
@@ -450,7 +450,7 @@ function renderExistingFeatureNotes() {
         ${steps.length ? `<ol class="existing-feature-steps">${steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}
       </div>
       <label>이 기능을 이렇게 수정해주세요 (수정하지 않으려면 비워두세요. 특정 단계를 콕 집어 얘기하려면 "2번째 단계를 ~로 바꿔주세요"처럼 적어도 됩니다)</label>
-      <textarea class="inp" rows="2" placeholder="예: 시작 버튼을 누르면 3초 카운트다운 후 시작하게 해주세요"
+      <textarea class="k-textarea" rows="2" placeholder="예: 시작 버튼을 누르면 3초 카운트다운 후 시작하게 해주세요"
         oninput="updateExistingNote('${f.key}', this.value)">${esc(reviseState.existingNotes[f.key] || '')}</textarea>
     </div>
   `;
@@ -1015,14 +1015,13 @@ function loadDraft() {
 //  다크모드
 // ============================================================
 
-function toggleDark() {
-  document.body.classList.toggle('dark');
-  localStorage.setItem('dark', document.body.classList.contains('dark') ? '1' : '0');
-}
-if (localStorage.getItem('dark') === '1') document.body.classList.add('dark');
-const darkToggleEl = document.getElementById('darkToggle');
-darkToggleEl.addEventListener('click', toggleDark);
-darkToggleEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleDark(); } });
+// 처음 색은 index.html 머리에서 정한다(저장한 값 → 없으면 기기 설정)
+document.getElementById('darkToggle').addEventListener('click', () => {
+  const root = document.documentElement;
+  const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  root.dataset.theme = dark ? 'light' : 'dark';
+  localStorage.setItem('dark', dark ? '0' : '1');
+});
 
 // ============================================================
 //  초기화

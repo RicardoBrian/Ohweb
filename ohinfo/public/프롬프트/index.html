@@ -3,26 +3,27 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>프롬프트 생성기 · OHinfo</title>
-<link rel="icon" type="image/svg+xml" href="../icon.svg">
+<title>프롬프트 생성기 — kakainfo</title>
+<link rel="icon" type="image/svg+xml" href="/kaka/favicon.svg">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
-<link rel="stylesheet" href="../theme.css">
-<link rel="stylesheet" href="style.css?v=12">
+<script>/* 밝게·어둡게: 저장한 값이 없으면 기기 설정을 따른다 */
+    { const d = localStorage.getItem('dark'); if (d) document.documentElement.dataset.theme = d === '1' ? 'dark' : 'light'; }</script>
+<link rel="stylesheet" href="/kaka/kaka.css?v=1131">
+<link rel="stylesheet" href="style.css?v=13">
 </head>
-<body class="ui-sky">
+<body>
 
-  <nav class="nav">
-    <a href="../index.html" class="nav-brand">
-      <img src="../logo.png" alt="OHinfo">
-      <span>프롬프트 생성기</span>
-    </a>
-    <div class="dark-toggle" id="darkToggle" title="다크모드" role="button" tabindex="0"></div>
-  </nav>
+  <header class="k-header">
+    <a class="k-logo" href="/" aria-label="kakainfo" id="kLogo">kaká</a>
+    <nav class="k-nav"><a href="./" aria-current="page">프롬프트 생성기</a></nav>
+    <div class="k-header__end"><button type="button" class="k-ibtn k-ibtn--end" id="darkToggle" data-tip="밝게·어둡게" aria-label="밝게·어둡게"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button></div>
+  </header>
+  <script type="module">import('/kaka/logo.js?v=1128').then(m => { document.getElementById('kLogo').innerHTML = m.LOGO_SVG; }).catch(() => {});</script>
 
   <div class="shell" id="shell">
 
     <div class="page-intro">
-      <h1>프롬프트 생성기</h1>
+      <h1 class="t-display">프롬프트 생성기</h1>
       <p class="hint">Google AI Studio(Gemini)에 그대로 붙여넣을 수 있는 완성도 높은 프롬프트를 만들어드립니다.</p>
     </div>
 
@@ -37,13 +38,13 @@
     <main class="main">
 
     <!-- ══ STEP 1: 목적 ══ -->
-    <section class="panel card active" id="panel-1">
+    <section class="panel active" id="panel-1">
       <div class="panel-head-row">
         <div>
           <h2>이 웹앱을 만드는 목적이 무엇인가요?</h2>
           <p class="hint">하나만 선택해주세요. 선택에 따라 프롬프트에 안내 문구가 자동으로 들어갑니다.</p>
         </div>
-        <div class="head-btns"><span class="head-label">견본으로 시작</span><button class="btn ghost sm" type="button" onclick="fillSample('grade')">성적 확인·서명</button><button class="btn ghost sm" type="button" onclick="fillSample('timer')">수업 집중 타이머</button></div>
+        <div class="head-btns"><span class="head-label">견본으로 시작</span><button class="k-btn k-btn--sm" type="button" onclick="fillSample('grade')">성적 확인·서명</button><button class="k-btn k-btn--sm" type="button" onclick="fillSample('timer')">수업 집중 타이머</button></div>
       </div>
 
       <div class="radio-group">
@@ -74,17 +75,17 @@
 
       <div class="nav-btns">
         <span></span>
-        <button class="btn accent" onclick="goStep(2)">다음</button>
+        <button class="k-btn k-btn--primary" onclick="goStep(2)">다음</button>
       </div>
     </section>
 
     <!-- ══ STEP 2: 주제 & 기능 ══ -->
-    <section class="panel card" id="panel-2">
+    <section class="panel" id="panel-2">
       <h2>앱 주제와 기능을 알려주세요</h2>
 
       <div class="field-block">
         <label class="field-label" for="topic">앱 주제</label>
-        <input type="text" id="topic" class="inp" placeholder="예: 수업 집중용 타이머, 학생 출석 체크 앱" oninput="saveDraft()">
+        <input type="text" id="topic" class="k-input" placeholder="예: 수업 집중용 타이머, 학생 출석 체크 앱" oninput="saveDraft()">
         <p class="err" id="err-topic" hidden>앱 주제를 입력해주세요.</p>
       </div>
 
@@ -114,23 +115,23 @@
         <label class="field-label">기능 목록</label>
         <p class="hint">최소 1개 이상의 기능이 필요합니다.</p>
         <div id="featureList"></div>
-        <button class="btn ghost" type="button" style="width:100%;margin-top:4px;" onclick="addFeature()">+ 기능 추가</button>
+        <button class="k-btn" type="button" onclick="addFeature()">+ 기능 추가</button>
         <p class="err" id="err-features" hidden>기능을 최소 1개 이상 추가하고, 기능 이름을 입력해주세요.</p>
       </div>
 
       <div class="field-block">
         <label class="field-label" for="extraText">그 밖에 꼭 넣고 싶은 요청 <span class="opt">(선택)</span></label>
-        <textarea id="extraText" class="inp" rows="3" data-x name="extraText" placeholder="예: 학교 로고 자리를 비워 주세요 / 학년·반은 1~3학년 1~10반으로 해주세요" oninput="saveDraft()"></textarea>
+        <textarea id="extraText" class="k-textarea" rows="3" data-x name="extraText" placeholder="예: 학교 로고 자리를 비워 주세요 / 학년·반은 1~3학년 1~10반으로 해주세요" oninput="saveDraft()"></textarea>
       </div>
 
       <div class="nav-btns">
-        <button class="btn ghost" onclick="goStep(1)">이전</button>
-        <button class="btn accent" onclick="goStep(3)">다음</button>
+        <button class="k-btn" onclick="goStep(1)">이전</button>
+        <button class="k-btn k-btn--primary" onclick="goStep(3)">다음</button>
       </div>
     </section>
 
     <!-- ══ STEP 3: 데이터 저장 ══ -->
-    <section class="panel card" id="panel-3">
+    <section class="panel" id="panel-3">
       <h2>데이터는 어디에 저장할까요?</h2>
       <p class="hint">하나만 선택해주세요. 선택에 따라 프롬프트에 연동 방법 설명 요청이 자동으로 들어갑니다.</p>
 
@@ -198,13 +199,13 @@
       </div>
 
       <div class="nav-btns">
-        <button class="btn ghost" onclick="goStep(2)">이전</button>
-        <button class="btn accent" onclick="goStep(4)">다음</button>
+        <button class="k-btn" onclick="goStep(2)">이전</button>
+        <button class="k-btn k-btn--primary" onclick="goStep(4)">다음</button>
       </div>
     </section>
 
     <!-- ══ STEP 4: 디자인 ══ -->
-    <section class="panel card" id="panel-4">
+    <section class="panel" id="panel-4">
       <h2>디자인은 어떻게 할까요?</h2>
 
       <div class="toggle-group">
@@ -213,7 +214,7 @@
       </div>
 
       <div id="designCustom" class="design-mode">
-        <textarea id="designText" class="inp" rows="4" placeholder="원하는 디자인 스타일을 자유롭게 적어주세요. 예: 파스텔톤 카드 UI에 큼직한 버튼을 쓰고 싶어요." oninput="saveDraft()"></textarea>
+        <textarea id="designText" class="k-textarea" rows="4" placeholder="원하는 디자인 스타일을 자유롭게 적어주세요. 예: 파스텔톤 카드 UI에 큼직한 버튼을 쓰고 싶어요." oninput="saveDraft()"></textarea>
       </div>
 
       <div id="designPreset" class="design-mode" hidden>
@@ -241,7 +242,7 @@
             <label class="chip"><input type="radio" data-x name="density" value="large" onchange="saveDraft()"><span>크게 (교실 화면용)</span></label>
             <label class="chip"><input type="radio" data-x name="density" value="compact" onchange="saveDraft()"><span>촘촘하게 (많은 정보)</span></label>
           </div>
-          <div class="chips" style="margin-top:10px">
+          <div class="chips">
             <label class="chip"><input type="checkbox" data-x name="opts" value="darkmode" onchange="saveDraft()"><span>다크 모드 전환 버튼</span></label>
           </div>
         </div>
@@ -250,44 +251,44 @@
       <p class="err" id="err-design" hidden>디자인 내용을 입력하거나 견본을 선택해주세요.</p>
 
       <div class="nav-btns">
-        <button class="btn ghost" onclick="goStep(3)">이전</button>
-        <button class="btn accent" onclick="generatePrompt()">프롬프트 생성하기</button>
+        <button class="k-btn" onclick="goStep(3)">이전</button>
+        <button class="k-btn k-btn--primary" onclick="generatePrompt()">프롬프트 생성하기</button>
       </div>
     </section>
 
     <!-- ══ STEP 5: 결과 ══ -->
-    <section class="panel card" id="panel-5">
+    <section class="panel" id="panel-5">
       <h2>완성된 프롬프트</h2>
       <p class="hint">아래 내용을 복사해서 Google AI Studio(Gemini)에 그대로 붙여넣으세요.</p>
 
-      <textarea id="resultText" class="inp result-textarea" readonly></textarea>
+      <textarea id="resultText" class="k-textarea result-textarea" readonly></textarea>
 
       <div class="result-btns">
-        <button class="btn ghost" onclick="showStep(4)">이전 (수정하기)</button>
-        <button class="btn accent" id="copyBtn" onclick="copyResult()">복사하기</button>
-        <button class="btn ghost" onclick="resetAll()">다시 작성하기</button>
+        <button class="k-btn" onclick="showStep(4)">이전 (수정하기)</button>
+        <button class="k-btn k-btn--primary" id="copyBtn" onclick="copyResult()">복사하기</button>
+        <button class="k-btn" onclick="resetAll()">다시 작성하기</button>
       </div>
 
       <div class="revise-cta">
-        <button class="btn ghost" onclick="openRevise()">수정 프롬프트 만들기</button>
+        <button class="k-btn" onclick="openRevise()">수정 프롬프트 만들기</button>
         <p class="hint">Gemini가 만든 앱을 써보고 고치거나 더하고 싶은 게 있다면, 여기서 이어서 수정 요청 프롬프트를 만들 수 있습니다.</p>
       </div>
     </section>
 
     <!-- ══ REVISE: 웹앱 수정하기 (결과 화면에서 분기) ══ -->
-    <section class="panel card" id="panel-revise">
+    <section class="panel" id="panel-revise">
       <div class="panel-head-row">
         <div>
           <h2>웹앱 수정하기</h2>
           <p class="hint">추가/수정하고 싶은 내용을 정리하면, 이어서 붙여넣을 수정 요청 프롬프트를 만들어드립니다.</p>
         </div>
-        <button class="btn ghost sm" type="button" onclick="showStep(5)">← 결과로 돌아가기</button>
+        <button class="k-btn k-btn--sm" type="button" onclick="showStep(5)">결과로 돌아가기</button>
       </div>
 
       <div class="field-block">
         <label class="field-label">새로 추가하고 싶은 기능</label>
         <div id="newFeatureList"></div>
-        <button class="btn ghost" type="button" style="width:100%;margin-top:4px;" onclick="addNewFeature()">+ 기능 추가</button>
+        <button class="k-btn" type="button" onclick="addNewFeature()">+ 기능 추가</button>
       </div>
 
       <div class="field-block">
@@ -297,7 +298,7 @@
 
       <div class="field-block">
         <label class="field-label" for="reviseBugText">고치고 싶은 문제 (버그)</label>
-        <textarea id="reviseBugText" class="inp" rows="3" placeholder="예: 타이머가 0초가 돼도 알림음이 안 울려요" oninput="saveDraft()"></textarea>
+        <textarea id="reviseBugText" class="k-textarea" rows="3" placeholder="예: 타이머가 0초가 돼도 알림음이 안 울려요" oninput="saveDraft()"></textarea>
       </div>
 
       <div class="field-block">
@@ -307,7 +308,7 @@
           <button class="toggle-btn" id="reviseModeBtn-preset" onclick="setReviseDesignMode('preset')">견본 선택</button>
         </div>
         <div id="reviseDesignCustom" class="design-mode">
-          <textarea id="reviseDesignText" class="inp" rows="3" placeholder="디자인을 바꾸고 싶다면 자유롭게 적어주세요. 바꾸지 않으려면 비워두세요." oninput="saveDraft()"></textarea>
+          <textarea id="reviseDesignText" class="k-textarea" rows="3" placeholder="디자인을 바꾸고 싶다면 자유롭게 적어주세요. 바꾸지 않으려면 비워두세요." oninput="saveDraft()"></textarea>
         </div>
         <div id="reviseDesignPreset" class="design-mode" hidden>
           <div class="preset-grid" id="revisePresetGrid"></div>
@@ -318,7 +319,7 @@
 
       <div class="nav-btns">
         <span></span>
-        <button class="btn accent" onclick="generateRevisePrompt()">수정 프롬프트 생성하기</button>
+        <button class="k-btn k-btn--primary" onclick="generateRevisePrompt()">수정 프롬프트 생성하기</button>
       </div>
     </section>
 
@@ -326,7 +327,7 @@
 
     <aside class="live" id="live" aria-label="프롬프트 미리보기">
       <div class="live-head"><h3>프롬프트 미리보기</h3><span class="live-count" id="liveCount">0자</span></div>
-      <ul class="checklist" id="checklist">
+      <ul class="checklist k-checks" id="checklist">
         <li data-k="purpose">목적</li>
         <li data-k="topic">주제</li>
         <li data-k="features">기능</li>
@@ -340,6 +341,6 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="script.js?v=18"></script>
+  <script src="script.js?v=19"></script>
 </body>
 </html>
