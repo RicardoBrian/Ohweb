@@ -9,7 +9,7 @@
 <script>/* 밝게·어둡게: 저장한 값이 없으면 기기 설정을 따른다 */
     { const d = localStorage.getItem('dark'); if (d) document.documentElement.dataset.theme = d === '1' ? 'dark' : 'light'; }</script>
 <link rel="stylesheet" href="/kaka/kaka.css?v=1131">
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
 
@@ -25,6 +25,7 @@
     <div class="page-intro">
       <h1 class="t-display">프롬프트 생성기</h1>
       <p class="hint">Google AI Studio(Gemini)에 그대로 붙여넣을 수 있는 완성도 높은 프롬프트를 만들어드립니다.</p>
+      <a class="k-btn k-btn--sm to-vibe" href="/vibe/">견본 보기</a>
     </div>
 
     <div class="steps" id="steps">
