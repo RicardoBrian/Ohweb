@@ -29,13 +29,15 @@
 
     /* 왼쪽 메뉴 */
     .v-menu { position: sticky; top: var(--header-h); height: calc(100vh - var(--header-h)); box-sizing: border-box; padding: var(--space-5) var(--space-3); border-right: 1px solid var(--line); background: var(--surface); display: grid; gap: var(--space-1); align-content: start; }
-    .v-menu a { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 var(--space-3); border-radius: var(--radius-md); color: var(--ink-2); text-decoration: none; font: 500 15px/20px var(--font-sans); }
+    .v-menu a { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 var(--space-3); border-radius: var(--radius-md); color: var(--ink-2); text-decoration: none; font: 500 15px/20px var(--font-sans); transition: background-color .2s ease-out, color .2s ease-out; }
     .v-menu a:hover { background: var(--surface-2); color: var(--ink); }
-    .v-menu a[aria-current] { background: var(--cs); color: var(--ink); font-weight: 600; }
+    .v-menu a[aria-current] { background: var(--cs); color: var(--ink); }
     .v-menu__n { font: 500 13px/1 var(--font-sans); color: var(--ink-3); }
 
     /* 분류 구역: 색 띠 제목 + 앱 */
     .v-sec { margin-bottom: var(--space-7); scroll-margin-top: calc(var(--header-h) + var(--space-4)); }
+    /* 마지막 분류도 메뉴를 누르면 다른 분류처럼 화면 맨 위까지 올라오게 */
+    .v-last { min-height: calc(100vh - var(--header-h) - var(--space-4) - var(--space-7)); }
     .v-sec__head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 10px var(--space-4); border-radius: var(--radius-md); background: var(--cs); }
     .v-list { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
     .v-item { display: flex; align-items: center; gap: var(--space-4); height: 100%; box-sizing: border-box; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); text-decoration: none; transition: border-color .12s ease-out; }
@@ -182,6 +184,7 @@
       </ul>
     </section>
 
+    <div class="v-last">
     <section class="v-sec c-personal" id="personal">
       <div class="v-sec__head"><svg class="v-cat" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20c-5.500-3.700-8-6.500-8-10a4.300 4.300 0 0 1 8-2 4.300 4.300 0 0 1 8 2c0 3.500-2.500 6.300-8 10z"/></svg><h2 class="t-title">개인적 사용</h2><span class="k-muted">생활과 놀이</span></div>
       <ul class="v-list">
@@ -214,6 +217,7 @@
     </section>
 
     <button type="button" class="k-btn" data-reset>견본 데이터 전부 처음으로</button>
+    </div>
   </main>
   </div>
 
@@ -231,12 +235,27 @@
       // 지금 보고 있는 분류를 메뉴에 표시
       const links = [...document.querySelectorAll('.v-menu a')];
       const secs = [...document.querySelectorAll('.v-sec')];
+      const mark = (id) => links.forEach((a) => a.dataset.cat === id ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'));
+      let going = 0; // 메뉴를 눌러 이동하는 동안에는 지나가는 분류를 표시하지 않는다
       const pick = () => {
+        if (going) return;
         let cur = secs[0].id;
         for (const s of secs) if (s.getBoundingClientRect().top <= innerHeight * 0.35) cur = s.id;
         if (scrollY > 0 && innerHeight + scrollY >= root.scrollHeight - 4) cur = secs[secs.length - 1].id;
-        links.forEach((a) => a.dataset.cat === cur ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'));
+        mark(cur);
       };
+      const arrive = () => { clearTimeout(going); going = 0; };
+      links.forEach((a) => a.addEventListener('click', (e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+        e.preventDefault();
+        const id = a.dataset.cat;
+        mark(id);
+        clearTimeout(going); going = setTimeout(arrive, 1500);
+        document.getElementById(id).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        history.replaceState(null, '', '#' + id);
+      }));
+      addEventListener('scrollend', arrive);
+      ['wheel', 'touchstart'].forEach((t) => addEventListener(t, arrive, { passive: true })); // 직접 움직이면 바로 따라간다
       addEventListener('scroll', pick, { passive: true });
       addEventListener('resize', pick);
       pick();
