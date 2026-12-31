@@ -153,11 +153,15 @@ export function seedSchool() {
 /** 학생 화면을 처음 열면 견본 학생(김하늘)으로 로그인된 상태로 시작한다 (로그아웃했으면 그대로 둔다). */
 export function ensureStudentLogin() {
   if (localStorage.getItem('vibe_student_loggedout') === '1') return;
-  if (localStorage.getItem('ohinfo_student')) return;
+  // 세션은 로그인 시각(_loginAt)부터 1시간만 산다(session.js) — 끝났거나 시각이 없는 옛 값이면 새로 만든다
+  try {
+    const cur = JSON.parse(localStorage.getItem('ohinfo_student') || 'null');
+    if (cur && cur._loginAt && Date.now() < cur._loginAt + 55 * 60 * 1000) return;
+  } catch { /* 깨진 값이면 새로 */ }
   const raw = F.rawDoc(NS, `students/${DEMO_STUDENT}`);
   if (!raw) return;
   const { password, ...rest } = raw;
-  localStorage.setItem('ohinfo_student', JSON.stringify({ id: DEMO_STUDENT, ...rest, _exp: Date.now() + 5 * DAY }));
+  localStorage.setItem('ohinfo_student', JSON.stringify({ id: DEMO_STUDENT, ...rest, _loginAt: Date.now(), _exp: Date.now() + 60 * 60 * 1000 }));
   const email = `${DEMO_STUDENT}@ohinfo.local`;
   localStorage.setItem(`vibe-auth:${NS}#student`, JSON.stringify({ ...F.DEMO_USER, uid: 'demo-' + DEMO_STUDENT, email, displayName: DEMO_STUDENT, providerData: [] }));
 }

@@ -109,10 +109,10 @@ def build_student():
         'ailab.html', 'aicode.html', 'aiapp.html',
         'theme.css', 'student-sky.css', 'ai-themes.css', 'icon.svg', 'logo.png', 'logo.svg', 'apple-touch-icon.png',
         'escape.js', 'page-title.js', 'session.js', 'student-auth.js', 'firebase-config.js',
-        'aicode.js', 'ailab.js', 'ohdlet.css', 'ohdlet-kaka.css', 'exam.css',
+        'aicode.js', 'ailab.js', 'ohdlet.css', 'exam.css',
     ]
     src = ROOT / 'ohinfo/public'
-    files += [p.name for p in src.glob('ai-*.js')] + [p.name for p in src.glob('ohdlet*.js')] + [p.name for p in src.glob('exam*.js')]
+    files += [p.name for p in src.glob('ai-*.js')] + [p.name for p in src.glob('ohdlet*.js')] + [p.name for p in src.glob('exam*.js')] + [p.name for p in src.glob('*-kaka.css')]
     copy_tree(src, VIBE / 'student', include=files, keep=['firebase-config.js'])
     # 실제 사이트는 옛 화면을 kaká(/k/)로 보내지만 견본에는 kaká가 없다 — 보내는 줄을 빼서 옛 화면 그대로 쓴다
     for name in ('home.html', 'qna.html', 'formlab.html', 'formfill.html'):
@@ -123,6 +123,9 @@ def build_student():
         if "'/k/" in h:
             sys.exit(f'build_student: {name} 에 kaká 주소가 남음 — 원본이 바뀌었으면 여기를 맞출 것')
         f.write_text(h, encoding='utf-8')
+    # 로그인 화면은 kaká 공통 파일을 상대 주소(kaka/…)로 부른다 — 견본에는 사본이 없으니 사이트 맨 위 것을 쓴다
+    f = VIBE / 'student/index.html'
+    f.write_text(re.sub(r'(href|src)="kaka/', r'\1="/kaka/', f.read_text(encoding='utf-8')), encoding='utf-8')
     # 로그아웃하면 다음에 열 때 견본 학생으로 자동 로그인하지 않게 표시를 남긴다
     s = (VIBE / 'student/session.js').read_text(encoding='utf-8')
     if 'vibe_student_loggedout' not in s:
@@ -199,7 +202,7 @@ def build_volunteer():
     """봉사활동 관리 (GWVS) → vibe/volunteer. React·Babel은 원본처럼 CDN에서 받는다."""
     src, dst = external('GWVS'), VIBE / 'volunteer'
     for p in src.iterdir():
-        if p.suffix in ('.jsx', '.css') or p.name in ('index.html', 'logo.png'):
+        if p.suffix in ('.jsx', '.css') or p.name in ('index.html', 'logo.png', 'privacy-notice.js'):
             copy(p, dst / p.name)
     c = (dst / 'core.jsx').read_text(encoding='utf-8')
     c = re.sub(r'const firebaseConfig = \{.*?\};', 'const firebaseConfig = { projectId: "vibe-volunteer" }; // 견본: 가짜 Firebase', c, count=1, flags=re.S)

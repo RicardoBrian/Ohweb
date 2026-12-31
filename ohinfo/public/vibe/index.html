@@ -12,163 +12,210 @@
     { const d = localStorage.getItem('dark'); if (d) document.documentElement.dataset.theme = d === '1' ? 'dark' : 'light'; }</script>
   <link rel="stylesheet" href="/kaka/kaka.css?v=1131">
   <style>
-    /* kaká 모양(PLATFORM-DESIGN §7.2): 카드·이모지 없이 여백으로 나눈 목록 */
+    /* kaká 색 위에 분류마다 색 하나(업무=초록, 수업=겨자, 개인=벽돌). 아이콘은 직접 그린 그림(48×48)으로, 앱이 하는 일을 보여 준다. */
     body { word-break: keep-all; overflow-wrap: break-word; }
-    .k-header { position: sticky; top: 0; z-index: 20; }
-    .k-nav a { white-space: nowrap; }
-    .k-page { max-width: 1440px; }
-    .k-page__head { max-width: 640px; gap: var(--space-2); }
     h1, h2, p { margin: 0; }
-    .v-sec { margin-bottom: var(--space-7); scroll-margin-top: calc(var(--header-h) + var(--space-5)); }
-    .v-list { list-style: none; margin: var(--space-4) 0 0; padding: 0; display: grid; gap: var(--space-4) var(--space-7);
-      grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); align-items: start; }
-    .v-item { display: grid; gap: 2px; max-width: 480px; padding: 4px 0; color: var(--ink); text-decoration: none; }
-    .v-item__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+    .k-header { position: sticky; top: 0; z-index: 20; }
+    .c-work { --c: var(--accent); --cs: var(--accent-soft); }
+    .c-class { --c: var(--warn); --cs: var(--warn-soft); }
+    .c-personal { --c: var(--danger); --cs: var(--danger-soft); }
+    .v-cat { flex: none; width: 22px; height: 22px; fill: none; stroke: var(--c); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+    .v-shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); align-items: start; max-width: 1480px; }
+    .v-shell main { padding: var(--space-6) var(--space-5) var(--space-7); }
+    .k-page__head { margin-bottom: var(--space-5); }
+
+    .v-make { justify-self: start; margin-top: var(--space-2); text-decoration: none; }
+
+    /* 왼쪽 메뉴 */
+    .v-menu { position: sticky; top: var(--header-h); height: calc(100vh - var(--header-h)); box-sizing: border-box; padding: var(--space-5) var(--space-3); border-right: 1px solid var(--line); background: var(--surface); display: grid; gap: var(--space-1); align-content: start; }
+    .v-menu a { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 var(--space-3); border-radius: var(--radius-md); color: var(--ink-2); text-decoration: none; font: 500 15px/20px var(--font-sans); }
+    .v-menu a:hover { background: var(--surface-2); color: var(--ink); }
+    .v-menu a[aria-current] { background: var(--cs); color: var(--ink); font-weight: 600; }
+    .v-menu__n { font: 500 13px/1 var(--font-sans); color: var(--ink-3); }
+
+    /* 분류 구역: 색 띠 제목 + 앱 */
+    .v-sec { margin-bottom: var(--space-7); scroll-margin-top: calc(var(--header-h) + var(--space-4)); }
+    .v-sec__head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 10px var(--space-4); border-radius: var(--radius-md); background: var(--cs); }
+    .v-list { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+    .v-item { display: flex; align-items: center; gap: var(--space-4); height: 100%; box-sizing: border-box; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); text-decoration: none; transition: border-color .12s ease-out; }
+    .v-item:hover { border-color: var(--c); }
+    .v-item__body { display: grid; gap: 2px; min-width: 0; }
+    .v-item__head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-2); }
     .v-item__name { font: 600 16px/24px var(--font-sans); }
-    .v-item:hover .v-item__name { text-decoration: underline; text-underline-offset: 3px; }
-    .v-item__desc { font: 400 14px/22px var(--font-sans); color: var(--ink-2); }
-    .v-notes { max-width: 640px; display: grid; gap: var(--space-2); justify-items: start; color: var(--ink-2); font: 400 14px/22px var(--font-sans); }
-    .v-notes b { color: var(--ink); font-weight: 600; }
-    .v-notes .k-btn { margin-top: var(--space-3); }
-    @media (max-width: 700px) {
-      :root { --header-h: 96px; }
-      .k-header { flex-wrap: wrap; gap: 0 var(--space-3); padding: 0 var(--space-4); align-content: center; }
-      .k-header .k-nav { order: 3; width: 100%; overflow-x: auto; margin: 0 -10px; }
-      .k-page { padding: var(--space-5) var(--space-4) var(--space-7); }
+    .v-item__desc { font: 400 14px/20px var(--font-sans); color: var(--ink-2); }
+
+    /* 그림 아이콘 */
+    .v-ico { flex: none; width: 48px; height: 48px; padding: 10px; border-radius: 16px; background: var(--cs); stroke-linecap: round; stroke-linejoin: round; stroke-width: 2.4; fill: none; }
+    .v-ico .a { fill: var(--surface); stroke: var(--c); }
+    .v-ico .b { fill: var(--c); stroke: var(--c); }
+    .v-ico .t { fill: var(--c); opacity: .38; }
+    .v-ico .l { stroke: var(--c); }
+    .v-ico .w { stroke: var(--surface); }
+    .v-ico .o { fill: var(--surface); }
+    .v-ico .k { stroke: var(--c); stroke-width: 4; }
+    .v-ico .d { stroke: var(--c); stroke-width: 1.6; stroke-dasharray: 2 4; }
+    .v-ico .g { stroke: var(--c); stroke-width: 1.2; opacity: .5; }
+    .v-ico .r { stroke: var(--c); stroke-width: 7; opacity: .38; }
+    .v-ico .s { stroke: var(--c); stroke-width: 8; }
+
+    @media (max-width: 860px) {
+      .v-shell { grid-template-columns: minmax(0, 1fr); }
+      .v-menu { height: auto; z-index: 15; grid-template-columns: repeat(3, 1fr); padding: var(--space-2); border-right: 0; border-bottom: 1px solid var(--line); }
+      .v-menu a { justify-content: center; gap: 6px; padding: 0 4px; font-size: 14px; }
+      .v-sec { scroll-margin-top: calc(var(--header-h) + 76px); }
     }
+    @media (max-width: 480px) { .v-menu .v-cat, .v-menu__n { display: none; } .v-shell main { padding: var(--space-5) var(--space-4) var(--space-7); } }
   </style>
 </head>
 <body>
   <header class="k-header">
     <a class="k-logo" href="/" aria-label="kakainfo" id="kLogo">kaká</a>
-    <nav class="k-nav" aria-label="분류">
-    <a href="#work" data-cat="work">업무 효율화</a>
-    <a href="#class" data-cat="class">수업·평가·기록</a>
-    <a href="#personal" data-cat="personal">개인적 사용</a>
-    </nav>
+    <nav class="k-nav"><a href="./" aria-current="page">바이브 코딩 견본</a></nav>
     <div class="k-header__end"><button type="button" class="k-ibtn k-ibtn--end" id="darkToggle" data-tip="밝게·어둡게" aria-label="밝게·어둡게"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button></div>
   </header>
 
-  <main class="k-page">
+  <div class="v-shell">
+    <nav class="v-menu" aria-label="분류">
+      <a href="#work" data-cat="work" class="c-work"><svg class="v-cat" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v11H4zM9 8V5h6v3M4 13h16"/></svg><span class="v-menu__t">업무 효율화</span><span class="v-menu__n">5</span></a>
+      <a href="#class" data-cat="class" class="c-class"><svg class="v-cat" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.500-5-2-8-2v14c3 0 6 .5 8 2 2-1.500 5-2 8-2V4c-3 0-6 .5-8 2zM12 6v14"/></svg><span class="v-menu__t">수업·평가·기록</span><span class="v-menu__n">11</span></a>
+      <a href="#personal" data-cat="personal" class="c-personal"><svg class="v-cat" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20c-5.500-3.700-8-6.500-8-10a4.300 4.300 0 0 1 8-2 4.300 4.300 0 0 1 8 2c0 3.500-2.500 6.300-8 10z"/></svg><span class="v-menu__t">개인적 사용</span><span class="v-menu__n">5</span></a>
+    </nav>
+
+  <main>
     <header class="k-page__head">
-      <h1 class="t-display">바이브 코딩 견본</h1>
-      <p>바이브 코딩으로 만들어 학교에서 실제로 쓰고 있는 웹앱들입니다. 이름을 눌러 로그인 없이 바로 써보세요.</p>
-      <p class="k-muted">개인정보를 빼고 견본 데이터를 넣은 사본이라 마음껏 눌러도 됩니다. 입력한 내용은 이 브라우저에만 저장됩니다.</p>
+      <h1 class="t-display">바이브 코딩으로 이런 걸 만들 수 있어요</h1>
+      <p class="k-muted">학교에서 실제로 쓰는 웹앱의 견본입니다. 눌러서 바로 써 보세요. 입력한 내용은 이 브라우저에만 남습니다.</p>
+      <p class="k-muted">"실제 사이트"와 "원본 사이트"는 견본이 아니라서 로그인하거나 학번·이름을 넣어야 합니다.</p>
+      <a class="k-btn k-btn--primary v-make" href="/프롬프트/">나도 만들어 보기</a>
     </header>
 
-    <section class="v-sec" id="work">
-      <h2 class="t-title">업무 효율화</h2>
-      <p class="k-muted">학교 업무를 자동화하고 효율적으로 해결하는 도구</p>
+    <section class="v-sec c-work" id="work">
+      <div class="v-sec__head"><svg class="v-cat" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v11H4zM9 8V5h6v3M4 13h16"/></svg><h2 class="t-title">업무 효율화</h2><span class="k-muted">학교 업무를 덜어 주는 도구</span></div>
       <ul class="v-list">
         <li><a class="v-item" href="attend/">
-          <span class="v-item__head"><span class="v-item__name">출결 관리</span><span class="k-tag">Firebase</span></span>
-          <span class="v-item__desc">담임이 출결 기록을 남기고, 그 기록으로 결석·지각·조퇴·결과 신고서를 원본 한글 양식과 같은 모양으로 출력합니다.</span>
+          <svg class="v-ico" viewBox="0 0 48 48" aria-hidden="true"><rect class="a" x="9" y="8" width="30" height="35" rx="4"/><rect class="b" x="17" y="4" width="14" height="8" rx="3"/><path class="l" d="M15 21l3 3 5-6M28 21h6M16 31l5 5M21 31l-5 5M28 33h6"/></svg>
+          <span class="v-item__body"><span class="v-item__head"><span class="v-item__name">출결 관리</span></span>
+          <span class="v-item__desc">결석·지각·조퇴를 적으면 신고서까지 출력</span></span>
         </a></li>
         <li><a class="v-item" href="broadcast/">
-          <span class="v-item__head"><span class="v-item__name">방송부 관리</span><span class="k-tag">Firebase</span></span>
-          <span class="v-item__desc">방송 일정, 출석, 신청곡, 업무 매뉴얼을 관리하고 송출을 요청합니다. 교사가 직접 영상을 업로드하면, 방송부 학생들이 확인하면서 직접 방송을 송출하는 방식입니다.</span>
+          <svg class="v-ico" viewBox="0 0 48 48" aria-hidden="true"><rect class="b" x="18" y="5" width="12" height="22" rx="6"/><path class="l" d="M12 21a12 12 0 0 0 24 0M24 33v9M17 42h14M7 11a15 15 0 0 0 0 13M41 11a15 15 0 0 1 0 13"/></svg>
+          <span class="v-item__body"><span class="v-item__head"><span class="v-item__name">방송부 관리</span></span>
+          <span class="v-item__desc">방송 일정, 출석, 신청곡을 한곳에서</span></span>
         </a></li>
         <li><a class="v-item" href="volunteer/">
-          <span class="v-item__head"><span class="v-item__name">봉사활동 관리</span><span class="k-tag">Firebase</span></span>
-          <span class="v-item__desc">봉사활동 담당교사와 담임교사가 학생 봉사시간을 등록·수정하고, 학기말에 담임이 생활기록부에 기록할 때 직접 확인할 수 있습니다.</span>
+          <svg class="v-ico" viewBox="0 0 48 48" aria-hidden="true"><path class="b" d="M24 24c-6.5-4.3-10-7.5-10-12a5.3 5.3 0 0 1 10-2.5 5.3 5.3 0 0 1 10 2.500c0 4.5-3.5 7.7-10 12z"/><path class="l" d="M5 31h8l6 3h7a2.8 2.8 0 0 1 0 5.600h-7M28 37l9-5.500a3 3 0 0 1 3.5 4.800L29 43.500H14l-9-2.5"/></svg>
+          <span class="v-item__body"><span class="v-item__head"><span class="v-item__name">봉사활동 관리</span></span>
+          <span class="v-item__desc">학생 봉사시간 등록과 생기부 기록 확인</span></span>
         </a></li>
         <li><a class="v-item" href="seatchange/">
-          <span class="v-item__head"><span class="v-item__name">자리 바꾸기</span></span>
-          <span class="v-item__desc">교실 모양대로 책상을 배치하고, 짝 금지·직전 자리 회피 같은 규칙에 맞게 자동으로 자리를 바꿔주는 도구.</span>
+          <svg class="v-ico" viewBox="0 0 48 48" aria-hidden="true"><rect class="a" x="5" y="6" width="15" height="12" rx="3"/><rect class="b" x="28" y="6" width="15" height="12" rx="3"/><rect class="b" x="5" y="31" width="15" height="12" rx="3"/><rect class="a" x="28" y="31" width="15" height="12" rx="3"/><path class="l" d="M12.5 21v7M9.5 25l3 3 3-3M35.5 28v-7M32.5 24l3-3 3 3"/></svg>
+          <span class="v-item__body"><span class="v-item__head"><span class="v-item__name">자리 바꾸기</span><span class="k-chip k-chip--done">처음 만들기 좋아요</span></span>
+          <span class="v-item__desc">짝 금지 같은 규칙에 맞춰 자동 배치</span></span>
         </a></li>
         <li><a class="v-item" href="shortener/">
-          <span class="v-item__head"><span class="v-item__name">단축 URL</span><span class="k-tag">Firebase</span></span>
-          <span class="v-item__desc">긴 주소를 짧은 링크로 바꿔주는 도구. 학생 배포용 링크 관리에 유용.</span>
+          <svg class="v-ico" viewBox="0 0 48 48" aria-hidden="true"><rect class="a" x="3" y="6" width="42" height="12" rx="6"/><path class="l" d="M10 12h28M24 21v8M20 25.500l4 4 4-4"/><rect class="b" x="14" y="32" width="20" height="12" rx="6"/><path class="w" d="M20 38h8"/></svg>
+          <span class="v-item__body"><span class="v-item__head"><span class="v-item__name">단축 URL</span></span>
+          <span class="v-item__desc">긴 주소를 짧은 링크로</span></span>
         </a></li>
       </ul>
     </section>
 
-    <section class="v-sec" id="class">
-      <h2 class="t-title">수업·평가·기록</h2>
-      <p class="k-muted">교육 현장에서 실제로 사용할 도구</p>
+    <section class="v-sec c-class" id="class">
+      <div class="v-sec__head"><svg class="v-cat" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.500-5-2-8-2v14c3 0 6 .5 8 2 2-1.500 5-2 8-2V4c-3 0-6 .5-8 2zM12 6v14"/></svg><h2 class="t-title">수업·평가·기록</h2><span class="k-muted">교실에서 쓰는 도구</span></div>
       <ul class="v-list">
         <li><a class="v-item" href="classlog/">
-          <span class="v-item__head"><span class="v-item__name">수업일지</span><span class="k-tag">Firebase</span></span>
-          <span class="v-item__desc">컴시간 시간표 위에 반별 수업 기록과 진도를 남깁니다. 견본은 가상의 시간표로 보여줍니다.</span>
+          <svg class="v-ico" viewBox="0 0 48 48" aria-hidden="true"><rect class="a" x="8" y="5" width="32" height="38" rx="4"/><path class="b" d="M12 5h4v38h-4a4 4 0 0 1-4-4V9a4 4 0 0 1 4-4z"/><path class="l" d="M21 13h13"/><rect class="t" x="21" y="19" width="6" height="7" rx="1.5"/><rect class="b" x="29.5" y="19" width="6" height="7" rx="1.5"/><rect class="b" x="21" y="29" width="6" height="7" rx="1.5"/><rect class="t" x="29.5" y="29" width="6" height="7" rx="1.5"/></svg>
+          <span class="v-item__body"><span class="v-item__head"><span class="v-item__name">수업일지</span></span>
+          <span class="v-item__desc">시간표 위에 반별 수업 기록과 진도</span></span>
         </a></li>
         <li><a class="v-item" href="student/formlab.html">
-          <span class="v-item__head"><span class="v-item__name">설문지 만들기</span><span class="k-tag">Firebase</span></span>
-          <span class="v-item__desc">학생이 직접 설문지를 만들어 링크로 나눠주고, 모인 응답을 확인하는 실습 도구.</span>
+          <svg class="v-ico" viewBox="0 0 48 48" aria-hidden="true"><rect class="a" x="6" y="5" width="36" height="38" rx="4"/><circle class="b" cx="14" cy="14" r="2.6"/><circle class="l" cx="14" cy="24" r="2.6"/><circle class="l" cx="14" cy="34" r="2.6"/><rect class="b" x="21" y="11" width="15" height="6" rx="2"/><rect class="t" x="21" y="21" width="8" height="6" rx="2"/><rect class="t" x="21" y="31" width="11" height="6" rx="2"/></svg>
+          <span class="v-item__body"><span class="v-item__head"><span class="v-item__name">설문지 만들기</span></span>
+          <span class="v-item__desc">학생이 직접 만들어 응답까지 확인</span></span>
         </a></li>
         <li><a class="v-item" href="teacher/timer.html">
-          <span class="v-item__head"><span class="v-item__name">수업 타이머</span></span>
-          <span class="v-item__desc">수업 활동 시간을 재고, 종료 시 알림음을 울려주는 타이머. 전체화면·다크모드 지원.</span>
+          <svg class="v-ico" viewBox="0 0 48 48" aria-hidden="true"><circle class="a" cx="24" cy="27" r="16"/><path class="b" d="M24 27V15.500A11.5 11.5 0 0 1 35.5 27z"/><path class="l" d="M19 5h10M24 5v6M37 11l3.5 3.500M24 27h11.5"/></svg>
+          <span class="v-item__body"><span class="v-item__head"><span class="v-item__name">수업 타이머</span><span class="k-chip k-chip--done">처음 만들기 좋아요</span></span>
+          <span class="v-item__desc">끝나면 알림음이 울리는 큰 타이머</span></span>
         </a></li>
         <li><a class="v-item" href="teacher/admin.html">
-          <span class="v-item__head"><span class="v-item__name">관리자 대시보드</span><span class="k-tag">Firebase</span></span>
-          <span class="v-item__desc">학교·학생·학급을 등록하고 시험을 출제·채점하는 관리자 화면. 실제 운영 도구를 견본 데이터로 그대로 눌러볼 수 있습니다.</span>
+          <svg class="v-ico" viewBox="0 0 48 48" aria-hidden="true"><rect class="a" x="4" y="6" width="40" height="29" rx="4"/><rect class="t" x="11" y="21" width="6" height="8" rx="1.5"/><rect class="b" x="21" y="12" width="6" height="17" rx="1.5"/><rect class="t" x="31" y="17" width="6" height="12" rx="1.5"/><path class="l" d="M24 35v7M15 42h18"/></svg>
+          <span class="v-item__body"><span class="v-item__head"><span class="v-item__name">관리자 대시보드</span></span>
+          <span class="v-item__desc">학생 등록부터 시험 출제·채점까지</span></span>
         </a></li>
         <li><a class="v-item" href="student/exam.html">
-          <span class="v-item__head"><span class="v-item__name">시험</span><span class="k-tag">Firebase</span></span>
-          <span class="v-item__desc">관리자 대시보드에서 낸 시험을 학생이 풀고 결과를 확인하는 학생 화면.</span>
+          <svg class="v-ico" viewBox="0 0 48 48" aria-hidden="true"><rect class="a" x="6" y="5" width="28" height="38" rx="4"/><path class="l" d="M13 14h13M13 21h7"/><circle class="l" cx="17" cy="32" r="5.5"/><path class="b" d="M38 11.500l5 5L28.5 31l-6 1.2 1.2-6z"/></svg>
+          <span class="v-item__body"><span class="v-item__head"><span class="v-item__name">시험</span></span>
+          <span class="v-item__desc">학생이 문제를 풀고 결과 확인</span></span>
         </a></li>
         <li><a class="v-item" href="student/qna.html">
-          <span class="v-item__head"><span class="v-item__name">질문하기</span><span class="k-tag">Firebase</span></span>
-          <span class="v-item__desc">학생이 정보 관련 질문이나 웹사이트 버그를 선생님께 남기고 답변을 받습니다.</span>
+          <svg class="v-ico" viewBox="0 0 48 48" aria-hidden="true"><rect class="a" x="17" y="21" width="28" height="17" rx="5"/><path class="l" d="M36 38v6l-7-6"/><path class="b" d="M8 5h20a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4H16l-7 6v-6H8a4 4 0 0 1-4-4V9a4 4 0 0 1 4-4z"/><path class="w" d="M15 12.500a3.2 3.2 0 1 1 4.6 2.900c-1.2.6-1.6 1.2-1.6 2.3"/><circle class="o" cx="18" cy="21" r="1.3"/></svg>
+          <span class="v-item__body"><span class="v-item__head"><span class="v-item__name">질문하기</span></span>
+          <span class="v-item__desc">선생님께 1:1로 묻고 답 받기</span></span>
         </a></li>
         <li><a class="v-item" href="student/ailab.html">
-          <span class="v-item__head"><span class="v-item__name">AI 실험실</span><span class="k-tag">화면 보기</span></span>
-          <span class="v-item__desc">모둠이 이미지·문장·표 데이터로 AI를 학습시키고, 만든 AI를 블록 코딩과 웹앱으로 써보는 실험실. 견본은 화면 구성만 볼 수 있습니다.</span>
+          <svg class="v-ico" viewBox="0 0 48 48" aria-hidden="true"><rect class="a" x="9" y="14" width="30" height="25" rx="7"/><path class="l" d="M24 14V8M4.5 23v7M43.5 23v7M19 33h10"/><circle class="b" cx="24" cy="6" r="3"/><circle class="b" cx="18" cy="25" r="3"/><circle class="b" cx="30" cy="25" r="3"/></svg>
+          <span class="v-item__body"><span class="v-item__head"><span class="v-item__name">AI 실험실</span><span class="k-tag">화면 보기</span></span>
+          <span class="v-item__desc">모둠이 데이터를 모아 AI를 학습</span></span>
         </a></li>
         <li><a class="v-item" href="activation/">
-          <span class="v-item__head"><span class="v-item__name">활성화 함수 시각화</span><span class="k-tag">저장 없음</span></span>
-          <span class="v-item__desc">활성화 함수를 고르고 기울기와 입력값을 바꿔 가며 함수값과 도함수를 그래프로 확인하는 수업 자료.</span>
+          <svg class="v-ico" viewBox="0 0 48 48" aria-hidden="true"><path class="l" d="M8 5v36h35"/><path class="k" d="M12 36c15 0 10-24 29-25"/><path class="d" d="M26 24v17M26 24H8"/><circle class="b" cx="26" cy="24" r="4"/></svg>
+          <span class="v-item__body"><span class="v-item__head"><span class="v-item__name">활성화 함수 시각화</span><span class="k-chip k-chip--done">처음 만들기 좋아요</span></span>
+          <span class="v-item__desc">값을 바꾸며 그래프로 보는 수업 자료</span></span>
         </a></li>
         <li><a class="v-item" href="aia/">
-          <span class="v-item__head"><span class="v-item__name">앱 인벤터 점검기</span><span class="k-tag">저장 없음</span></span>
-          <span class="v-item__desc">MIT App Inventor 프로젝트 파일(.aia)을 브라우저에서 열어 블록 코드를 보고 앱을 실행해 봅니다. 왼쪽 "예제"의 견본 앱 5개로 바로 해볼 수 있습니다. (PC 화면용)</span>
+          <svg class="v-ico" viewBox="0 0 48 48" aria-hidden="true"><rect class="a" x="4" y="4" width="22" height="40" rx="4"/><path class="l" d="M12 39h6"/><path class="b" d="M18 14h7a4 4 0 0 1 8 0h9v8a4 4 0 0 0 0 8v5H18z"/></svg>
+          <span class="v-item__body"><span class="v-item__head"><span class="v-item__name">앱 인벤터 점검기</span></span>
+          <span class="v-item__desc">.aia 파일의 블록 보기와 실행 (PC용)</span></span>
         </a></li>
         <li><a class="v-item" href="roadmap/">
-          <span class="v-item__head"><span class="v-item__name">학생 성장 지원 로드맵</span></span>
-          <span class="v-item__desc">학생 성장 지원 로드맵을 웹 페이지로 옮긴 화면. 단계와 항목을 눌러 관련 자료를 바로 봅니다.</span>
+          <svg class="v-ico" viewBox="0 0 48 48" aria-hidden="true"><path class="r" d="M8 43c0-12 27-6 27-15S11 24 11 9"/><path class="b" d="M35 3.500a7 7 0 0 1 7 7c0 5-7 11-7 11s-7-6-7-11a7 7 0 0 1 7-7z"/><circle class="o" cx="35" cy="10.5" r="2.4"/><circle class="a" cx="11" cy="9" r="3.5"/><circle class="a" cx="8" cy="42" r="3.5"/></svg>
+          <span class="v-item__body"><span class="v-item__head"><span class="v-item__name">학생 성장 지원 로드맵</span></span>
+          <span class="v-item__desc">눌러서 자료를 여는 학교 안내 지도</span></span>
         </a></li>
         <li><a class="v-item" href="../index.html">
-          <span class="v-item__head"><span class="v-item__name">학교 정보 사이트</span><span class="k-tag">실제 사이트</span></span>
-          <span class="v-item__desc">공지·설문/신청서·Q&amp;A·시험 안내 등을 모아둔 학생용 학교 홈페이지. 이건 견본이 아니라 실제 운영 중인 사이트입니다 — 연수용 계정으로 로그인해서 둘러보세요.</span>
+          <svg class="v-ico" viewBox="0 0 48 48" aria-hidden="true"><rect class="a" x="4" y="23" width="11" height="20" rx="1.5"/><rect class="a" x="33" y="23" width="11" height="20" rx="1.5"/><rect class="a" x="12" y="14" width="24" height="29" rx="1.5"/><path class="b" d="M24 4l14 10H10z"/><circle class="l" cx="24" cy="22" r="3.4"/><rect class="b" x="19.5" y="32" width="9" height="11" rx="1.5"/></svg>
+          <span class="v-item__body"><span class="v-item__head"><span class="v-item__name">학교 정보 사이트</span><span class="k-tag">실제 사이트</span></span>
+          <span class="v-item__desc">연수용 계정으로 로그인해서 둘러보기</span></span>
         </a></li>
       </ul>
     </section>
 
-    <section class="v-sec" id="personal">
-      <h2 class="t-title">개인적 사용</h2>
-      <p class="k-muted">내 취향대로 자유롭게</p>
+    <section class="v-sec c-personal" id="personal">
+      <div class="v-sec__head"><svg class="v-cat" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20c-5.500-3.700-8-6.500-8-10a4.300 4.300 0 0 1 8-2 4.300 4.300 0 0 1 8 2c0 3.500-2.500 6.300-8 10z"/></svg><h2 class="t-title">개인적 사용</h2><span class="k-muted">생활과 놀이</span></div>
       <ul class="v-list">
         <li><a class="v-item" href="settle/">
-          <span class="v-item__head"><span class="v-item__name">모임 정산</span><span class="k-tag">Firebase</span></span>
-          <span class="v-item__desc">지출과 송금을 기록하고, 최소 송금 경로로 자동 정산해주는 계산기. 봉사·모둠활동 회비 관리에도 유용.</span>
+          <svg class="v-ico" viewBox="0 0 48 48" aria-hidden="true"><path class="a" d="M7 4h24v37l-4-3-4 3-4-3-4 3-4-3-4 3z"/><path class="l" d="M13 13h12M13 20h8"/><circle class="b" cx="34" cy="32" r="10"/><path class="w" d="M29.5 28.500l2.2 7 2.3-6 2.3 6 2.2-7M29 32h10"/></svg>
+          <span class="v-item__body"><span class="v-item__head"><span class="v-item__name">모임 정산</span></span>
+          <span class="v-item__desc">지출을 적으면 누가 얼마 보낼지 계산</span></span>
         </a></li>
         <li><a class="v-item" href="travel/">
-          <span class="v-item__head"><span class="v-item__name">여행 플래너</span><span class="k-tag">Firebase</span></span>
-          <span class="v-item__desc">장기 여행 일정·교통편·숙소·경비를 한 곳에서 관리하는 도구. 입장 코드와 관리자 비밀번호는 모두 "demo"입니다.</span>
+          <svg class="v-ico" viewBox="0 0 48 48" aria-hidden="true"><rect class="a" x="5" y="19" width="30" height="23" rx="4"/><path class="l" d="M14 19v-5h12v5M13 19v23M27 19v23"/><path class="b" d="M27 11L45 4l-7 17-3.5-6.500z"/></svg>
+          <span class="v-item__body"><span class="v-item__head"><span class="v-item__name">여행 플래너</span></span>
+          <span class="v-item__desc">일정·숙소·경비 관리 (입장 코드 demo)</span></span>
         </a></li>
         <li><a class="v-item" href="https://game.kakainfo.com/snake" target="_blank" rel="noopener">
-          <span class="v-item__head"><span class="v-item__name">지렁이 게임</span><span class="k-tag">원본 사이트</span><span class="k-tag">Firebase</span></span>
-          <span class="v-item__desc">컴퓨터실에서 여러 명이 동시에 접속해 겨루는 멀티플레이 게임. 여럿이 함께 해야 해서 원본 사이트로 연결됩니다.</span>
+          <svg class="v-ico" viewBox="0 0 48 48" aria-hidden="true"><path class="s" d="M7 40h13a6.5 6.5 0 0 0 0-13h-1a6.5 6.5 0 0 1 0-13h13"/><circle class="o" cx="32" cy="12.5" r="1.6"/><path class="l" d="M37 14h5"/><circle class="t" cx="39" cy="33" r="4.5"/></svg>
+          <span class="v-item__body"><span class="v-item__head"><span class="v-item__name">지렁이 게임</span><span class="k-tag">원본 사이트</span></span>
+          <span class="v-item__desc">여러 명이 함께 겨루는 게임</span></span>
         </a></li>
         <li><a class="v-item" href="https://game.kakainfo.com/omok" target="_blank" rel="noopener">
-          <span class="v-item__head"><span class="v-item__name">오목</span><span class="k-tag">원본 사이트</span></span>
-          <span class="v-item__desc">오목 게임. 원본 사이트로 연결됩니다.</span>
+          <svg class="v-ico" viewBox="0 0 48 48" aria-hidden="true"><rect class="a" x="5" y="5" width="38" height="38" rx="4"/><path class="g" d="M14 5v38M24 5v38M34 5v38M5 14h38M5 24h38M5 34h38"/><circle class="b" cx="14" cy="34" r="5"/><circle class="b" cx="24" cy="24" r="5"/><circle class="b" cx="34" cy="14" r="5"/><circle class="a" cx="24" cy="14" r="5"/><circle class="a" cx="34" cy="34" r="5"/></svg>
+          <span class="v-item__body"><span class="v-item__head"><span class="v-item__name">오목</span><span class="k-tag">원본 사이트</span></span>
+          <span class="v-item__desc">친구와 두는 온라인 오목</span></span>
         </a></li>
         <li><a class="v-item" href="https://game.kakainfo.com/tetris" target="_blank" rel="noopener">
-          <span class="v-item__head"><span class="v-item__name">테트리스</span><span class="k-tag">원본 사이트</span></span>
-          <span class="v-item__desc">테트리스 게임. 원본 사이트로 연결됩니다.</span>
+          <svg class="v-ico" viewBox="0 0 48 48" aria-hidden="true"><rect class="b" x="10" y="4" width="9" height="9" rx="2"/><rect class="b" x="20" y="4" width="9" height="9" rx="2"/><rect class="b" x="30" y="4" width="9" height="9" rx="2"/><rect class="b" x="20" y="14" width="9" height="9" rx="2"/><rect class="a" x="5" y="25" width="9" height="9" rx="2"/><rect class="t" x="5" y="35" width="9" height="9" rx="2"/><rect class="t" x="15" y="35" width="9" height="9" rx="2"/><rect class="a" x="25" y="35" width="9" height="9" rx="2"/><rect class="a" x="35" y="35" width="9" height="9" rx="2"/><rect class="a" x="35" y="25" width="9" height="9" rx="2"/></svg>
+          <span class="v-item__body"><span class="v-item__head"><span class="v-item__name">테트리스</span><span class="k-tag">원본 사이트</span></span>
+          <span class="v-item__desc">방을 골라 겨루는 대전 게임</span></span>
         </a></li>
       </ul>
     </section>
 
-    <section class="v-notes">
-      <h2 class="k-section__title">이름 옆 표시</h2>
-      <p><b>화면 보기</b>: AI처럼 견본에서 돌릴 수 없는 기능은 화면 구성만 보여줍니다.</p>
-      <p><b>Firebase</b>: 실제 앱은 Firebase에 데이터를 저장해 여러 기기·사람이 함께 씁니다. 견본에서는 이 브라우저에만 저장됩니다.</p>
-      <p><b>실제 사이트·원본 사이트</b>: 견본이 아니라 운영 중인 사이트로 연결됩니다.</p>
-      <button type="button" class="k-btn" data-reset>견본 데이터 전부 처음으로</button>
-    </section>
+    <button type="button" class="k-btn" data-reset>견본 데이터 전부 처음으로</button>
   </main>
+  </div>
 
   <script type="module">import('/kaka/logo.js?v=1128').then(m => { document.getElementById('kLogo').innerHTML = m.LOGO_SVG; }).catch(() => {});</script>
   <script>
@@ -182,13 +229,13 @@
       document.querySelector('[data-reset]').addEventListener('click', () => window.VibeDemo.resetAll());
 
       // 지금 보고 있는 분류를 메뉴에 표시
-      const links = [...document.querySelectorAll('.k-nav a')];
+      const links = [...document.querySelectorAll('.v-menu a')];
       const secs = [...document.querySelectorAll('.v-sec')];
       const pick = () => {
         let cur = secs[0].id;
         for (const s of secs) if (s.getBoundingClientRect().top <= innerHeight * 0.35) cur = s.id;
         if (scrollY > 0 && innerHeight + scrollY >= root.scrollHeight - 4) cur = secs[secs.length - 1].id;
-        links.forEach((a) => a.dataset.cat === cur ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+        links.forEach((a) => a.dataset.cat === cur ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'));
       };
       addEventListener('scroll', pick, { passive: true });
       addEventListener('resize', pick);

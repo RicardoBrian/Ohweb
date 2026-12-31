@@ -11,6 +11,7 @@ h1, h2, h3, p { margin: 0; }
 .shell { display: grid; gap: var(--space-5) var(--space-7); align-items: start; max-width: 1440px;
   padding: var(--space-6) var(--space-5) var(--space-7); grid-template-columns: minmax(0, 720px); grid-template-areas: "intro" "steps" "main"; }
 .page-intro { grid-area: intro; display: grid; gap: 4px; }
+.to-vibe { justify-self: start; margin-top: var(--space-2); text-decoration: none; }
 .steps { grid-area: steps; }
 .main { grid-area: main; min-width: 0; max-width: 720px; }
 .live { grid-area: live; display: none; }
