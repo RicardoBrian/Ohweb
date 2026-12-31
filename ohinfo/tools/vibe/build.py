@@ -125,7 +125,11 @@ def build_student():
         f.write_text(h, encoding='utf-8')
     # 로그인 화면은 kaká 공통 파일을 상대 주소(kaka/…)로 부른다 — 견본에는 사본이 없으니 사이트 맨 위 것을 쓴다
     f = VIBE / 'student/index.html'
-    f.write_text(re.sub(r'(href|src)="kaka/', r'\1="/kaka/', f.read_text(encoding='utf-8')), encoding='utf-8')
+    h = re.sub(r'(href|src)="kaka/', r'\1="/kaka/', f.read_text(encoding='utf-8'))
+    # 로그인 뒤 첫 화면: 실제 사이트의 /k/ 로 나가지 않고 견본 홈으로
+    if h.count("'/k/'") != 2:
+        sys.exit("build_student: index.html 의 '/k/' 가 두 곳이 아님 — 원본이 바뀌었으면 여기를 맞출 것")
+    f.write_text(h.replace("'/k/'", "'home.html'"), encoding='utf-8')
     # 로그아웃하면 다음에 열 때 견본 학생으로 자동 로그인하지 않게 표시를 남긴다
     s = (VIBE / 'student/session.js').read_text(encoding='utf-8')
     if 'vibe_student_loggedout' not in s:

@@ -12,7 +12,7 @@
       try {
         var s = JSON.parse(localStorage.getItem('ohinfo_student') || 'null');
         if (!s || !s._loginAt || Date.now() > s._loginAt + 3600000) return;
-        var dest = sessionStorage.getItem('ohinfo_redirect'), to = '/k/';
+        var dest = sessionStorage.getItem('ohinfo_redirect'), to = 'home.html';
         sessionStorage.removeItem('ohinfo_redirect');
         try { var u = new URL(dest, location.href); if (dest && u.origin === location.origin) to = u.href; } catch (e) {}
         location.replace(to);
@@ -330,7 +330,7 @@
     const dest = sessionStorage.getItem('ohinfo_redirect');
     sessionStorage.removeItem('ohinfo_redirect');
     try { const u = new URL(dest, location.href); if (dest && u.origin === location.origin) return u.href; } catch {}
-    return '/k/'; // 학생 첫 화면 = kaká 수업 화면(옛 home.html 은 ?stay 로만)
+    return 'home.html'; // 학생 첫 화면 = kaká 수업 화면(옛 home.html 은 ?stay 로만)
   }
   if (sessionStorage.getItem('ohinfo_redirect')) document.getElementById('redirectNotice')?.classList.remove('hidden');
   if (loadSession()) window.location.href = takeRedirect();
